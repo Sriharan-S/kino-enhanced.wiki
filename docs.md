@@ -657,22 +657,31 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 ### 19.1 Transport
 - **HTTPS:** `/info`, `/lobby`, `/screens` (create), `/resolve-code`.
 - **WebSocket:** one per screen per viewer, at `/screens/<code>/ws`.
+- **Joining needs the screen ID:** `/resolve/<code>` returns the internal `screenId`, which the client needs to derive its per-screen token ([§5](#5-identity-no-accounts)). It is never displayed.
+- **Owner claim:** `POST /screens` returns a one-time **owner claim**. The creator presents it in `hello`, and their token becomes the owner token.
 
 ### 19.2 Envelope
 ```json
-{ "v": 1, "type": "anchor", "seq": 42, "data": { } }
+{ "type": "anchor", "data": { } }
 ```
-- `v` is the protocol version. The theatre rejects incompatible clients with `update_required`.
+- The protocol version is negotiated once, in `hello.protocol`. The theatre rejects clients below its `minProtocol` with `update_required`.
+- Clients must ignore unknown fields and message types. Additive changes don't bump the version.
 - Messages are JSON. A compact binary encoding may be adopted later if budgets require it.
 
-### 19.3 Message types (initial)
+### 19.3 Message types
+
+**Implemented (v1):**
 
 | Direction | Types |
 |---|---|
-| Client → Theatre | `hello`, `ping`, `toggle`, `seek`, `skip`, `playlist.*`, `subs.share`, `subs.unshare`, `buffering`, `item.ended`, `ready.start`, `ready.answer`, `chat.send`, `react`, `rtt.report`, `viewer.*` (kick/ban/mute), `roles.*`, `settings.update`, `host.transfer`, `leave` |
-| Theatre → Client | `welcome` (snapshot), `pong`, `anchor`, `playlist`, `viewers`, `roles`, `subs`, `ready.state`, `chat`, `react`, `system`, `error`, `kicked`, `closed` |
+| Client → Theatre | `hello`, `ping`, `rtt`, `buffering`, `play`, `pause`, `seek`, `load`, `reanchor` |
+| Theatre → Client | `welcome` (snapshot), `pong`, `anchor`, `item`, `viewers`, `error` |
 
-The full schemas live in the `protocol/` folder of `kino-enhanced`.
+**Planned (additive):** `skip`, `playlist.*`, `subs.share` / `subs.unshare`, `item.ended`, `ready.start` / `ready.answer`, `chat.send`, `react`, `viewer.*` (kick/ban/mute), `roles.*`, `settings.update`, `host.transfer`, `leave`; and in the other direction `playlist`, `roles`, `subs`, `ready.state`, `chat`, `react`, `system`, `kicked`, `closed`.
+
+Play and pause are separate messages rather than a toggle, so two viewers pressing at the same moment can't cancel each other out.
+
+The authoritative spec and canonical examples are in [`protocol/`](https://github.com/Sriharan-S/kino-enhanced/tree/main/protocol) in `kino-enhanced`.
 
 ---
 

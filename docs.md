@@ -1,1 +1,742 @@
-Welcome to the kino-enhanced wiki!
+# Kino Enhanced — Product & Technical Specification
+
+> This page is the **scope**: what Kino Enhanced has and how each part works.
+> Progress tracking lives in the [README checklist](https://github.com/Sriharan-S/kino-enhanced#todo), not here.
+> Values marked *(tunable)* are starting points that will be adjusted during testing.
+
+## Contents
+
+1. [Overview & Principles](#1-overview--principles)
+2. [Glossary](#2-glossary)
+3. [System Architecture](#3-system-architecture)
+4. [Theatres (Servers)](#4-theatres-servers)
+5. [Identity (No Accounts)](#5-identity-no-accounts)
+6. [Screens (Rooms)](#6-screens-rooms)
+7. [Host, Co-host & Handover](#7-host-co-host--handover)
+8. [Roles & Permissions](#8-roles--permissions)
+9. [Moderation](#9-moderation)
+10. [Lobby](#10-lobby)
+11. [Invites & Private Screens](#11-invites--private-screens)
+12. [Device & Latency Visibility](#12-device--latency-visibility)
+13. [Media & Playlists](#13-media--playlists)
+14. [Sync Engine](#14-sync-engine)
+15. [Media Player](#15-media-player)
+16. [Viewer Customisation (Local Only)](#16-viewer-customisation-local-only)
+17. [Subtitles](#17-subtitles)
+18. [Chat, Reactions & GIFs](#18-chat-reactions--gifs)
+19. [Protocol](#19-protocol)
+20. [Free-Tier Budget](#20-free-tier-budget)
+21. [Platforms](#21-platforms)
+22. [Limits & Constants](#22-limits--constants)
+
+---
+
+## 1. Overview & Principles
+
+Kino Enhanced is a cross-platform **synced media player** for two or more people.
+
+| Principle | Meaning |
+|---|---|
+| **Sync, never stream** | Only playback state, time and small metadata go over the network. Every viewer plays their **own copy** of the media. |
+| **Cloudflare only, free only** | The only backend is Cloudflare Workers and Durable Objects on the free plan. The web client and config are on Cloudflare Pages. Nothing else is hosted. |
+| **Native per platform** | Each platform has its own optimised native client and its own repo. Windows comes first. |
+| **No accounts** | Viewers pick a display name. Identity is a device-held secret. |
+| **Personal stays personal** | Viewing preferences (zoom, volume, subtitle style, …) never leave the device. |
+| **Seamless sync** | Corrections are invisible: gentle speed changes instead of jumps whenever possible. |
+
+---
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Theatre** | A **server**: one Cloudflare Worker deployment, on any of several Cloudflare accounts. Each theatre has a unique name (e.g. *Aurora*). |
+| **Screen** | A **room** inside a theatre, where a group watches together. |
+| **Host** | The owner of a screen, who has full control. |
+| **Co-host** | A trusted viewer appointed by the host. Takes control while the host is away. |
+| **Viewer** | Anyone in a screen, the host included. |
+| **Anchor** | The authoritative playback reference: *"item X was at position P, playing at rate R, at theatre time T"*. |
+| **Drift** | How far a viewer's actual position is from where the anchor says it should be. |
+| **Device token** | A random secret generated and kept on the device. It is the viewer's identity. |
+| **Screen code** | A short shareable code used to join a screen. It is not the internal ID. |
+
+---
+
+## 3. System Architecture
+
+```
+          ┌──────────────── servers.json (Cloudflare Pages) ────────────────┐
+          │  list of theatres: id, name, url                                │
+          └─────────────────────────────────────────────────────────────────┘
+                     │ fetched at startup (fallback: list bundled in app)
+                     ▼
+ ┌─────────────┐   HTTPS (lobby, info)     ┌──────────────────────────────────┐
+ │   Client    │ ────────────────────────▶ │ Theatre "Aurora" (Worker, acct A)│
+ │ (Windows /  │                           │  ├─ Lobby DO (screen listings)   │
+ │  Linux /    │   WebSocket (per screen)  │  └─ Screen DO × N (one/screen)   │
+ │  Android /  │ ════════════════════════▶ └──────────────────────────────────┘
+ │  Web)       │                           ┌──────────────────────────────────┐
+ │             │ ────────────────────────▶ │ Theatre "Borealis" (acct B) ...  │
+ └─────────────┘                           └──────────────────────────────────┘
+```
+
+### 3.1 Repositories
+
+| Repo | Contents | Status |
+|---|---|---|
+| `kino-enhanced` | Theatre Worker code, **protocol spec**, docs, master TODO | Active |
+| `kino-enhanced-windows` | Windows client | Active |
+| `kino-enhanced-linux` | Linux client | On hold |
+| `kino-enhanced-android` | Android client | On hold |
+| `kino-enhanced-web` | Web client | On hold |
+
+The **protocol spec** in `kino-enhanced` is the single contract. Every client declares the protocol version it implements (see [§19](#19-protocol)).
+
+### 3.2 Backend components (per theatre)
+
+| Component | Role |
+|---|---|
+| **Worker (entry)** | HTTP routing: `/info`, `/lobby`, `/screens` (create), `/resolve-code`, WebSocket upgrade to a Screen DO. Stateless. |
+| **Lobby Durable Object** | One per theatre. Holds the current listing of public, discoverable screens. Screen DOs push listing updates to it. |
+| **Screen Durable Object** | One per screen. The single authority for the screen's state: viewers, roles, anchor, playlist, chat, subtitles. Holds every WebSocket of that screen through the Hibernation API. |
+| **DO storage (SQLite)** | Persists screen state so a hibernated or evicted DO can resume. Cleared when the screen closes. |
+| **DO alarms** | Timers for idle and absence timeouts and cleanup. |
+
+A Screen DO processes messages one at a time, so screen state never has races.
+
+---
+
+## 4. Theatres (Servers)
+
+### 4.1 Identity
+- Each theatre has a unique `id` (slug, e.g. `aurora`) and a unique display `name` (e.g. *Aurora*).
+- The same Worker code is deployed to multiple Cloudflare accounts. The `id` and `name` come from that deployment's config (environment variables).
+
+### 4.2 Discovery: `servers.json`
+Clients load the theatre list dynamically from a config file on Cloudflare Pages:
+
+```json
+{
+  "version": 1,
+  "theatres": [
+    { "id": "aurora",   "name": "Aurora",   "url": "https://kino-aurora.<account>.workers.dev" },
+    { "id": "borealis", "name": "Borealis", "url": "https://kino-borealis.<account>.workers.dev" }
+  ]
+}
+```
+
+- The client fetches it at startup and caches the last good copy locally.
+- If the fetch fails, the client uses the cached copy. If there is no cached copy, it uses the list bundled in the app.
+- Viewers can't add theatres yet. See [§4.5](#45-user-added-theatres-future).
+
+### 4.3 `GET /info`
+Returns `{ id, name, protocolVersion, minClientProtocol, status }`. `status` is `ok`, `degraded` or `quota_exhausted`. The client uses it for health, for compatibility checks, and as the latency probe.
+
+### 4.4 Quota awareness
+- When a theatre's free daily quota runs out, its Worker returns errors. The client marks that theatre **unavailable**. It is greyed out in the lobby and can't be used to create screens.
+- When creating a screen, the client suggests the healthy theatre with the lowest latency, and the host can pick another.
+
+### 4.5 User-added theatres (future)
+- Anyone can deploy the Kino theatre Worker to their own free Cloudflare account, using a "Deploy to Cloudflare" button and the repo.
+- They paste the theatre URL into the app, which verifies it with `/info`.
+- User-added theatres are shown only to the viewer who added them, unless they are later added to `servers.json`.
+
+---
+
+## 5. Identity (No Accounts)
+
+| Item | Details |
+|---|---|
+| **Display name** | Free text, 1–32 characters, trimmed. Not unique. Can be changed at any time. |
+| **Device secret** | 256-bit random value, generated on first launch and stored locally. Never sent as-is. |
+| **Per-screen token** | `HMAC-SHA256(deviceSecret, screenId)`. Sent when connecting to a screen. Different screens see different tokens, so a viewer can't be tracked across screens. |
+| **Storage on theatre** | The Screen DO stores only `SHA-256(perScreenToken)`. |
+| **Reconnect** | The same device produces the same token, so the viewer gets back their roles, permissions, host status and ban status. |
+| **Host ownership** | The host is whoever holds the **owner token** (the creator's per-screen token), not whoever uses the host's name. |
+| **Lost device** | Losing the device secret means losing ownership. Use [transfer ownership](#75-transfer-ownership) ahead of time if needed. |
+
+---
+
+## 6. Screens (Rooms)
+
+### 6.1 Creating a screen
+The host provides:
+
+| Field | Required | Notes |
+|---|---|---|
+| Screen name | **Yes** | 1–64 characters. Not unique. Creation is blocked until it is filled in. |
+| Theatre | Yes (preselected) | Lowest-latency healthy theatre is preselected. |
+| Visibility | Yes | **Public** or **Private**. |
+| Password | Private only | Required for private screens. |
+| Hide from lobby | Private only | This toggle **appears only when Private is selected**. Public screens are always listed. |
+| Max viewers | No | Default 10 *(tunable)*. |
+
+### 6.2 Identifiers
+| ID | Shown in UI? | Details |
+|---|---|---|
+| **Screen ID** | **Never** | The Durable Object unique ID. Internal only. |
+| **Screen code** | Yes | 6 characters, Crockford base32 (no `I L O U`). Unique within its theatre. Can be regenerated. |
+| **Screen name** | Yes | Display only. Not unique. |
+
+### 6.3 Screen settings (host / `screen.settings`)
+- Name, visibility, password, hide from lobby.
+- Max viewers.
+- **Show devices** (on by default).
+- **Buffering policy**: Keep playing (default) or Wait for everyone.
+- **Auto-advance** playlist (on by default).
+
+### 6.4 Joining and leaving
+- **Join** checks, in order: protocol version → ban list → capacity → password (private) → success.
+- On join, the viewer receives a **snapshot**: screen meta, viewers, roles, playlist, anchor and recent chat. The viewer then [catches up](#148-late-join--reconnect).
+- **Leave** is explicit or happens on disconnect. A disconnected viewer stays in a *reconnecting* state for 60 s *(tunable)* before being removed from the list.
+
+### 6.5 Lifecycle
+| Condition | Result |
+|---|---|
+| Host or acting co-host present | Screen is active. |
+| Host and all co-hosts absent ≥ 15 min *(tunable)* | Screen closes. |
+| No viewers at all for ≥ 5 min *(tunable)* | Screen closes. |
+| Host closes the screen | Closes immediately. Everyone is returned to the lobby. |
+
+When a screen closes, its storage is deleted, it is removed from the lobby, and its code is freed.
+
+---
+
+## 7. Host, Co-host & Handover
+
+### 7.1 Co-hosts
+- The host appoints any number of co-hosts in a **priority order** (1, 2, 3 …).
+- Co-hosts get the **Co-host** role (see [§8.3](#83-default-roles)).
+
+### 7.2 Host disconnects
+1. The host's connection drops, so the host goes into the *reconnecting* state.
+2. The **highest-priority co-host who is present** becomes **Acting Host**. Playback is **not interrupted**.
+3. The Acting Host has host-level control **except**: transfer ownership, close screen, change the host's or co-hosts' roles, and change co-host priority.
+4. If the Acting Host also leaves, the next co-host in priority takes over.
+
+### 7.3 No co-host present
+Playback continues from the current anchor. Actions that need host-level control are locked until the host or a co-host returns. Viewers who already have specific permissions can still use them.
+
+### 7.4 Host returns
+The host reconnects with their owner token and takes back control immediately. The Acting Host goes back to their own role. A system message is posted in chat.
+
+### 7.5 Transfer ownership
+The host can permanently transfer the screen to another present viewer. The owner token switches to theirs, and the old host becomes a co-host.
+
+---
+
+## 8. Roles & Permissions
+
+Permissions work like Discord: **roles** are named bundles of permissions, and **per-viewer overrides** can allow or deny individual permissions.
+
+### 8.1 Permission catalogue
+
+| Key | Allows |
+|---|---|
+| `playback.toggle` | Play / pause for everyone |
+| `playback.seek` | Seek for everyone |
+| `playback.skip` | Next / previous playlist item |
+| `playlist.add` | Add local items to the playlist |
+| `playlist.add_external` | Add YouTube / URL items |
+| `playlist.remove` | Remove playlist items |
+| `playlist.reorder` | Change playlist order |
+| `subtitles.share` | Share subtitles with the screen |
+| `screen.ready_check` | Start a ready check |
+| `screen.settings` | Edit screen settings ([§6.3](#63-screen-settings-host--screensettings)) |
+| `screen.invite` | View and regenerate the screen code/link |
+| `chat.send` | Send chat messages |
+| `chat.gif` | Send GIFs |
+| `chat.react` | Send reactions |
+| `viewers.mute` | Chat-mute a viewer |
+| `viewers.kick` | Kick a viewer |
+| `viewers.ban` | Ban a viewer |
+| `roles.assign` | Assign or unassign roles below one's own |
+| `roles.manage` | Create, edit and delete roles below one's own |
+
+> **"Mute"** means *chat mute* of a viewer. Audio volume is always a personal, local setting ([§16](#16-viewer-customisation-local-only)), so nobody can mute someone else's audio.
+
+### 8.2 Role model
+- A role has `id`, `name`, `colour`, `position` (rank) and a `permissions` set.
+- A viewer can have several roles.
+- **Hierarchy:** a viewer can only manage or assign roles ranked **below** their own highest role, and can only kick, ban or mute viewers whose highest role is below theirs.
+
+### 8.3 Default roles
+
+| Role | Position | Permissions |
+|---|---|---|
+| **Host** | Top (fixed) | Everything. Cannot be edited or removed. |
+| **Co-host** | High | Everything except `roles.manage` on Host/Co-host and ownership actions |
+| **Viewer** (default) | Bottom | `chat.send`, `chat.gif`, `chat.react` |
+
+### 8.4 Resolution order
+For viewer *V* and permission *P*:
+1. If *V* is the Host or Acting Host, **allow** (except the Acting Host limits in [§7.2](#72-host-disconnects)).
+2. If *V* has a per-viewer **deny** on *P*, **deny**.
+3. If *V* has a per-viewer **allow** on *P*, **allow**.
+4. If any of *V*'s roles grants *P*, **allow**.
+5. Otherwise, **deny**.
+
+### 8.5 Enforcement
+- The **Screen DO checks every action** before applying it. Unauthorised actions are rejected with an error message.
+- Clients also hide or disable controls the viewer can't use, but that is only for convenience, never security.
+
+---
+
+## 9. Moderation
+
+| Action | Effect |
+|---|---|
+| **Chat mute** | The viewer can't send chat, GIFs or reactions until unmuted. |
+| **Kick** | The viewer is disconnected and can rejoin. |
+| **Ban** | The viewer is disconnected and their per-screen token hash is added to the ban list for the screen's lifetime. |
+
+---
+
+## 10. Lobby
+
+### 10.1 One unified screen
+- The lobby shows **screens from every theatre in one list**, with no theatre dropdown.
+- The client calls `GET /lobby` on **all theatres in parallel** and merges the results.
+
+### 10.2 Listing fields
+Screen name · theatre name (shown as a badge) · public/private icon · viewer count / max · host display name · currently playing title (optional, host setting) · theatre latency.
+
+### 10.3 Visibility matrix
+
+| Screen type | Listed in lobby | Join requires |
+|---|---|---|
+| Public | Always | Nothing |
+| Private | Yes | Password |
+| Private + hidden | **No** | Code or link + password |
+
+### 10.4 Behaviour
+- **Partial results:** a slow or down theatre doesn't block the others. Each theatre has a timeout (3 s *(tunable)*), and a failed theatre shows an *unavailable* badge.
+- **Refresh:** a manual refresh button, plus auto-refresh every 15 s *(tunable)* while the lobby is visible.
+- **Sort and filter:** by viewer count, latency or name; filter by public or private, or by theatre.
+- **Join by code:** a text box. The code is resolved on all theatres in parallel through `/resolve-code`.
+
+---
+
+## 11. Invites & Private Screens
+
+| Item | Format |
+|---|---|
+| Screen code | `7K3QXM` (6 chars, unique within its theatre) |
+| App link | `kino://join/<theatreId>/<code>` |
+| Web link | `https://<kino-pages-domain>/join/<theatreId>/<code>`, which opens the app if installed and the web client otherwise |
+
+- **Private join:** code or link, then a password prompt.
+- **Password storage:** PBKDF2-SHA256 hash with a random salt, kept in the Screen DO. The plain password is never stored.
+- **Brute-force protection:** at most 5 wrong attempts per token per minute *(tunable)*.
+- **Regenerate code:** `screen.invite` can do this. Old links stop working immediately.
+
+---
+
+## 12. Device & Latency Visibility
+
+| Indicator | Details |
+|---|---|
+| **Device** | Windows / Linux / Android / Web icon next to each viewer. Controlled by the **Show devices** setting (on by default). When it is off, the theatre doesn't send device info to anyone. |
+| **Own latency** | Your round-trip time to the theatre, updated live. |
+| **Others' latency** | Each viewer reports their measured RTT on every clock sync, about every 1–2 min. It is shown next to their name with colour bands. |
+| **Latency bands** | 🟢 < 100 ms · 🟡 100–250 ms · 🔴 > 250 ms *(tunable)* |
+| **Sync status** | 🟢 in sync · 🟡 catching up · 🔵 buffering · ⚠ file mismatch · ⏳ waiting (item ended) |
+
+---
+
+## 13. Media & Playlists
+
+### 13.1 Playlist item types
+
+| Type | Source | How viewers get it |
+|---|---|---|
+| **Local** | A file on each viewer's own device | Each viewer **maps** the item to their own file |
+| **URL** | Direct media URL (`.mp4`, `.mkv`, `.avi`, `.webm`, …) | Sent to everyone automatically |
+| **YouTube** | YouTube video URL or ID | Sent to everyone automatically |
+
+A playlist can mix all three types, for example:
+```
+1. EP 01.mp4      (local)
+2. EP 02.mp4      (local)
+3. Trailer        (YouTube)
+4. credits.mp4    (URL)
+```
+
+### 13.2 What is shared about local files
+Only **file name** (without the path) and **duration** are shared. **Full paths and file contents never leave the device.**
+
+### 13.3 Adding local media
+- **Single file**, **folder** (its supported media files), or **multi-select**.
+- **Default order:** A–Z using **natural sort**, so `EP 2` comes before `EP 10`. The comparison ignores case.
+- The host (or `playlist.reorder`) can reorder items by drag-and-drop.
+
+### 13.4 Local item mapping (viewers)
+1. The viewer picks a folder or multi-selects files.
+2. The client **auto-matches** each local playlist item to a file. It matches by **duration first**, then by **file name**.
+3. The viewer can map any item to a different file by hand, or leave it unmapped.
+4. Unmapped items show *"Pick your file"* when they come up.
+
+### 13.5 Mismatch check (host's file is the reference)
+
+| Duration within tolerance? | Name matches? | Result | Indicator |
+|---|---|---|---|
+| Yes | Yes | **Match** | ✅ |
+| Yes | No | **Likely match** | ✅ with a small "different name" note |
+| No | Yes | **Mismatch** | ⚠ warning |
+| No | No | **Mismatch** | ⚠ warning |
+
+- **Duration tolerance:** `|d_host − d_viewer| ≤ max(2 s, 0.5% of d_host)` *(tunable)*.
+- **Name comparison:** ignores case and the extension, and collapses whitespace, `.`, `_` and `-`.
+- A mismatch **never blocks playback**. The viewer sees the warning and can continue anyway.
+
+### 13.6 External items
+- Only the host or `playlist.add_external` can add them. They are distributed to every viewer automatically.
+- **URL items:** all viewers stream directly from the URL. The theatre only passes the link along and never proxies the media.
+- **YouTube items:** played through the official YouTube IFrame Player API (in a WebView on native clients). See [§14.11](#1411-youtube-rules).
+
+### 13.7 Resume position
+Each client remembers the last position of each local file and URL, locally. It's used when watching outside a synced screen or when the host restarts an item.
+
+---
+
+## 14. Sync Engine
+
+### 14.1 Goal
+Every viewer's playback position stays within a fraction of a second of the host's. Corrections should be **invisible**: smooth speed changes, and a jump only when unavoidable.
+
+### 14.2 Why network delay is cancelled, not tolerated
+Without timestamps, a host at 00:12 says "12 s", and the message arrives 300 ms later. The viewer sets 00:12 while the host is already at 00:12.3. Instead, every anchor carries a **theatre timestamp**, and every client knows its clock offset to the theatre. Each client can then compute where the host is **right now**, so the network delay cancels out.
+
+### 14.3 Clock synchronisation (NTP-style)
+The client sends `ping{t0}`, using its local **monotonic** clock. The theatre replies `pong{t0, ts}`, where `ts` is theatre time. The client receives it at `t1`.
+
+```
+rtt     = t1 − t0
+offset  = ts − (t0 + t1) / 2          // theatre_time ≈ local_time + offset
+```
+
+- **On join or reconnect:** a burst of 8 samples, 100 ms apart. Keep the **3 with the lowest RTT** and use the **median** of their offsets. Low-RTT samples have the least asymmetric delay.
+- **Re-sync:** a light round of 3 samples every 2 min *(tunable)*, and right away if a message's RTT jumps by more than 50%.
+- **Smoothing:** a new offset is blended in (`offset = 0.8·old + 0.2·new`) unless it differs by more than 100 ms, in which case it replaces the old value.
+- `theatreNow() = localMonotonicNow() + offset`
+
+> Note: inside a Worker, `Date.now()` only advances between I/O events. That is fine here, because the theatre stamps time at the moment it handles each message.
+
+### 14.4 The anchor
+The Screen DO holds the single authoritative anchor:
+
+```
+anchor = { itemId, state: playing | paused, position: P (s), rate: R, at: T (theatre ms), seq }
+```
+
+**Expected position** at any moment:
+```
+E(now) = P + R × (theatreNow() − T) / 1000     if playing
+E(now) = P                                     if paused
+```
+
+- The anchor changes only on events: play, pause, seek, item change, buffering-policy pause/resume, and host re-anchor. **No continuous time stream**, which keeps the free-tier budget low ([§20](#20-free-tier-budget)).
+- `seq` increases with every change. Clients ignore any anchor older than the one they already have.
+
+### 14.5 Who changes the anchor
+1. A viewer with permission sends a command, e.g. `seek{to: 754.2}` or `toggle{}`.
+2. The Screen DO validates the permission and computes the new anchor using **its own time**. For pause, `P = E(theatre receive time)`, not the requester's local position.
+3. The Screen DO broadcasts the anchor to everyone, the host included.
+
+**Scheduled start:** play and resume anchors use a time slightly in the future: `T = now + lead`, where `lead = clamp(maxViewerRTT/2 + 150 ms, 200 ms, 800 ms)`. Everyone starts at the same moment instead of each one starting whenever the message arrives.
+
+**Host re-anchor:** the host's own player can drift from its anchor (decoder stalls). The host client checks its own drift, and if it exceeds 0.25 s it sends a fresh anchor at its real position. The host defines the truth. Otherwise the anchor stays quiet.
+
+### 14.6 Measuring drift
+```
+drift d = actualPosition − E(now) − personalOffset
+          d > 0 : viewer is ahead      d < 0 : viewer is behind
+```
+- `actualPosition` is read from the player every **250 ms**.
+- **Noise filter:** use the **median of the last 5 samples**, about 1 s.
+- **Settling:** ignore drift for 1 s after any seek, play, item change or rate step from buffering, while the player settles.
+
+### 14.7 Correction zones
+
+| Zone | Condition | Action |
+|---|---|---|
+| 🟢 **Green (dead zone)** | `|d| < 0.08 s`, or `|d| < 0.25 s` when not already correcting | Rate is 1.00×. Nothing happens. |
+| 🟡 **Correction** | `0.25 s ≤ |d| ≤ 3 s` | Smooth rate correction ([§14.8](#148-smooth-rate-controller)) |
+| 🔴 **Hard seek** | `|d| > 3 s` | Seek straight to the expected position ([§14.9](#149-hard-seek)) |
+
+The 0.25 s / 0.08 s pair is **hysteresis**: correction starts at 0.25 s and runs until drift falls below 0.08 s. Without it, the rate would keep flicking on and off at the edge. *(All thresholds tunable.)*
+
+When **paused**, rate correction doesn't apply. Any `|d| > 0.05 s` is fixed with an exact seek, which can't be seen while paused.
+
+### 14.8 Smooth rate controller
+The aim is for the viewer never to notice the speed changing.
+
+| Parameter | Value *(tunable)* | Why |
+|---|---|---|
+| Max deviation `D_max` | ±5% (0.95×–1.05×) | Below the threshold of noticing when pitch is corrected |
+| Slew limit `S` | 0.5% per second | Speed never changes abruptly; reaching 1.05× takes 10 s |
+| Gain `K` | 0.10 per second | 1 s behind → aim for +10%, capped to +5% |
+| Tick | 250 ms | Same as the sampling interval |
+| Pitch correction | Always on | Voices and music never sound sped up |
+
+On every tick:
+```
+// 1. Desired deviation from 1.0×, with the sign that reduces drift
+want = −sign(d) × min( K × |d|,  D_max,  √(2 × S × |d|) )
+
+// 2. Slew-limit the change from the current deviation
+step = clamp(want − current, −S × tick, +S × tick)
+current = current + step
+rate = 1 + current
+```
+
+**Why `√(2·S·|d|)` is there (no overshoot).** Coming back down from a deviation `δ` to 1.0× at slew `S` takes `δ/S` seconds. During that time the viewer still gains `δ²/(2S)` seconds. If the controller waited until drift reached zero before slowing down, it would overshoot by exactly that amount; at 5% that would be 0.25 s. Capping `δ ≤ √(2·S·|d|)` makes the controller start easing off early enough to land on zero. This is the same idea as braking distance.
+
+**Typical catch-up times** (simulated with the defaults above):
+
+| Starting drift | Approx. time to green |
+|---|---|
+| 0.3 s | ~16 s |
+| 1.0 s | ~33 s |
+| 3.0 s | ~73 s |
+
+Leaving the correction zone, the rate eases back to 1.00× under the same slew limit. The extra drift picked up while it eases back is negligible (< 0.01 s).
+
+### 14.9 Hard seek
+- Triggered when `|d| > 3 s`, after a reconnect, or after a long buffering stall.
+- **Seek-latency compensation:** the target is `E(now) + L`, where `L` is how long this player usually takes to resume after a seek. `L` is a running average of the last 5 seeks, starting at 300 ms. After the seek, the rate controller removes the small error left over.
+- It is rate-limited to at most one hard seek every 5 s, so a broken file can't cause a seek loop.
+
+### 14.10 Buffering policy (screen setting)
+
+| Policy | Behaviour |
+|---|---|
+| **Keep playing** *(default)* | Others keep watching. The buffering viewer falls behind, then catches up with the rate controller or a hard seek. |
+| **Wait for everyone** | If a viewer has been buffering for more than 2 s *(tunable)*, the client reports `buffering:true`. The Screen DO pauses the anchor at `E(now)` with the reason *"Waiting for {name}…"*. When every viewer reports ready, the Screen DO resumes with a [scheduled start](#145-who-changes-the-anchor). The host or Acting Host can **override** and resume anyway. |
+
+Clients report buffering only on state changes, never periodically.
+
+### 14.11 Late join & reconnect
+1. Connect and run the clock-sync burst ([§14.3](#143-clock-synchronisation-ntp-style)).
+2. Receive the snapshot, which includes the anchor.
+3. Load the mapped file for `anchor.itemId`, then hard-seek to `E(now) + L`.
+4. From then on, the normal rate controller takes over.
+
+### 14.12 Playlist transitions
+- With **auto-advance** on, when the host's item ends the Screen DO sets the anchor to the next item at `P = 0` with a scheduled start.
+- A viewer whose copy ends **earlier** (mismatched file) sees *"Waiting for the others…"* until the next anchor arrives.
+- A viewer whose copy is **longer** is moved to the next item when the anchor changes.
+
+### 14.13 YouTube rules
+The IFrame API supports play, pause and seek, but only coarse playback rates (0.25 steps), and ads can interrupt.
+- Rate correction is **disabled** for YouTube items. The dead zone is 0.5 s, and anything beyond 1.5 s gets a hard seek *(tunable)*.
+- An ad playing is treated as buffering.
+- **End of item:** the screen **waits for everyone to finish** before advancing. The host can **skip ahead** anyway.
+
+### 14.14 Ready check
+- The host, or anyone with `screen.ready_check`, sends *"Ready?"*.
+- Every viewer sees a prompt with ✅ Ready / ❌ Not yet. The host sees a live tally.
+- It times out after 30 s *(tunable)*. The host can start at any time regardless.
+
+### 14.15 Personal sync offset
+- A per-viewer, local-only ±ms nudge, e.g. +200 ms for Bluetooth headphone delay.
+- It is applied inside the drift formula ([§14.6](#146-measuring-drift)) and never sent to the theatre.
+
+---
+
+## 15. Media Player
+
+### 15.1 Engine
+Each native client builds its own Kino player UI on top of a proven playback engine, which Kino reshapes and controls fully. No external app (such as VLC) is involved.
+
+| Platform | UI / language | Engine | Status |
+|---|---|---|---|
+| **Windows** | C# / .NET + WinUI 3 | **libmpv** | **Active** |
+| Linux | C++ / Qt 6 (QML) | libmpv | On hold |
+| Android | Kotlin + Jetpack Compose | libmpv (as in mpv-android) | On hold |
+| Web | TypeScript | HTML5 video / MSE + WebAssembly demux/remux + WebCodecs | On hold |
+
+### 15.2 Required engine capabilities
+Every engine must provide:
+- Accurate position reads every 250 ms or faster.
+- Fine-grained playback rate, in 0.001 steps, **with pitch correction**.
+- Fast, accurate seeking.
+- Buffering and end-of-file events.
+- Audio and subtitle track selection.
+- External subtitle loading with delay and styling control.
+- Video zoom, aspect override and fit modes.
+- Volume above 100%.
+
+### 15.3 Windows client (libmpv) mapping
+
+| Kino feature | libmpv property / command |
+|---|---|
+| Position | `time-pos` (observed) |
+| Duration | `duration` |
+| Play / pause | `pause` |
+| Seek | `seek <s> absolute+exact` |
+| Smooth rate | `speed` + `audio-pitch-correction=yes` (scaletempo2) |
+| Buffering | `paused-for-cache`, `core-idle`, `seeking` |
+| End of file | `end-file` event / `eof-reached` |
+| Hardware decoding | `hwdec=auto-safe` |
+| Audio tracks | `aid` / `track-list` |
+| Volume / boost | `volume`, `volume-max=200` |
+| Zoom | `video-zoom`, `video-pan-x/y` |
+| Aspect override | `video-aspect-override` |
+| Fit modes | `keepaspect`, `panscan` (fill), `video-unscaled` |
+| Subtitles | `sub-add`, `sid`, `sub-delay`, `sub-font`, `sub-font-size`, `sub-color`, `sub-border-*`, `sub-back-color`, `sub-pos` |
+
+**Technical risk to prototype first:** embedding libmpv video rendering in a WinUI 3 window (a child HWND, or the render API on a swap chain) while still drawing overlays such as chat, controls and reactions on top of it.
+
+### 15.4 Player features (all platforms)
+Play/pause, seek bar with hover preview time, next/previous, audio track picker, subtitle picker, fullscreen. Keyboard shortcuts on desktop and web (Space, ←/→, ↑/↓, F, M, etc.). Gestures on Android.
+
+### 15.5 Codecs & formats
+- **Windows, Linux, Android:** effectively every common container and codec, through libmpv/FFmpeg, with hardware decoding where available.
+- **Web:** native browser formats, plus in-browser remuxing for unsupported containers (e.g. MKV → fragmented MP4), plus WebCodecs and WebAssembly decoding for unsupported audio (e.g. AC-3/DTS), pushed as far as browsers allow.
+- Formats that can't be played show a clear message that names the codec.
+
+---
+
+## 16. Viewer Customisation (Local Only)
+
+All of these are stored **on the device only** and **never sent to the theatre**.
+
+| Setting | Options |
+|---|---|
+| Zoom | 50%–400%, with pan |
+| Aspect ratio | Original, 16:9, 4:3, 21:9, 2.35:1, 1:1 |
+| Fit mode | Fit (letterbox), Fit width, Fit height, Stretch, Fill (crop) |
+| Volume | 0–100% |
+| Volume boost | 100–200%. A one-time disclaimer about distortion and hearing safety is shown before going above 100%. |
+| Personal sync offset | ±2000 ms ([§14.15](#1415-personal-sync-offset)) |
+| Subtitle offset & style | See [§17.4](#174-local-subtitle-settings) |
+| Resume positions | See [§13.7](#137-resume-position) |
+
+Defaults are saved globally on the device, with optional per-file overrides.
+
+---
+
+## 17. Subtitles
+
+### 17.1 Sources
+- **External files:** SRT, WebVTT, ASS/SSA at minimum.
+- **Embedded tracks:** inside the media file, e.g. MKV.
+- Subtitles can be used on **local and URL** items. **YouTube is not supported.**
+- Subtitles belong to a **video (playlist item)**, never to the playlist as a whole.
+
+### 17.2 Sharing
+- Anyone who loads a subtitle file can turn on **"Also share with viewers"** (needs `subtitles.share`).
+- The file is compressed and sent to the Screen DO (limit 1 MB compressed *(tunable)*). The DO stores it with the item for the screen's lifetime.
+- Other viewers see *"{name} shared subtitles: {file}"* for that item.
+
+### 17.3 Viewer choice
+Each viewer picks, for each item: **shared subtitles** (any of the shared ones), **their own** file, an **embedded** track, or **off**. The choice is local.
+
+### 17.4 Local subtitle settings
+Timing offset (±ms), font, size, colour, outline colour and width, background box and opacity, vertical position. These are local only.
+
+---
+
+## 18. Chat, Reactions & GIFs
+
+| Feature | Details |
+|---|---|
+| **Text chat** | Per screen, sent over the screen's WebSocket. Up to 500 characters per message. |
+| **History** | The Screen DO keeps the last 100 messages. Late joiners receive them in the snapshot. |
+| **Rate limit** | 5 messages per 5 s per viewer *(tunable)* |
+| **Reactions** | A quick emoji set, optionally floating over the video. Never stored. |
+| **GIFs** | The client searches a GIF provider API directly (provider TBD, e.g. GIPHY/KLIPY). **Only the GIF URL is sent.** The theatre accepts URLs only from allow-listed GIF hosts. |
+| **System messages** | Joins, leaves, role changes, host handover, item changes, subtitle shares |
+| **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
+
+---
+
+## 19. Protocol
+
+### 19.1 Transport
+- **HTTPS:** `/info`, `/lobby`, `/screens` (create), `/resolve-code`.
+- **WebSocket:** one per screen per viewer, at `/screens/<code>/ws`.
+
+### 19.2 Envelope
+```json
+{ "v": 1, "type": "anchor", "seq": 42, "data": { } }
+```
+- `v` is the protocol version. The theatre rejects incompatible clients with `update_required`.
+- Messages are JSON. A compact binary encoding may be adopted later if budgets require it.
+
+### 19.3 Message types (initial)
+
+| Direction | Types |
+|---|---|
+| Client → Theatre | `hello`, `ping`, `toggle`, `seek`, `skip`, `playlist.*`, `subs.share`, `subs.unshare`, `buffering`, `item.ended`, `ready.start`, `ready.answer`, `chat.send`, `react`, `rtt.report`, `viewer.*` (kick/ban/mute), `roles.*`, `settings.update`, `host.transfer`, `leave` |
+| Theatre → Client | `welcome` (snapshot), `pong`, `anchor`, `playlist`, `viewers`, `roles`, `subs`, `ready.state`, `chat`, `react`, `system`, `error`, `kicked`, `closed` |
+
+The full schemas live in the `protocol/` folder of `kino-enhanced`.
+
+---
+
+## 20. Free-Tier Budget
+
+Everything runs on Cloudflare's **free** plan. The design keeps usage low:
+
+| Technique | Effect |
+|---|---|
+| **Event-based anchors** | No per-second time messages. A quiet screen exchanges almost nothing. |
+| **WebSocket Hibernation** | Idle Screen DOs sleep without dropping connections, so idle time isn't billed. |
+| **Infrequent clock re-sync** | Every ~2 min, not every few seconds |
+| **State-change-only reports** | Buffering and latency reports only when something changes, or on re-sync |
+| **Client-side GIF search** | GIF traffic never touches the theatre |
+| **Multiple theatres** | Spreads load across several Cloudflare accounts' free quotas |
+
+**Capacity:** the limit is **screen-hours per day per theatre**, not concurrent screens. A screen of 10 viewers is trivial load. The binding constraint is the Durable Object active-time allowance, so busy chat keeps a screen awake longer. The first estimate is roughly 30–100 screen-hours per day per theatre. It will be re-measured against Cloudflare's current published free limits when the theatre is built.
+
+---
+
+## 21. Platforms
+
+| Platform | Repo | Status |
+|---|---|---|
+| Windows | `kino-enhanced-windows` | **Active (first)** |
+| Linux | `kino-enhanced-linux` | On hold |
+| Android | `kino-enhanced-android` | On hold |
+| Web | `kino-enhanced-web` | On hold |
+
+All platforms can join the same screen, because they all speak the same protocol.
+
+---
+
+## 22. Limits & Constants
+
+| Constant | Default *(tunable)* |
+|---|---|
+| Display name length | 1–32 |
+| Screen name length | 1–64 |
+| Max viewers per screen | 10 |
+| Screen code | 6 chars, Crockford base32 |
+| Reconnect grace | 60 s |
+| Host + co-hosts absent → close | 15 min |
+| Empty screen → close | 5 min |
+| Password attempts | 5 / min / token |
+| Lobby theatre timeout | 3 s |
+| Lobby auto-refresh | 15 s |
+| Clock sync burst | 8 samples, best 3, median |
+| Clock re-sync | every 2 min |
+| Drift sample interval | 250 ms (median of 5) |
+| Dead zone (enter / exit) | 0.25 s / 0.08 s |
+| Hard-seek threshold | 3 s |
+| Max rate deviation | ±5% |
+| Rate slew limit | 0.5% / s |
+| Controller gain | 0.10 / s |
+| Scheduled start lead | 200–800 ms |
+| Host re-anchor threshold | 0.25 s |
+| YouTube dead zone / seek | 0.5 s / 1.5 s |
+| Buffering report delay | 2 s |
+| Ready-check timeout | 30 s |
+| Duration match tolerance | max(2 s, 0.5%) |
+| Chat message length | 500 chars |
+| Chat history | 100 messages |
+| Chat rate limit | 5 / 5 s |
+| Shared subtitle size | 1 MB compressed |
+| Volume boost max | 200% |
+| Personal sync offset | ±2000 ms |

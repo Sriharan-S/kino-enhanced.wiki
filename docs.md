@@ -665,7 +665,7 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 ## 19. Protocol
 
 ### 19.1 Transport
-- **HTTPS:** `/info`, `/lobby`, `/screens` (create), `/resolve-code`.
+- **HTTPS:** `/info`, `/lobby`, `/screens` (create), `/resolve/<code>`.
 - **WebSocket:** one per screen per viewer, at `/screens/<code>/ws`.
 - **Joining needs the screen ID:** `/resolve/<code>` returns the internal `screenId`, which the client needs to derive its per-screen token ([§5](#5-identity-no-accounts)). It is never displayed.
 - **Owner claim:** `POST /screens` returns a one-time **owner claim**. The creator presents it in `hello`, and their token becomes the owner token.
@@ -684,10 +684,12 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 
 | Direction | Types |
 |---|---|
-| Client → Theatre | `hello`, `ping`, `rtt`, `buffering`, `play`, `pause`, `seek`, `load`, `reanchor` |
-| Theatre → Client | `welcome` (snapshot), `pong`, `anchor`, `item`, `viewers`, `error` |
+| Client → Theatre | `hello`, `ping`, `rtt`, `buffering`, `play`, `pause`, `seek`, `load`, `reanchor`, `roles.create` / `roles.update` / `roles.delete` / `roles.assign`, `viewer.overrides`, `viewer.mute` / `viewer.kick` / `viewer.ban`, `cohosts.set`, `host.transfer`, `screen.close` |
+| Theatre → Client | `welcome` (snapshot, incl. roles and co-hosts), `pong`, `anchor`, `item`, `viewers` (with roles, co-host rank, acting host, mute, overrides and effective permissions), `roles`, `cohosts`, `error` (`kicked`, `banned` and `closed` are followed by a close) |
 
-**Planned (additive):** `skip`, `playlist.*`, `subs.share` / `subs.unshare`, `item.ended`, `ready.start` / `ready.answer`, `chat.send`, `react`, `viewer.*` (kick/ban/mute), `roles.*`, `settings.update`, `host.transfer`, `leave`; and in the other direction `playlist`, `roles`, `subs`, `ready.state`, `chat`, `react`, `system`, `kicked`, `closed`.
+**Ranks:** host 1000, co-host and acting host 900, custom roles 1–899, Viewer 0. The theatre sends every viewer's **effective permissions**, so clients never re-implement the resolution rules.
+
+**Planned (additive):** `skip`, `playlist.*`, `subs.share` / `subs.unshare`, `item.ended`, `ready.start` / `ready.answer`, `chat.send`, `react`, `settings.update`, `leave`; and in the other direction `playlist`, `subs`, `ready.state`, `chat`, `react`, `system`.
 
 Play and pause are separate messages rather than a toggle, so two viewers pressing at the same moment can't cancel each other out.
 

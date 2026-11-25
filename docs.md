@@ -315,7 +315,8 @@ Screen name · theatre name (shown as a badge) · public/private icon · viewer 
 - **Partial results:** a slow or down theatre doesn't block the others. Each theatre has a timeout (3 s *(tunable)*), and a failed theatre shows an *unavailable* badge.
 - **Refresh:** a manual refresh button, plus auto-refresh every 15 s *(tunable)* while the lobby is visible.
 - **Sort and filter:** by viewer count, latency or name; filter by public or private, or by theatre.
-- **Join by code:** a text box. The code is resolved on all theatres in parallel through `/resolve-code`.
+- **Join by code:** a text box. The code is resolved on all theatres in parallel through `GET /resolve/<code>`. If the screen is private, the password prompt appears in place.
+- **Ping:** measured with `/info` when the lobby opens and on manual refresh. Auto-refresh fetches only `/lobby` (one request per theatre every 15 s), to save free-tier requests.
 
 ---
 

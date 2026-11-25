@@ -533,7 +533,8 @@ Clients report buffering only on state changes, never periodically.
 4. From then on, the normal rate controller takes over.
 
 ### 14.12 Playlist transitions
-- With **auto-advance** on, when the host's item ends the Screen DO sets the anchor to the next item at `P = 0` with a scheduled start.
+- The Screen DO knows the current item's duration (the host's file is the reference), so **it schedules the item's end itself** with its alarm. Playback advances even if the host is away, and no client has to report the end.
+- With **auto-advance** on, the anchor moves to the next item at `P = 0` with a scheduled start. Otherwise, or after the last item, playback pauses exactly at the end.
 - A viewer whose copy ends **earlier** (mismatched file) sees *"Waiting for the others…"* until the next anchor arrives.
 - A viewer whose copy is **longer** is moved to the next item when the anchor changes.
 

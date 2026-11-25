@@ -24,14 +24,16 @@ Releases will be signed through **SignPath Foundation** (free for open-source pr
 pipeline already signs automatically once the SignPath project is approved and configured. Until then, SmartScreen asks
 first-time users to confirm.
 
-### Web client (`kino-enhanced-web`)
+### Web client ([`kino-enhanced-web`](https://github.com/Sriharan-S/kino-enhanced-web), live at <https://kino-web.srie.workers.dev>)
 A browser client, so people can join a screen without installing anything (README section 18):
-1. Tooling and hosting (Vite + TypeScript + React; static files on Cloudflare, free)
-2. Protocol client, clock sync and the sync engine (the same algorithm and tests as Windows)
-3. HTML5 player with local files and links; lobby, create, join, invites
-4. Playlist and file matching, YouTube, chat and GIFs
-5. Roles, moderation and settings; subtitles; picture and sound options
-6. Formats browsers can't play natively (MKV, AC-3, …): remuxing and WebCodecs where possible
+1. ✅ Tooling and hosting (Vite + TypeScript + React; static files on Cloudflare, free)
+2. ✅ Protocol client, clock sync and the sync engine (the same algorithm and tests as Windows)
+3. ✅ HTML5 player with local files and links; lobby, create, join, invites (the invite page offers the browser too)
+4. ✅ Playlist and file matching · ⬜ YouTube, chat and GIFs
+5. ⬜ Roles, moderation and settings; subtitles; picture and sound options
+6. ⬜ Formats browsers can't play natively (MKV, AC-3, …): remuxing and WebCodecs where possible
+
+Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.
 
 ## Next
 - **Cross-platform test:** Windows and Web viewers in the same screen.

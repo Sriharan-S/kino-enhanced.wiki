@@ -720,7 +720,7 @@ Everything runs on Cloudflare's **free** plan. The design keeps usage low:
 | Platform | Repo | Status |
 |---|---|---|
 | Windows | `kino-enhanced-windows` | **Released** (0.1: installer and portable for x64, x86, ARM64) |
-| Web | `kino-enhanced-web` | **In progress** |
+| Web | `kino-enhanced-web` | **Live, in progress** at <https://kino-web.srie.workers.dev>: lobby, create/join, sync, player, playlist |
 | Android | `kino-enhanced-android` | On hold |
 | Linux | `kino-enhanced-linux` | On hold |
 
@@ -739,7 +739,9 @@ link to them. See [[Roadmap]].
 - **Formats:** whatever the browser plays natively (MP4/H.264/AAC everywhere; WebM, and MKV with common codecs in
   Chromium). Other formats get a clear message; remuxing and WebCodecs widen this later (README 18.13).
 - **YouTube:** the IFrame Player API directly, with the YouTube rules of §14.13.
-- **Invites:** `/join#<theatre>/<code>` links open the web app (with a button for the desktop app).
+- **Invites:** the `/join#<theatre>/<code>` page offers both the desktop app and the browser (it tries the app first
+  on desktops). The web app also takes `https://kino-web.srie.workers.dev/#<theatre>/<code>` directly.
+- **Tabs:** `?profile=<name>` gives a tab its own identity, so two tabs of one browser can be two viewers (testing).
 - **Identity:** the device secret lives in the browser's storage (per browser profile).
 
 ---

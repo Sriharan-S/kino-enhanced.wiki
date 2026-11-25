@@ -638,7 +638,7 @@ Defaults are saved globally on the device, with optional per-file overrides.
 
 ### 17.2 Sharing
 - Anyone who loads a subtitle file can turn on **"Also share with viewers"** (needs `subtitles.share`).
-- The file is compressed and sent to the Screen DO (limit 1 MB compressed *(tunable)*). The DO stores it with the item for the screen's lifetime.
+- The file is gzip-compressed and uploaded to the Screen DO over HTTP (`POST /screens/<code>/subs`, authenticated with the per-screen token), not over the WebSocket, because WebSocket messages on Workers are capped at 1 MiB. The limit is 1 MB compressed *(tunable)*. The DO stores it with the item and deletes it when the item is removed or the screen closes. Viewers download it the same way.
 - Other viewers see *"{name} shared subtitles: {file}"* for that item.
 
 ### 17.3 Viewer choice

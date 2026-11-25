@@ -3,6 +3,8 @@
 Kino Enhanced is a cross-platform synced media player. Viewers sync playback; nothing is streamed.
 
 - **[[docs]]**: the full product and technical specification (scope, architecture and how every part works)
+- **[[Roadmap]]**: what is done, in progress and next
+- **[Download Kino for Windows](https://kino-directory.srie.workers.dev/download)**
 - **[README / TODO checklist](https://github.com/Sriharan-S/kino-enhanced#todo)**: progress tracking
 
 | Term | Meaning |

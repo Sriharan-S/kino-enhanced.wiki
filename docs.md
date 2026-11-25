@@ -719,12 +719,28 @@ Everything runs on Cloudflare's **free** plan. The design keeps usage low:
 
 | Platform | Repo | Status |
 |---|---|---|
-| Windows | `kino-enhanced-windows` | **Active (first)** |
-| Linux | `kino-enhanced-linux` | On hold |
+| Windows | `kino-enhanced-windows` | **Released** (0.1: installer and portable for x64, x86, ARM64) |
+| Web | `kino-enhanced-web` | **In progress** |
 | Android | `kino-enhanced-android` | On hold |
-| Web | `kino-enhanced-web` | On hold |
+| Linux | `kino-enhanced-linux` | On hold |
 
 All platforms can join the same screen, because they all speak the same protocol.
+
+**Releases** are published from each platform's own repo by its CI (Windows: tag `v<version>` → GitHub Release with
+version-less file names, so `releases/latest/download/<file>` always gets the newest). The main README and the download page
+link to them. See [[Roadmap]].
+
+### 21.1 Web client
+- **Stack:** TypeScript, React and Vite; static files served free by Cloudflare (a static-assets Worker, like the directory).
+- **Sync:** the same clock-sync and sync-engine algorithm as Windows (§14), ported with the same tests. HTML5
+  `playbackRate` gives the same smooth speed correction.
+- **Local files:** the viewer picks or drops their own file; it plays from memory through an object URL. Nothing is
+  uploaded. Its duration is read in the browser for the mismatch check (§13.5).
+- **Formats:** whatever the browser plays natively (MP4/H.264/AAC everywhere; WebM, and MKV with common codecs in
+  Chromium). Other formats get a clear message; remuxing and WebCodecs widen this later (README 18.13).
+- **YouTube:** the IFrame Player API directly, with the YouTube rules of §14.13.
+- **Invites:** `/join#<theatre>/<code>` links open the web app (with a button for the desktop app).
+- **Identity:** the device secret lives in the browser's storage (per browser profile).
 
 ---
 

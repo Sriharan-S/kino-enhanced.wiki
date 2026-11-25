@@ -113,7 +113,9 @@ A Screen DO processes messages one at a time, so screen state never has races.
 - The same Worker code is deployed to multiple Cloudflare accounts. The `id` and `name` come from that deployment's config (environment variables).
 
 ### 4.2 Discovery: `servers.json`
-Clients load the theatre list dynamically from a config file on Cloudflare Pages:
+Clients load the theatre list dynamically from a config file served as Cloudflare static assets (Pages, which now
+deploys as a static-assets Worker). Requests are free and unlimited. It lives at
+`https://kino-directory.srie.workers.dev/servers.json`, and its source is `directory/` in the main repo.
 
 ```json
 {
@@ -445,6 +447,12 @@ E(now) = P                                     if paused
 
 **Scheduled start:** play and resume anchors use a time slightly in the future: `T = now + lead`, where `lead = clamp(maxViewerRTT/2 + 150 ms, 200 ms, 800 ms)`. Everyone starts at the same moment instead of each one starting whenever the message arrives.
 
+**Applied on arrival:** clients act on a new anchor the moment it arrives, not on their next 250 ms tick. A tick is longer than the minimum lead, so waiting for one could miss the scheduled start entirely.
+
+**Late anchors:** an anchor can still arrive after its start time `T` (lag spike, slow network). On the first step after such an anchor:
+- A **viewer** hard-seeks at once if `|d| > 3 s`, without settling first. Smaller gaps go to rate correction as usual.
+- The **host** seeks at once if the anchor moved the timeline by more than 0.25 s (`|E_new(now) − E_old(now)| > 0.25 s`) and the host is more than 0.25 s from it. The host never bends its own playback. Without this rule it would measure the gap and re-anchor straight back, undoing its own seek. Its own re-anchors don't trigger this, because they match its real position.
+
 **Host re-anchor:** the host's own player can drift from its anchor (decoder stalls). The host client checks its own drift, and if it exceeds 0.25 s it sends a fresh anchor at its real position. The host defines the truth. Otherwise the anchor stays quiet.
 
 ### 14.6 Measuring drift
@@ -505,7 +513,8 @@ Leaving the correction zone, the rate eases back to 1.00× under the same slew l
 ### 14.9 Hard seek
 - Triggered when `|d| > 3 s`, after a reconnect, or after a long buffering stall.
 - **Seek-latency compensation:** the target is `E(now) + L`, where `L` is how long this player usually takes to resume after a seek. `L` is a running average of the last 5 seeks, starting at 300 ms. After the seek, the rate controller removes the small error left over.
-- It is rate-limited to at most one hard seek every 5 s, so a broken file can't cause a seek loop.
+- It is rate-limited to at most one hard seek every 5 s, so a broken file can't cause a seek loop. A **new anchor resets the limit**, because the limit exists to stop loops, not to block deliberate seeks by the host.
+- While the limit holds back a needed hard seek, the rate stays at 1.00×. Bending the speed can't close a gap over 3 s in reasonable time, and would leave a lingering slowdown after the seek.
 
 ### 14.10 Buffering policy (screen setting)
 

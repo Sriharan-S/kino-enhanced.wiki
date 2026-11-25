@@ -1,7 +1,13 @@
 # Roadmap
 
-Where Kino Enhanced is and what comes next. Task-level progress is tracked in the
-[README checklist](https://github.com/Sriharan-S/kino-enhanced#todo); behaviour is specified in [[docs]].
+Where Kino Enhanced is and what comes next. Behaviour is specified in [[docs]]. The detail lives in the repos:
+
+- **[Master roadmap](https://github.com/Sriharan-S/kino-enhanced/blob/main/ROADMAP.md)**: every feature in phases,
+  broken into tasks with acceptance criteria and a status per platform (Theatre, Windows, Web, Android, Linux).
+- **[Windows roadmap](https://github.com/Sriharan-S/kino-enhanced-windows/blob/main/ROADMAP.md)**: the Windows
+  checklist, where each task lives in the code, and what to fix first.
+- **[Web roadmap](https://github.com/Sriharan-S/kino-enhanced-web/blob/main/ROADMAP.md)**: the web checklist, the gap
+  audit against the Windows app, and the order of work.
 
 ## Done
 
@@ -13,7 +19,7 @@ Where Kino Enhanced is and what comes next. Task-level progress is tracked in th
 - CI: unit tests and an end-to-end smoke test on every push.
 
 ### Windows 0.1 ([release](https://github.com/Sriharan-S/kino-enhanced-windows/releases/latest))
-- Every feature in the spec, built on WinUI 3 and libmpv.
+- The spec's features, built on WinUI 3 and libmpv; the Windows roadmap lists the gaps the audit found.
 - Installer (per user, no admin, uninstaller) and portable editions for x64, x86 and ARM64.
 - Tagged releases built by GitHub Actions, with an in-app update notice.
 
@@ -25,21 +31,30 @@ pipeline already signs automatically once the SignPath project is approved and c
 first-time users to confirm.
 
 ### Web client ([`kino-enhanced-web`](https://github.com/Sriharan-S/kino-enhanced-web), live at <https://kino-web.srie.workers.dev>)
-A browser client, so people can join a screen without installing anything (README section 18):
-1. ✅ Tooling and hosting (Vite + TypeScript + React; static files on Cloudflare, free)
-2. ✅ Protocol client, clock sync and the sync engine (the same algorithm and tests as Windows)
-3. ✅ HTML5 player with local files and links; lobby, create, join, invites (the invite page offers the browser too)
-4. ✅ Playlist and file matching · ⬜ YouTube, chat and GIFs
-5. ⬜ Roles, moderation and settings; subtitles; picture and sound options
-6. ⬜ Formats browsers can't play natively (MKV, AC-3, …): remuxing and WebCodecs where possible
+A browser client, so people can join a screen without installing anything. Done: tooling and hosting; protocol client,
+clock sync and the sync engine (the same algorithm and tests as Windows); HTML5 player with local files and links;
+lobby, create, join and invites; playlist and file matching. Next, in order: chat and reactions; screen settings and
+ready checks; viewers, co-hosts, roles and moderation; playlist parity; YouTube; subtitles; picture and sound; formats
+browsers can't play natively (see the Web roadmap).
 
 Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.
 
 ## Next
-- **Cross-platform test:** Windows and Web viewers in the same screen.
+- **Cross-platform test:** every platform in the same screen (Windows and Web first).
+
+## Later / to be planned
+- **User-added theatres** (anyone deploys their own theatre and adds it by URL).
 - **More theatres** as usage grows (Orion, Lyra, Vega, Polaris), each on its own free account.
+- **Own YouTube player** (yt-dlp + libmpv on Windows): not yet planned; the official YouTube player stays the plan.
 
 ## On hold
 - **Android** (Kotlin / Compose + libmpv)
 - **Linux** (C++ / Qt 6 + libmpv)
-- **User-added theatres** (anyone deploys their own theatre and adds it by URL)
+
+## Last: Layout and Design Language rework
+One design language for every distribution (Windows, Web, Android, Linux): a UI audit, design principles, "Sky & stars"
+tokens (colour, type, spacing, radius, elevation, motion), icons, a component library, layouts for desktop, browser,
+phone and tablet, a redesign of every screen, WCAG 2.2 AA accessibility, localisation readiness, visual regression and
+usability testing, and a staged rollout.
+
+**Gated:** it starts only after every feature is complete and tested on every platform, including Android and Linux.

@@ -657,7 +657,7 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 | **History** | The Screen DO keeps the last 100 messages. Late joiners receive them in the snapshot. |
 | **Rate limit** | 5 messages per 5 s per viewer *(tunable)* |
 | **Reactions** | A quick emoji set, optionally floating over the video. Never stored. |
-| **GIFs** | The client searches a GIF provider API directly (provider TBD, e.g. GIPHY/KLIPY). **Only the GIF URL is sent.** The theatre accepts URLs only from allow-listed GIF hosts. |
+| **GIFs** | The client searches **GIPHY** directly with a free API key that each user enters once; it is stored only on their device. **Only the GIF URL is sent.** The theatre accepts URLs only from allow-listed GIF media hosts (GIPHY, Tenor, KLIPY). A pasted GIF link works without a key. |
 | **System messages** | Joins, leaves, role changes, host handover, item changes, subtitle shares |
 | **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
 

@@ -25,13 +25,13 @@ Where Kino Enhanced is and what comes next. Behaviour is specified in [[docs]]. 
 
 ## In progress
 
-### Player controls (Windows done, Web next)
+### Player controls (Windows and Web done)
 The owner moved these ahead of the rest (2026-12-01): a new player layout with icons (title, viewers, screen, ping and
 theatre on top; seek bar with chapters and hh:mm:ss times; play/pause, 10 s back and forward, previous, next, volume;
 audio track, subtitles, chat, playlist, picture and sound, fullscreen), controls that fade in fullscreen and take the
 pointer with them, an arrow pointer over the video in a window, and keyboard shortcuts that work whatever has focus.
-Windows has all of it, waiting for a check by hand; the web gets the fullscreen fade and the missing shortcuts first,
-then the same layout. See [[docs]] §15.4.
+Windows and the web both have all of it (the web without chapter marks, audio track or subtitle choice yet); Windows
+waits for a check by hand. See [[docs]] §15.4.
 
 ### Windows code signing
 Releases will be signed through **SignPath Foundation** (free for open-source projects; Kino is GPL-3.0). The release

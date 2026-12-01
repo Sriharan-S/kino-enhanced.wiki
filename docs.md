@@ -438,7 +438,7 @@ E(now) = P + R × (theatreNow() − T) / 1000     if playing
 E(now) = P                                     if paused
 ```
 
-- The anchor changes only on events: play, pause, seek, item change, buffering-policy pause/resume, and host re-anchor. **No continuous time stream**, which keeps the free-tier budget low ([§20](#20-free-tier-budget)).
+- The anchor changes only on events: play, pause, seek, item change and buffering-policy pause/resume. **No continuous time stream**, which keeps the free-tier budget low ([§20](#20-free-tier-budget)).
 - `seq` increases with every change. Clients ignore any anchor older than the one they already have.
 
 ### 14.5 Who changes the anchor
@@ -452,9 +452,13 @@ E(now) = P                                     if paused
 
 **Late anchors:** an anchor can still arrive after its start time `T` (lag spike, slow network). On the first step after such an anchor:
 - A **viewer** hard-seeks at once if `|d| > 3 s`, without settling first. Smaller gaps go to rate correction as usual.
-- The **host** seeks at once if the anchor moved the timeline by more than 0.25 s (`|E_new(now) − E_old(now)| > 0.25 s`) and the host is more than 0.25 s from it. The host never bends its own playback. Without this rule it would measure the gap and re-anchor straight back, undoing its own seek. Its own re-anchors don't trigger this, because they match its real position.
+- The host is no different: it follows the anchor like everyone else.
 
-**Host re-anchor:** the host's own player can drift from its anchor (decoder stalls). The host client checks its own drift, and if it exceeds 0.25 s it sends a fresh anchor at its real position. The host defines the truth. Otherwise the anchor stays quiet.
+**One timeline, followed by everyone (since 2026-12-01).** Only deliberate actions move the timeline. Every player, the
+host's too, follows it: a small drift is eased back slowly with the playback speed (±5% at most), a big one (over 3 s)
+is a seek. No player's own position is ever written back into the timeline. Earlier versions let the host "re-anchor"
+to its real position whenever it drifted by 0.25 s; a glitch on the host's device (a reload at 0:00, a stall, a
+background tab) then jumped everyone, and back again a moment later. The theatre now ignores `reanchor`.
 
 ### 14.6 Measuring drift
 ```
@@ -722,7 +726,7 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 
 | Direction | Types |
 |---|---|
-| Client → Theatre | `hello`, `ping`, `rtt`, `buffering`, `play`, `pause`, `seek`, `load`, `reanchor`, `roles.create` / `roles.update` / `roles.delete` / `roles.assign`, `viewer.overrides`, `viewer.mute` / `viewer.kick` / `viewer.ban`, `cohosts.set`, `host.transfer`, `screen.close` |
+| Client → Theatre | `hello`, `ping`, `rtt`, `buffering`, `play`, `pause`, `seek`, `load`, `reanchor` (ignored since 2026-12-01), `roles.create` / `roles.update` / `roles.delete` / `roles.assign`, `viewer.overrides`, `viewer.mute` / `viewer.kick` / `viewer.ban`, `cohosts.set`, `host.transfer`, `screen.close` |
 | Theatre → Client | `welcome` (snapshot, incl. roles and co-hosts), `pong`, `anchor`, `item`, `viewers` (with roles, co-host rank, acting host, mute, overrides and effective permissions), `roles`, `cohosts`, `error` (`kicked`, `banned` and `closed` are followed by a close) |
 
 **Ranks:** host 1000, co-host and acting host 900, custom roles 1–899, Viewer 0. The theatre sends every viewer's **effective permissions**, so clients never re-implement the resolution rules.
@@ -806,9 +810,10 @@ link to them. See [[Roadmap]].
 | Rate slew limit | 0.5% / s |
 | Controller gain | 0.10 / s |
 | Scheduled start lead | 200–800 ms |
-| Host re-anchor threshold | 0.25 s |
 | YouTube dead zone / seek | 0.5 s / 1.5 s |
 | Buffering report delay | 2 s |
+| No new buffering hold after one ends | 10 s |
+| "Catching up" shown from | 0.5 s drift (smaller drifts are eased back quietly) |
 | Ready-check timeout | 30 s |
 | Duration match tolerance | max(2 s, 0.5%) |
 | Chat message length | 500 chars |

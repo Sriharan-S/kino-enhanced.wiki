@@ -25,6 +25,14 @@ Where Kino Enhanced is and what comes next. Behaviour is specified in [[docs]]. 
 
 ## In progress
 
+### Player controls (Windows done, Web next)
+The owner moved these ahead of the rest (2026-12-01): a new player layout with icons (title, viewers, screen, ping and
+theatre on top; seek bar with chapters and hh:mm:ss times; play/pause, 10 s back and forward, previous, next, volume;
+audio track, subtitles, chat, playlist, picture and sound, fullscreen), controls that fade in fullscreen and take the
+pointer with them, an arrow pointer over the video in a window, and keyboard shortcuts that work whatever has focus.
+Windows has all of it, waiting for a check by hand; the web gets the fullscreen fade and the missing shortcuts first,
+then the same layout. See [[docs]] §15.4.
+
 ### Windows code signing
 Releases will be signed through **SignPath Foundation** (free for open-source projects; Kino is GPL-3.0). The release
 pipeline already signs automatically once the SignPath project is approved and configured. Until then, SmartScreen asks
@@ -33,9 +41,9 @@ first-time users to confirm.
 ### Web client ([`kino-enhanced-web`](https://github.com/Sriharan-S/kino-enhanced-web), live at <https://kino-web.srie.workers.dev>)
 A browser client, so people can join a screen without installing anything. Done: tooling and hosting; protocol client,
 clock sync and the sync engine (the same algorithm and tests as Windows); HTML5 player with local files and links;
-lobby, create, join and invites; playlist and file matching. Next, in order: chat and reactions; screen settings and
-ready checks; viewers, co-hosts, roles and moderation; playlist parity; YouTube; subtitles; picture and sound; formats
-browsers can't play natively (see the Web roadmap).
+lobby, create, join and invites; playlist and file matching; chat and reactions; screen settings and ready checks;
+viewers, co-hosts, roles and moderation. Next, in order: the player controls above; playlist parity; YouTube;
+subtitles; picture and sound; formats browsers can't play natively (see the Web roadmap).
 
 Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.
 
@@ -58,3 +66,4 @@ phone and tablet, a redesign of every screen, WCAG 2.2 AA accessibility, localis
 usability testing, and a staged rollout.
 
 **Gated:** it starts only after every feature is complete and tested on every platform, including Android and Linux.
+The player icons and layout were pulled forward at the owner's request (above); the rest waits for the gate.

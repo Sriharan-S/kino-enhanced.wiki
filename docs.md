@@ -600,7 +600,44 @@ Every engine must provide:
 **Technical risk to prototype first:** embedding libmpv video rendering in a WinUI 3 window (a child HWND, or the render API on a swap chain) while still drawing overlays such as chat, controls and reactions on top of it.
 
 ### 15.4 Player features (all platforms)
-Play/pause, seek bar with hover preview time, next/previous, audio track picker, subtitle picker, fullscreen. Keyboard shortcuts on desktop and web (Space, ←/→, ↑/↓, F, M, etc.). Gestures on Android.
+Play/pause, seek bar with hover preview time, next/previous, audio track picker, subtitle picker, fullscreen. Keyboard shortcuts on desktop and web (below). Gestures on Android.
+
+**Layout (desktop and web).** Icons, not emoji or text characters (one icon family, see the master roadmap's C-23.4):
+
+| Where | What |
+|---|---|
+| Top left | The current item's title; below it `3 viewers \| Movie night \| 42 ms ● Aurora` (viewer count, which opens the viewers panel; screen name; round trip to the theatre with a green, amber or red dot; theatre) |
+| Top right | **Screen settings**, shown to anyone who may change something on that page (screen settings or a new invite code) |
+| Above the bottom row | Seek bar: elapsed time · timeline (with chapter marks, if the file has chapters) · total time, both as hh:mm:ss |
+| Bottom left | Play/pause · 10 s back · 10 s forward · previous · next · volume (mute button and slider) |
+| Bottom right | Audio track · subtitles · chat (with the unread count) · playlist · picture and sound · fullscreen |
+
+In a window, the bars sit above and below the video and stay visible. In fullscreen they lie over the video and fade
+out after 3 s without mouse or keyboard input while playing, and the pointer hides with them; moving the mouse or
+pressing any key brings them back. They stay while the pointer is on them, while a menu from them is open, and while
+paused.
+
+**Mouse.** A click on the video plays or pauses (for everyone, with `playback.toggle`); a double-click toggles
+fullscreen and doesn't play or pause.
+
+**Keyboard shortcuts.**
+
+| Key | Action |
+|---|---|
+| Space or K | Play / pause |
+| ← / → | Back / forward 5 s |
+| J / L | Back / forward 10 s |
+| ↑ / ↓ | Volume up / down 5% |
+| M | Mute |
+| F (F11 on desktop) | Fullscreen |
+| Esc | Leave fullscreen |
+| N / P | Next / previous item |
+| Home | Restart the item |
+
+They work whatever has focus, except while typing in a text field or using a drop-down. A focused button, switch or
+tab takes Space and Enter itself; a focused list, menu or other slider keeps its arrow keys, Home, Space and Enter.
+Holding a key doesn't repeat play/pause, mute, fullscreen or skip; held seeks step about four times a second. Each
+shortcut obeys the same permission as its button.
 
 ### 15.5 Codecs & formats
 - **Windows, Linux, Android:** effectively every common container and codec, through libmpv/FFmpeg, with hardware decoding where available.

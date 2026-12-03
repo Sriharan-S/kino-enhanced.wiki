@@ -374,6 +374,9 @@ Only **file name** (without the path) and **duration** are shared. **Full paths 
 - **Single file**, **folder** (its supported media files), or **multi-select**.
 - **Default order:** A–Z using **natural sort**, so `EP 2` comes before `EP 10`. The comparison ignores case.
 - The host (or `playlist.reorder`) can reorder items by drag-and-drop.
+- **Drag files in** from the system: one file while the current item still needs your copy becomes your copy;
+  otherwise the files (or a folder's media) are added to the playlist, or only matched without permission to add.
+  While dragging, the window says which will happen.
 
 ### 13.4 Local item mapping (viewers)
 1. The viewer picks a folder or multi-selects files.

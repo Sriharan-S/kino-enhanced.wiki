@@ -430,7 +430,13 @@ offset  = ts − (t0 + t1) / 2          // theatre_time ≈ local_time + offset
 ```
 
 - **On join or reconnect:** a burst of 8 samples, 100 ms apart. Keep the **3 with the lowest RTT** and use the **median** of their offsets. Low-RTT samples have the least asymmetric delay.
-- **Re-sync:** a light round of 3 samples every 2 min *(tunable)*, and right away if a message's RTT jumps by more than 50%.
+- **Re-sync:** a light round of 3 samples every 2 min *(tunable)*.
+- **RTT jump:** only pings measure RTT, and extra pings would cost the free tier (§20), so the jump is judged on the
+  re-sync round itself. If the round's RTT (median of its best 3) is **more than 1.5 × the committed RTT and at least
+  20 ms more**, the round is **not committed** (its offsets carry the new path's delay); an **8-sample burst** runs at
+  once instead, and its result is committed and reported. At most once per **10 s**; otherwise the round commits as
+  usual.
+- **Tick gap:** a tick more than **3 s** late (sleep, a lock, a frozen tab) runs a full 8-sample burst at once (§14.11).
 - **Smoothing:** a new offset is blended in (`offset = 0.8·old + 0.2·new`) unless it differs by more than 100 ms, in which case it replaces the old value.
 - `theatreNow() = localMonotonicNow() + offset`
 

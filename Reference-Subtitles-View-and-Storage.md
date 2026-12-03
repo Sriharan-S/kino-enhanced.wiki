@@ -1,0 +1,748 @@
+# Reference: subtitles, picture and sound, local storage, diagnostics and versions
+
+This page records, as implemented on 2026-12-03, everything a viewer's device does on its own: subtitles (parsing,
+sources, sharing through the theatre, the per-item choice, timing and style, where lines are drawn); picture settings
+(zoom, pan, aspect, fit) and how they map to the player; volume, mute, boost and audio tracks; the personal sync offset;
+everything each client keeps on the device; the diagnostics log; versions, update checks and About; and the production
+defaults switch (C-20.8). It describes the Windows client (`kino-enhanced-windows`, C# + WinUI 3 + libmpv), the web
+client (`kino-enhanced-web`, TypeScript + React), and the theatre's shared-subtitle storage (`kino/theatre`). Where the
+two clients differ, both are given. Where code and [[docs]] disagree, see [Differences from the spec](#10-differences-from-the-spec).
+A new client (Android, Linux) should be buildable from this page plus [[Reference-Protocol]], [[Reference-Sync]] and
+[[Reference-Player-Layout]].
+
+Citations are `repo/path:line`, with repos `kino-enhanced-windows`, `kino-enhanced-web` and `kino` (the theatre).
+
+## Contents
+
+1. [Subtitles](#1-subtitles)
+   1. [Formats and parsing](#11-formats-and-parsing)
+   2. [Sources on each client](#12-sources-on-each-client)
+   3. [Sharing a file with the screen](#13-sharing-a-file-with-the-screen)
+   4. [The viewer's choice per item](#14-the-viewers-choice-per-item)
+   5. [Timing offset](#15-timing-offset)
+   6. [Style](#16-style)
+   7. [Where the lines are drawn](#17-where-the-lines-are-drawn)
+   8. [The Subtitles panel: controls and texts](#18-the-subtitles-panel-controls-and-texts)
+2. [Picture](#2-picture)
+3. [Sound: volume, mute, boost, audio track](#3-sound-volume-mute-boost-audio-track)
+4. [Personal sync offset](#4-personal-sync-offset)
+5. [The Picture and sound panel: order and texts](#5-the-picture-and-sound-panel-order-and-texts)
+6. [Sync details and production defaults (C-20.8)](#6-sync-details-and-production-defaults-c-208)
+7. [What each client stores locally](#7-what-each-client-stores-locally)
+8. [Diagnostics log](#8-diagnostics-log)
+9. [Versions, update checks and About](#9-versions-update-checks-and-about)
+10. [Differences from the spec](#10-differences-from-the-spec)
+11. [Possible bugs and Windows/Web inconsistencies](#11-possible-bugs-and-windowsweb-inconsistencies)
+12. [Checklist for a new client](#12-checklist-for-a-new-client)
+
+---
+
+## 1. Subtitles
+
+Subtitles belong to one playlist item, never to the playlist. They work on local files and links; Kino offers none for
+YouTube items (web only; see [§11](#11-possible-bugs-and-windowsweb-inconsistencies) for Windows). Everything except a
+shared file stays on the device.
+
+### 1.1 Formats and parsing
+
+Supported extensions on every part of the system: `.srt`, `.vtt`, `.ass`, `.ssa`. The format always comes from the
+file name's extension, compared case-insensitively.
+
+| Where | Rule | Source |
+|---|---|---|
+| Windows | `SubtitleFormats = ["srt", "vtt", "ass", "ssa"]`; `SubtitleFormatOf(path)` returns the lower-cased extension, or null. `.ssa` stays `"ssa"`. | `kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:332-336` |
+| Web | `subFormatOf(name)` returns `"srt"`, `"vtt"` or `"ass"`; `.ssa` maps to `"ass"`. | `kino-enhanced-web/src/core/subs.ts:11-17` |
+| Theatre | Upload `format` must be one of `srt`, `vtt`, `ass`, `ssa` (lower-cased). | `kino/theatre/src/subs.ts:8,29-30` |
+
+**Windows: libmpv parses and renders.** Files are added with `sub-add <path> select`; libmpv/libass handles every
+format, including ASS styling and positioning (`kino-enhanced-windows/src/Kino.Player/MpvPlayer.cs:188-192`). Kino does
+not change libmpv's `sub-ass-override`, so with libmpv's default ASS/SSA files keep their own fonts and colours and
+Kino's style ([§1.6](#16-style)) applies fully only to text formats (SRT, VTT, embedded text tracks).
+
+**Web: Kino parses and draws the lines itself** (`kino-enhanced-web/src/core/subs.ts`). The result is a list of cues
+`{ start, end, text }` (seconds; lines separated by `\n`), sorted by start time (`subs.ts:89-92`).
+
+Time values (`parseTime`, `subs.ts:19-25`), regex `^\s*(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?\s*$`:
+
+| Input | Seconds |
+|---|---|
+| `01:02:03,456` (SRT) | 3723.456 |
+| `01:02:03.456` / `02:03.456` (VTT, hours optional) | 3723.456 / 123.456 |
+| `1:02:03.45` (ASS centiseconds) | 3723.45 (the fraction is divided by 10^digits) |
+| anything else | NaN (the cue is dropped) |
+
+SRT and WebVTT (`parseSrtVtt`, `subs.ts:36-49`):
+
+1. A leading BOM (U+FEFF) is removed; `\r` is removed.
+2. The text is split into blocks on blank lines (`\n\s*\n`).
+3. In each block the first line containing `-->` is the timing line. Blocks without one are skipped. That drops the
+   `WEBVTT` header, `NOTE`, `STYLE` and `REGION` blocks and SRT index lines.
+4. Start = the text before `-->`; end = the first whitespace-separated token after it. VTT cue settings
+   (`position:`, `align:` …) are dropped.
+5. The text is the lines after the timing line, with all `<…>` tags removed (`<i>`, `<b>`, `<font>`, `<c.x>`,
+   `<v Name>`; the voice name is lost) and only the entities `&amp; &lt; &gt; &nbsp;` decoded (`subs.ts:27-33`).
+6. A cue is kept only if start and end are finite, `end > start`, and the trimmed text isn't empty.
+
+ASS/SSA (`parseAss`, `subs.ts:52-86`):
+
+1. `\r` removed; each line trimmed. A line starting `[` starts a section; only `[Events]` (case-insensitive) is read.
+2. In `[Events]`, a `Format:` line gives the field order (lower-cased names). `Dialogue:` lines before a `Format:` line
+   are dropped. `Comment:` and every other line type are ignored.
+3. A `Dialogue:` line is split on commas; `start` and `end` come from their named fields; the text is every field
+   from the `text` field on, re-joined with commas.
+4. In the text: every `{…}` override block is removed; `\N` and `\n` become a line break; `\h` becomes a space.
+5. Kept when start/end are finite, `end > start` and the text isn't empty.
+6. Dropped: `[Script Info]`, `[V4+ Styles]` and all styling, positioning, layers, margins, effects, karaoke and
+   vector drawings (the coordinates of a `{\p1}` drawing remain as text; see [§11](#11-possible-bugs-and-windowsweb-inconsistencies)).
+
+Decoding: `new TextDecoder()` (UTF-8) on the whole file (`kino-enhanced-web/src/ui/Subtitles.tsx:43`,
+`ScreenView.tsx:292`). Files in other encodings are mis-decoded; there is no encoding detection on the web. libmpv on
+Windows does its own detection.
+
+Showing at time `t`: cues with `start <= t - offset < end`; several can show at once, joined with `\n`
+(`subs.ts:94-98`, `Subtitles.tsx:68,80`).
+
+**Size limits for your own file:** none on either client; the whole file is read. A web file that parses to zero cues
+is refused with "No subtitle lines found in {name}." (`Subtitles.tsx:44`). Sharing has a limit ([§1.3](#13-sharing-a-file-with-the-screen)).
+
+### 1.2 Sources on each client
+
+| Source | Windows | Web |
+|---|---|---|
+| **Load a file…** | `FileOpenPicker`, starts in the Videos library, filter `.srt .vtt .ass .ssa` (`MainWindow.Subtitles.cs:171-182`). Becomes "Your file: {file name}" and is shown at once. Needs a loaded file ("Open a video first." otherwise). | Hidden `<input type="file" accept=".srt,.vtt,.ass,.ssa">` (`Subtitles.tsx:188-198`). Parsed at once; becomes "Your file: {name}" and is shown. |
+| **Same-named file next to the video** | Not offered by Kino. libmpv's default `sub-auto=exact` (Kino doesn't set it on the main player) loads `Film.srt` / `Film.en.srt` next to `Film.mkv` as an *external* track, which Kino's list leaves out (`MainWindow.Subtitles.cs:96`). The probe instance sets `sub-auto=no` (`Kino.Player/MediaProbe.cs:22`). | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:299-300`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:430`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:322-330`). Only for local items with a mapped file. |
+| **Embedded tracks** | Every non-external `sub` track from libmpv's `track-list`, as "In the file: {label}" (`MainWindow.Subtitles.cs:96-97`). Label = `title · LANG · codec` (empty parts skipped), or `Track {id}` (`MpvPlayer.cs:155-169`). | None: the web doesn't read text tracks from the file. |
+| **Shared by someone in the screen** | "Shared by {fromName}: {name}" for each shared file whose `itemId` is the current item (`MainWindow.Subtitles.cs:98-100`). | Same text (`Subtitles.tsx:151-161`). |
+
+Same-name rule on the web (`matchesVideo`, `subs.ts:100-106`): strip the last extension from both names and lower-case
+them; they match when the bases are equal, or when the subtitle base with one trailing `.xx`, `.xxx`, `.xx-yy` or
+`.xxx-yy` (letters only) removed equals the video base. `Film.srt`, `film.EN.srt`, `Film.pt-br.srt` match `Film.mkv`;
+`Film.eng.forced.srt` and `Film.English.srt` don't. The first match in the kept list is offered.
+
+### 1.3 Sharing a file with the screen
+
+**Who:** the "Also share with viewers" check box is shown only with `subtitles.share` (Windows also needs a current
+item) (`MainWindow.Subtitles.cs:113-114`, `Subtitles.tsx:116,199-204`). Sharing happens only at the moment a file is
+loaded with the box ticked; an already loaded file can't be shared afterwards without loading it again. If the upload
+fails, the file still shows for you.
+
+**Upload** (both clients the same; `kino-enhanced-windows/src/Kino.Core/Net/TheatreApi.cs:35-45`,
+`kino-enhanced-web/src/core/net.ts:157-168`):
+
+1. Gzip the file's bytes (Windows `GZipStream`; web `CompressionStream("gzip")`).
+2. If the gzip is over `MAX_SUBTITLE_BYTES = 1024 * 1024` (1 MiB), stop with a local error 413
+   "subtitle file is too big (over 1 MB compressed)".
+3. `POST /screens/<code>/subs?item=<itemId>&format=<format>&name=<file name>`, header
+   `Authorization: Bearer <per-screen token>`, body = the gzip bytes. Timeout: web 20 s; Windows the shared `HttpClient`.
+4. The reply (201) is the new `SubMeta`. Everyone, the sharer included, receives a `subs` message.
+
+Only the file's name (`Path.GetFileName` on Windows, `File.name` on the web) and its contents are sent.
+
+**Theatre rules** (`kino/theatre/src/subs.ts`, `kino/theatre/src/screen.ts:957-1008`):
+
+| Rule | Value | Error (HTTP status, code) |
+|---|---|---|
+| Token | `Authorization: Bearer` + 16–128 hex chars (`subs.ts:53-57`); must be a member and not banned | 403 `forbidden` "missing token" / "join the screen first" |
+| Permission (upload) | `subtitles.share` | 403 "you don't have permission: subtitles.share" |
+| `item` | `^i[0-9]{1,9}$` and on the playlist | 400 "item must be an item id"; 404 "no such item" |
+| `format` | `srt`, `vtt`, `ass`, `ssa` | 400 "format must be one of srt, vtt, ass, ssa" |
+| `name` | control characters removed, whitespace collapsed, trimmed, 1–120 characters (`protocol.ts:245-253`) | 400 "name must be 1-120 characters" |
+| Size | `MAX_SUB_BYTES = 1024 * 1024` compressed; checked from `Content-Length` and the body; body must not be empty | 400 "subtitle files must be at most 1 MB compressed" / "empty file" |
+| Gzip | body starts `1f 8b` | 400 "upload must be gzip-compressed" |
+| Per item | `MAX_SUBS_PER_ITEM = 20` | 400 "at most 20 shared subtitle files per item" |
+| Per screen | `MAX_SUBS_PER_SCREEN = 100` | 400 "at most 100 shared subtitle files per screen" |
+
+HTTP status mapping inside the screen: `forbidden` → 403, `not_found` → 404, others → 400 (`screen.ts:197-200`).
+
+**Stored as** `SubMeta { id: "s<n>" (per-screen counter), itemId, name, format, size (compressed bytes), from (first 12
+hex of the sharer's member key = their viewer id), fromName (their name then) }` in the screen's state, and the gzip
+bytes under Durable Object storage key `sub:<id>` (`subs.ts:11-23`, `screen.ts:984-995`). The system message
+`{name} shared subtitles: {file} (for {item name})` goes to chat (`screen.ts:997`). Unsharing has no system message.
+
+**Download:** `GET /screens/<code>/subs/<id>` with the same bearer token; members only. Reply: the gzip bytes,
+`Content-Type: application/gzip`, `Cache-Control: private, max-age=86400` (`screen.ts:964-969`). Clients gunzip it
+(Windows `GZipStream`, `TheatreApi.cs:48-58`; web `DecompressionStream("gzip")`, 20 s timeout, `net.ts:171-180`).
+
+| | Windows | Web |
+|---|---|---|
+| When | When the shared file is chosen (or re-applied after a file load) | When chosen (`ScreenView.tsx:281-297`) |
+| Cache | `%TEMP%\Kino\subs\<screen code>\<id>.<format>`, written once, never deleted (`MainWindow.Subtitles.cs:68-79`) | Parsed cues in memory, per id, for as long as the screen view is open |
+| Format used | the shared `format` as the file extension, for libmpv | `srt`, `vtt`, `ass` as given; **anything else (`ssa`) is parsed as SRT** (`ScreenView.tsx:291`) |
+| On failure | Status line "Couldn't load the subtitles: {error}" | Toast "Couldn't load the subtitles: {message}" |
+
+**Deleted** (`dropSubs`, `screen.ts:1001-1008`; each sends a new `subs` list to everyone):
+
+- on `subs.unshare { id }` (id must match `^s[0-9]{1,9}$`, `kino/theatre/src/protocol.ts:394-396`);
+- when its item is removed (`playlist.remove`, `screen.ts:566`);
+- when the screen closes (`storage.deleteAll()`, `screen.ts:1106`).
+
+**Who may unshare** (`screen.ts:495-506`): the sharer, always; anyone else needs `subtitles.share` and must outrank the
+sharer (if the sharer is still a member; if not, `subtitles.share` alone is enough). Both clients show the unshare
+button when the chosen shared file is yours or you have `subtitles.share`, and leave the rank check to the theatre; a
+refusal comes back as an `error` notice (`MainWindow.Subtitles.cs:141-157`, `Subtitles.tsx:118,205-217`).
+
+After a file disappears from `subs`, anyone showing it falls back to Off: Windows rewrites its choice and hides the
+track (`MainWindow.Subtitles.cs:160-169`); the web treats a choice whose id is gone as Off (`ScreenView.tsx:192-193`)
+and also sets Off at once when you press Stop sharing (`Subtitles.tsx:209-211`).
+
+### 1.4 The viewer's choice per item
+
+| | Windows | Web |
+|---|---|---|
+| Options | Off; In the file (track id); Shared (id); Your file (path) (`MainWindow.Subtitles.cs:17-21`) | Off; Shared (id); Own (name + parsed cues) (`Subtitles.tsx:11`); "Next to the video" becomes Own when picked |
+| Keyed by | the screen item id; when playing alone, the file's prefs key (`MainWindow.Subtitles.cs:30`) | the screen item id (`ScreenView.tsx:191,203`) |
+| Kept | in memory while the app runs; comes back when the item comes round again. Not saved to disk. | in memory while the screen view is open. Not saved. |
+| No choice yet | shows what libmpv selected (e.g. a default embedded track); the list highlights it if it is an embedded track, else "Off" (`MainWindow.Subtitles.cs:103-111`) | Off |
+| Own file per item | one; loading another replaces it (`_ownSubs[key]`) | one (held in the choice itself) |
+| After a reload of the file | style, offset and choice are re-applied (external tracks vanish on reload) (`MainWindow.Subtitles.cs:40-44`) | n/a (Kino draws) |
+
+The choice is never sent.
+
+### 1.5 Timing offset
+
+Positive = lines appear later.
+
+| | Windows | Web |
+|---|---|---|
+| Control | `NumberBox` "Timing offset (ms, + = later)", −10000 to 10000 ms, SmallChange 100, LargeChange 500, inline spin buttons (`MainWindow.xaml:681-683`) | Range slider −10 to 10 s, step 0.1, label `Timing: {+x.x} s (+ = later)` (`Subtitles.tsx:223-227`) |
+| Stored value | whole ms (rounded) | seconds, rounded to 0.1 |
+| Keyed by | the **video** file's prefs key (`_viewKey`) (`MainWindow.Subtitles.cs:46,200-207`) | the **subtitle file name** (own or shared) (`ScreenView.tsx:194-202,661-665`) |
+| Storage | `prefs.json` → `subtitleOffsets[<key>]`; removed when 0 | `kino.subOffset.<name>`; removed when 0 (`Subtitles.tsx:261-263`) |
+| Read clamp | none beyond the NumberBox | ±10 s (`Subtitles.tsx:36`) |
+| Disabled when | no file is loaded | no subtitle file is chosen (the slider doesn't move) |
+| Applied as | libmpv `sub-delay = ms / 1000` (`SubtitleStyle.cs:50`), so it also shifts embedded tracks | `t - offset` in `cuesAt` |
+
+### 1.6 Style
+
+Global (not per file), local only.
+
+**Windows** (`kino-enhanced-windows/src/Kino.Core/Media/SubtitleStyle.cs`; controls `MainWindow.xaml:689-696`):
+
+| Setting | Default | Range / options | Control |
+|---|---|---|---|
+| Font | `Segoe UI` | `Segoe UI`, `Arial`, `Verdana`, `Tahoma`, `Georgia`, `Consolas`, `Comic Sans MS`; blank → `Segoe UI` | ComboBox "Font" |
+| Colour | `#FFFFFF` | White `#FFFFFF`, Yellow `#FFE34D`, Cyan `#7FE8FF`, Green `#8CF08C`, Pink `#FF9EDB` | ComboBox "Colour" (labels) |
+| Size | 46 | 20–90 (libmpv `sub-font-size`, scaled to a 720-line video), step 1 | Slider "Size" |
+| Outline width | 3 | 0–8, step 0.5 | Slider "Outline" |
+| Outline colour | `#000000` | no control | — |
+| Background box | off | on/off (box instead of outline) | ToggleSwitch "Background box" |
+| Box opacity | 0.6 | 0–1, shown as 0–100 | Slider "Box opacity" |
+| Vertical position | 100 | 0 (top) – 100 (bottom of the picture) | Slider "Position (100 = bottom)" |
+
+libmpv properties set on every change and after every file load (`SubtitleStyle.cs:43-60`, `MpvPlayer.cs:198-201`);
+numbers use invariant culture, format `0.###`; `AA` = round(opacity × 255) as two hex digits:
+
+| Property | Box off | Box on |
+|---|---|---|
+| `sub-delay` | offset ms / 1000 | same |
+| `sub-font` | font | same |
+| `sub-font-size` | size | same |
+| `sub-color` | colour | same |
+| `sub-border-color` | outline colour | `#AA000000` |
+| `sub-border-size` | outline | max(2, outline) |
+| `sub-back-color` | `#00000000` | `#AA000000` |
+| `sub-border-style` | `outline-and-shadow` | `background-box` |
+| `sub-pos` | position | same |
+
+**Web** (`kino-enhanced-web/src/ui/Subtitles.tsx:13-33,74-83,228-252`; CSS `styles.css:1111-1139`):
+
+| Setting | Default | Range / options | Control |
+|---|---|---|---|
+| Size | 100 (%) | 50–250, step 10 | Slider `Size: {n}%` |
+| Colour | white `#fff` | white or yellow `#ffe14d` | Check box "Yellow" |
+| Background box | off | on/off: `rgb(0 0 0 / 0.65)`, padding 2px 10px, radius 4px, no shadow | Check box "Background box" |
+| Font | page font, weight 600, line height 1.25, centred, `white-space: pre-line` | no control | — |
+| Outline | text shadow `0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000` | no control | — |
+| Font size | `calc(clamp(14px, 3.2vmin, 34px) * size / 100)` | — | — |
+
+Stored as JSON `{ size, colour: "white"|"yellow", background }` under `kino.subStyle`; on read size is clamped to
+50–250 and anything else falls back to the defaults.
+
+### 1.7 Where the lines are drawn
+
+- **Windows:** libmpv draws them in the video window, at `sub-pos` (100 = bottom of the picture). In a window the
+  player bars are separate rows above and below the video, so nothing covers the lines. In fullscreen the bottom bar is
+  a popup over the video ([[Reference-Player-Layout]]); Kino doesn't move the subtitles up while it shows.
+- **Web:** an absolutely placed layer over the video box: `left: 5%; right: 5%; bottom: 7%`, centred, `z-index: 3`,
+  `pointer-events: none`, `aria-live="off"`. In fullscreen while the controls are shown (stage not `.idle`) it moves up
+  to `bottom: calc(7% + 90px)`, above the controls (`styles.css:1111-1123`). The layer follows the box, not the zoomed
+  picture. Lines are re-read every 100 ms from the playback position (`Subtitles.tsx:61-72`). Not drawn for YouTube items
+  (`ScreenView.tsx:619`).
+
+### 1.8 The Subtitles panel: controls and texts
+
+Opened from the Subtitles button in the bottom-right group ([[Reference-Player-Layout]]).
+
+**Windows** — a flyout, width 320, scrolls past 560 px height (`MainWindow.xaml:665-701`). Button tooltip
+"Subtitles: source, timing, look". Never disabled. In order:
+
+1. Radio group header "Show": `Off` · `In the file: {label}` (each) · `Shared by {fromName}: {name}` (each, current item) · `Your file: {file name}`.
+2. Row: button "Load a file…" · check box "Also share with viewers" (only with `subtitles.share` and a current item).
+3. Button "Stop sharing this file" (only when the chosen shared file may be unshared), tooltip "Removes it for everyone; anyone showing it goes back to Off".
+4. Status line (hidden until used).
+5. "Only on this PC".
+6. Timing offset NumberBox.
+7. Row: Font · Colour.
+8. Size · Outline · Background box · Box opacity · Position (100 = bottom).
+
+Status texts (`MainWindow.Subtitles.cs`): "Open a video first." · "Sharing…" · "Shared {file name} with everyone." ·
+"Couldn't share: the file is over 1 MB compressed" (local 413) · "Couldn't share: {error}" · "Stopped sharing {name}." ·
+"Couldn't load the subtitles: {error}".
+
+**Web** — a card at `right: 12px; bottom: 96px; width: min(340px, 100% - 24px)`, `role="dialog"`,
+`aria-label="Subtitles"` (`Subtitles.tsx:137-253`, `styles.css:1140-1149`). The button is disabled with title
+"Subtitles: not for this item" when there is no item or it is YouTube, else titled "Subtitles: source, timing, look";
+it is highlighted while a choice other than Off is active (`ScreenView.tsx:934-942`). In order:
+
+1. Header "Subtitles" with a close button (✕, "Close").
+2. Radio group (`aria-label="Show"`): `Off` · `Shared by {fromName}: {name}` · `Next to the video: {name}` (hidden while that file is your choice) · `Your file: {name}` (only while it is the choice).
+3. Row: "Load a file…" · "Also share with viewers" (only with `subtitles.share`) · "Stop sharing" (title "Removes it for everyone; anyone showing it goes back to Off").
+4. Status line.
+5. "Only on this device".
+6. Timing slider · Size slider · row: "Yellow", "Background box".
+
+Status texts: "Kino reads .srt, .vtt, .ass and .ssa subtitle files." · "No subtitle lines found in {name}." ·
+"Shared {name} with everyone." · "subtitle file is too big (over 1 MB compressed)" · the theatre's error message ·
+"Stopped sharing {name}.".
+
+---
+
+## 2. Picture
+
+### 2.1 Settings, ranges and defaults
+
+Same model on both clients (`kino-enhanced-windows/src/Kino.Core/Media/ViewSettings.cs`,
+`kino-enhanced-web/src/core/view.ts:5-30`):
+
+| Setting | Default | Range / options | Step | UI |
+|---|---|---|---|---|
+| Zoom | 1.0 (100%) | 0.5–4.0 (50–400%) | 5% (slider; the web also rounds to 0.05 on read) | slider 50–400 |
+| Pan X, Pan Y | 0 | −1 to 1 (slider −100 to 100) | 1 | shown only while zoom > 100% |
+| Aspect | `original` | `original`, `16:9`, `4:3`, `21:9`, `2.35:1`, `1:1` (label "Original" for the first) | — | drop-down "Aspect" |
+| Fit | Fit | Fit, Fit width, Fit height, Stretch, Fill (crop) | — | drop-down "Fit" |
+
+Fit values: Windows enum `FitMode { Fit, FitWidth, FitHeight, Stretch, Fill }`; web strings `fit`, `fitWidth`,
+`fitHeight`, `stretch`, `fill`. Unknown aspect → `original`; unknown fit → `fit` (web) / enum default (Windows).
+
+Windows: when zoom ≤ 100% the pan is saved as 0 (`MainWindow.Player.cs:96-105`). Web: pan keeps its value but the
+sliders hide.
+
+### 2.2 Defaults, "Remember for this file only", reset
+
+Settings are either the device's **defaults** or a **per-file override**.
+
+| | Windows | Web |
+|---|---|---|
+| File key | a link: the URL as-is (anything containing `://`); a file: `Path.GetFullPath(path).ToLowerInvariant()` (`LocalPrefs.cs:47-48`) | `mediaKey(item)`: a local item `"{name}\|{round(duration)}"` (empty after `\|` when unknown); otherwise `item.url ?? item.id` (`resume.ts:17-20`) |
+| Which applies | the override if one exists, else the defaults; clamped (`LocalPrefs.cs:50-51`) | same (`view.ts:97-101`) |
+| A change is saved to | the override if the box is ticked or one exists, else the defaults (`MainWindow.Player.cs:66-73`) | the override when ticked, else the defaults (`view.ts:104-110`) |
+| Tick "Remember for this file only" | copies the current settings into an override | saves the current settings as the override |
+| Untick | deletes the override; the defaults show again (`MainWindow.Player.cs:114-121`) | **saves the current settings as the defaults** and deletes the override |
+| "Reset to defaults" | deletes the override **and** resets the defaults to Kino's (zoom 100%, centred, Original, Fit, sync offset 0) (`MainWindow.Player.cs:123-130`) | with an override: deletes it, the defaults show; without: deletes the defaults (Kino's show) (`view.ts:116-120`). Disabled when the view is Kino's default and there is no override (`ScreenView.tsx:1187`). |
+| Tick box disabled | with no loaded file | n/a (the panel isn't shown without an item) |
+| Applies to YouTube | no (YouTube is a separate WebView2 player; libmpv settings don't reach it) | no: the picture part of the panel is hidden for YouTube items (`ScreenView.tsx:169,683`) |
+| Personal sync offset | **part of the view settings** (defaults or per file) | separate, global ([§4](#4-personal-sync-offset)) |
+
+### 2.3 How it maps to the player
+
+**Windows / libmpv** (`MpvPlayer.cs:127-138`, `ViewSettings.cs:40-64`), applied after each file load and whenever the
+video area changes size (`MainWindow.xaml.cs:98-102`):
+
+| Property | Value |
+|---|---|
+| `video-zoom` | log2(zoom): 0 = 100%, 1 = 200%, −1 = 50% |
+| `video-pan-x`, `video-pan-y` | PanX, PanY as given (libmpv's unit: a fraction of the scaled video's size; positive moves the picture right/down) |
+| `video-aspect-override` | `-1` for Original, else the ratio string (`16:9`, `2.35:1` …) |
+| `keepaspect`, `panscan` | from the fit mode, the picture's aspect (the override if set, else `video-params/aspect`, else 16:9) and the video area's width/height (16:9 if unknown) |
+
+| Fit | `keepaspect` | `panscan` |
+|---|---|---|
+| Fit | yes | 0 |
+| Fill (crop) | yes | 1 |
+| Stretch | no | 0 |
+| Fit width | yes | 0 if picture aspect ≥ area aspect (already fills the width), else 1 |
+| Fit height | yes | 1 if picture aspect ≥ area aspect, else 0 |
+
+**Web** (`view.ts:51-81`, `ScreenView.tsx:1236-1262`): the `<video>` gets `position: absolute; object-fit: fill` and a
+computed box inside the video box (`w × h`), recomputed on box resize (`ResizeObserver`) and on the video's `resize` and
+`loadedmetadata` events. With `va` = the override ratio, else `videoWidth / videoHeight`, else 16/9:
+
+| Fit | Box width × height |
+|---|---|
+| Fit | `bw = min(w, h·va)`, `bh = bw / va` |
+| Fill | `bw = max(w, h·va)`, `bh = bw / va` |
+| Fit width | `bw = w`, `bh = w / va` |
+| Fit height | `bh = h`, `bw = h·va` |
+| Stretch | `bw = w`, `bh = h` |
+
+Then `bw, bh *= zoom`; overhang `overX = max(0, (bw − w)/2)` (same for Y); `left = (w − bw)/2 − panX·overX`,
+`top = (h − bh)/2 − panY·overY`. So pan moves the picture by at most its overhang, and positive pan shows more of the
+right/bottom (the picture moves left/up). Windows moves the opposite way and by a different unit
+([§11](#11-possible-bugs-and-windowsweb-inconsistencies)).
+
+---
+
+## 3. Sound: volume, mute, boost, audio track
+
+### 3.1 Volume and mute
+
+| | Windows | Web |
+|---|---|---|
+| Range | 0–200 (%) slider, width 100 (`MainWindow.xaml:639-641`); above 100 only after the boost is accepted | 0–1 slider, step 0.05 (`ScreenView.tsx:893-905`) |
+| Slider step | 1 | 0.05 |
+| Keys ↑ / ↓ | ±5 (`Shortcuts.VolumeStep = 5`); ↑ stops at 100, or 200 once boost is accepted; doesn't unmute (`MainWindow.Chrome.cs:539-542`) | ±0.05 (`VOLUME_STEP`, `core/shortcuts.ts:22`), rounded to 0.01; ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:368-375`) |
+| Mute | button and M; libmpv `mute`; not saved | button and M; `video.muted`; not saved. While muted the slider shows 0; moving it unmutes unless it lands on 0 |
+| Icon | `VolumeMuted` if muted or ≤ 0, `VolumeLow` below 50, else `VolumeHigh`; tooltip "Mute (M)" / "Unmute (M)" (`MainWindow.Chrome.cs:197-204`) | `volumeMuted` if muted or 0, `volumeLow` below 0.5, else `volumeHigh`; title "Mute (M)" / "Unmute (M)" |
+| Player | libmpv `volume` in percent, `volume-max=200` (`MpvPlayer.cs:54,116`) | `video.volume` |
+| YouTube | `min(100, volume)`; mute passed through (`MainWindow.Player.cs:150,171`, `YouTubePlayer.cs:138-139`) | `round(clamp(volume, 0, 1) × 100)`, `mute()`/`unMute()` (`player/youtube.ts:178-183`) |
+| Saved | `prefs.json` → `volume` (default 100), written with the next prefs save (resume timer every 5 s while playing, or on close) (`MainWindow.Player.cs:151`, `MainWindow.xaml.cs:113-120`). Launch option `--volume 0-200` overrides it (`MainWindow.xaml.cs:64`). | `kino.volume` on every `volumechange`: the value rounded to 0.01, or removed when ≥ 1 (`view.ts:124-133`); read clamped to 0–1, default 1 |
+
+### 3.2 Volume boost (Windows only)
+
+Dragging the slider above 100 before the boost was accepted puts it back to 100 and opens a flyout on the slider
+(`MainWindow.Player.cs:136-160`, texts `MainWindow.xaml:643-653`):
+
+| Part | Text |
+|---|---|
+| Title | Boost volume above 100%? |
+| Body | Going above 100% can distort the sound and, at high levels, damage your hearing or speakers. Turn your system volume down first. |
+| Accept (accent) | Allow up to 200% |
+| Decline | Not now |
+
+"Allow up to 200%" saves `boostAccepted: true`, closes the flyout and sets the volume to 120. "Not now" closes it; the
+flyout comes again the next time. Once accepted it is never asked again (no UI resets it). YouTube stays at 100% at
+most. The web has no boost.
+
+### 3.3 Audio track
+
+- **Windows:** the Audio track button (tooltip "Audio track") opens a menu (`MainWindow.Chrome.cs:210-236`). One radio
+  item per libmpv `audio` track, label `title · LANG · codec · {n} ch` (empty parts skipped) or `Track {id}`, the
+  selected one checked; items are disabled when there is only one track; "No audio track" (disabled) when there are
+  none. Choosing sets libmpv `aid`. Not saved; not sent. During YouTube items the menu holds only the toggle
+  "Show YouTube's controls (quality, captions)".
+- **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)".
+  During YouTube items it is replaced by a gear button titled "YouTube's own controls on this device: its gear sets the
+  quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:914-933`).
+
+---
+
+## 4. Personal sync offset
+
+A local nudge so this device plays at a shifted point of the shared timeline (for output delay such as Bluetooth
+headphones). Never sent.
+
+| | Windows | Web |
+|---|---|---|
+| Range | −2000 to 2000 ms, rounded to whole ms (`ViewSettings.cs:23-27`) | same (`ScreenView.tsx:964-992`) |
+| Control | `NumberBox` "Personal sync offset (ms)", SmallChange 50, LargeChange 250, inline spin buttons, tooltip "Positive plays later, e.g. +200 for Bluetooth headphones" (`MainWindow.xaml:741-744`); disabled outside a screen | slider step 10, buttons "−50", "+50", "Reset" (disabled at 0); value shown as `{+n} ms`; the Picture and sound button shows ` +n` next to its icon when not 0 |
+| Stored | inside the view settings: `defaults.syncOffsetMs` or `perFile[<key>].syncOffsetMs` | `kino.offsetMs` (removed when 0), global |
+| Applied | `SyncEngine.PersonalOffsetMs` set from the file's view settings whenever they are applied (`MainWindow.Player.cs:58-64`) | `engine.personalOffsetMs` from storage when the screen view opens, and on each change (`ScreenView.tsx:89-90`) |
+
+The engines use it identically (`kino-enhanced-windows/src/Kino.Core/Sync/SyncEngine.cs:147,174-176,189`,
+`kino-enhanced-web/src/core/sync.ts:301,324-325,342`): `expected = expectedAt(anchor, now) + offset / 1000`; while a
+scheduled start is pending the player waits at `anchor.position + offset`; while paused it holds at `anchor.position`
+(no offset). So a positive value keeps this device that far *ahead* on the media timeline, which makes its sound arrive
+earlier. Details: [[Reference-Sync]].
+
+---
+
+## 5. The Picture and sound panel: order and texts
+
+**Windows** — flyout from the Picture and sound button, width 300, tooltip "Picture and sound: zoom, aspect, fit, sync
+offset" (`MainWindow.xaml:714-751`):
+
+1. "Only on this PC"
+2. Slider "Zoom" (50–400, step 5)
+3. Row (only while zoom > 100%): "Pan ↔" · "Pan ↕" (−100 to 100)
+4. Row: "Aspect" · "Fit"
+5. "Personal sync offset (ms)"
+6. Check box "Show sync details over the video"
+7. Check box "Remember for this file only"
+8. Button "Reset to defaults"
+
+**Web** — pop-up card (`.offset-pop`, `role="dialog"`, `aria-label="Picture and sound"`), button title "Picture and
+sound: zoom, aspect, fit and personal sync offset", highlighted while the offset isn't 0 or the picture isn't Kino's
+default (`ScreenView.tsx:994-1060,1118-1194`):
+
+1. Picture part (files and links only): "Picture" with `{zoom}%`; zoom slider (`aria-label="Zoom in percent"`); while
+   zoom > 100%: "Pan left–right" · "Pan up–down"; row "Aspect" · "Fit"; row "Remember for this file only" ·
+   "Reset to defaults"; "Only on this device. Unless remembered for this file, they are your defaults for every file."; a rule.
+2. "Personal sync offset" with `{+n} ms`; slider; "Only for you, never sent. Plus plays later (for example to match
+   Bluetooth headphones)."
+3. Check box "Show sync details (drift and speed)"
+4. Row "−50" · "+50" · "Reset"
+
+While this pop-up is open the fullscreen controls don't fade (`ScreenView.tsx:315`).
+
+---
+
+## 6. Sync details and production defaults (C-20.8)
+
+Both clients have one switch for the final release:
+
+| | Windows | Web |
+|---|---|---|
+| Switch | `ReleaseDefaults.Production = false` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11`) | `PRODUCTION_DEFAULTS = false` (`kino-enhanced-web/src/core/release.ts:6`) |
+| Default for sync details | `ShowSyncDetails => !Production` | `!production` |
+| Viewer's choice | `prefs.json` → `showSyncDetails` (`true`/`false`, absent until chosen); shown = choice ?? default (`LocalPrefs.cs:31-34`) | `kino.syncDetails` = `"1"` / `"0"`, absent until chosen (`release.ts:8-14`) |
+| Where chosen | "Show sync details over the video" (Picture and sound) | "Show sync details (drift and speed)" (Picture and sound) |
+| What it shows | the overlay popup over the video, title `{Host\|Viewer} · {zone}` and line `drift {±0.000} s · {rate 0.0000}× · rtt {n} ms` (`MainWindow.xaml.cs:320-328`); open only on the video page (`MainWindow.xaml.cs:443-448`) | the bar's sync readout: off → hidden entirely while in sync or leading, else the zone text only; on → zone text plus ` · {±n} ms` drift (in sync, correcting, leading, settling) and ` · {rate×100:0.0}%` when the rate isn't 1 (`ScreenView.tsx:779-784,906-912`) |
+
+The diagnostics log ([§8](#8-diagnostics-log)) is recorded whatever the switch says. With `Production = true`, a viewer
+who never chose sees no sync details; one who chose keeps the choice. Zone names and texts: [[Reference-Sync]].
+
+---
+
+## 7. What each client stores locally
+
+### 7.1 Windows
+
+Data root (`kino-enhanced-windows/src/Kino.Core/KinoPaths.cs`): `%LOCALAPPDATA%\Kino`; in the portable edition (a file
+named `portable` next to `Kino.exe`) a `Data` folder next to `Kino.exe`. `<profile>` is `default` unless `--profile`
+is given (several instances on one PC, for testing).
+
+| What | Path | Format | Limits / eviction |
+|---|---|---|---|
+| App settings (all profiles) | `<root>\settings.json` | JSON, camelCase, indented: `giphyApiKey` (string or null; falls back to env `KINO_GIPHY_KEY`), `checkForUpdates` (default true) (`Kino.Core/Chat/GifSearch.cs:59-86`) | — |
+| Device secret | `<root>\<profile>\device.key` | 32 raw random bytes; recreated if missing or not 32 bytes (`Kino.Core/Identity/DeviceIdentity.cs:17-32`) | — |
+| Preferences | `<root>\<profile>\prefs.json` | JSON (below); written to `prefs.json.tmp` then moved over; unreadable → fresh defaults (`LocalPrefs.cs:128-155`) | see below |
+| Theatre directory cache | `<root>\servers.json` | the directory file ([[Reference-Lobby-and-Screens]]) | — |
+| WebView2 data (YouTube player) | `<root>\WebView2\` | WebView2 user data folder | — |
+| Shared subtitle cache | `%TEMP%\Kino\subs\<code>\<id>.<format>` | the decompressed file | never deleted by Kino |
+| Sync test log | path given by `--synclog` | text | test hook only |
+
+`prefs.json` (`System.Text.Json` web defaults: camelCase names; enums as numbers):
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `defaults` | ViewSettings | `{ zoom: 1, panX: 0, panY: 0, aspect: "original", fit: 0, syncOffsetMs: 0 }` | `fit`: 0 Fit, 1 FitWidth, 2 FitHeight, 3 Stretch, 4 Fill |
+| `perFile` | `{ <file key>: ViewSettings }` | `{}` | no limit |
+| `volume` | number 0–200 | 100 | |
+| `displayName` | string or null | null | trimmed, ≤ 32 characters ([[Reference-People-and-Roles]]) |
+| `showSyncDetails` | bool or null | null | [§6](#6-sync-details-and-production-defaults-c-208) |
+| `boostAccepted` | bool | false | |
+| `resume` | `{ <file key>: { position, duration, updatedAt } }` | `{}` | position rounded to 0.1 s; ignored under 10 s; removed within 15 s of the end; at most 500 (oldest `updatedAt` go) (`LocalPrefs.cs:11-14,56-73`) ([[Reference-Playlist-and-Media]]) |
+| `subtitles` | `{ font, size, colour, outlineColour, outline, background, backgroundOpacity, position }` | [§1.6](#16-style) | |
+| `subtitleOffsets` | `{ <file key>: ms }` | `{}` | 0 is removed; no limit |
+| `chatQuiet` | `{ <screen id>: { <viewer id>: "mute" \| "hide" } }` | `{}` | at most 200 screens, least recently changed go first (`LocalPrefs.cs:77-117`) ([[Reference-Chat-and-Notices]]) |
+| `chatQuietUsed` | `{ <screen id>: time }` | `{}` | for that eviction |
+
+### 7.2 Web
+
+All in `localStorage` through `load`/`store` (`kino-enhanced-web/src/core/net.ts:369-384`), which never throw;
+`store(key, null)` removes the key. If storage is blocked (`storageWorks()` writes and removes `kino.probe`,
+`net.ts:357-366`), the app warns: "This browser is blocking storage for this site, so Kino can't remember you: you'll
+join as a new viewer each time, and your name and settings won't be kept. Allow site data for this site to fix it."
+(`ui/App.tsx:21-23`). Only the device key depends on `?profile=`; every other key is shared by all profiles of a browser.
+
+| Key | Value | Limits / eviction | Source |
+|---|---|---|---|
+| `kino.device` / `kino.device.<profile>` | 64 hex chars (32 random bytes) | recreated if not `^[0-9a-f]{64}$` | `core/identity.ts:15-22` |
+| `kino.name` | the display name | — | `ui/App.tsx:17,51,253` |
+| `kino.member` | JSON array of screen ids joined before, newest first | 100 | `ui/App.tsx:25-40` |
+| `kino.servers` | cached directory | — | `core/net.ts:28` |
+| `kino.giphyKey` | the viewer's GIPHY key | — | `ui/Chat.tsx:9` |
+| `kino.view` | JSON ViewSettings `{ zoom, panX, panY, aspect, fit }` (defaults) | — | `core/view.ts:85` |
+| `kino.view.file.<media key>` | JSON ViewSettings (override) | no limit | `core/view.ts:86` |
+| `kino.volume` | `"0.35"` etc. | absent at 1 | `core/view.ts:124-133` |
+| `kino.offsetMs` | integer ms | absent at 0 | `ui/ScreenView.tsx:964-992` |
+| `kino.syncDetails` | `"1"` / `"0"` | absent until chosen | `core/release.ts:9` |
+| `kino.subStyle` | JSON `{ size, colour, background }` | — | `ui/Subtitles.tsx:19` |
+| `kino.subOffset.<subtitle file name>` | seconds, e.g. `"-1.5"` | absent at 0; no limit | `ui/Subtitles.tsx:20` |
+| `kino.resume` | JSON `{ <media key>: { pos, at } }` (`at` = ms since epoch) | same rules as Windows: 10 s, 15 s, 500 | `core/resume.ts:7-63` |
+| `kino.quiet.<screen id>` | JSON `{ <viewer id>: "mute" \| "hide" }` | no limit on screens | `core/quiet.ts:16-50` |
+| `kino.probe` | `"1"`, removed at once | — | `core/net.ts:360` |
+
+Not storage but per profile: the `BroadcastChannel` `kino.tabs.<profile>` (`core/tabs.ts:13`). Local files themselves
+are not kept: after a reload the viewer picks them again.
+
+### 7.3 Never sent
+
+No protocol message carries: picture settings, volume, mute, boost acceptance, the audio track, the personal sync
+offset, the subtitle choice, timing offset or style, resume positions, chat mute/hide choices, the sync-details choice,
+the GIPHY key (it goes only to GIPHY), the update-check setting, or the device secret (the theatre only ever sees
+per-screen tokens derived from it: hex HMAC-SHA256(secret, screenId)). The diagnostics log is never uploaded.
+
+What is shared, as the web About says: "Your name, the kind of device, your sync status and ping, chat and reactions,
+the names and lengths of files you add to the playlist, links you add, and subtitle files you choose to share."
+
+---
+
+## 8. Diagnostics log
+
+Used to trace sync problems after the fact: anyone in a screen saves one from each device.
+
+### 8.1 Recording
+
+| | Windows (`Kino.Core/Diag.cs`) | Web (`core/diag.ts`) |
+|---|---|---|
+| Ring size | `Max = 3000` lines; oldest dropped | `DIAG_MAX = 3000` entries; oldest dropped |
+| Kept | in memory only, for the whole process; never cleared | in memory only, for the page's life; `clear()` exists but nothing calls it |
+| Starts | at app start (also outside screens) | at page load |
+| Line | `{UTC yyyy-MM-ddTHH:mm:ss.fffZ} {seconds since app start, width 9, 0.000} {kind padded to 7} {text}` (`Diag.cs:26`) | `{UTC HH:mm:ss.sss} {performance.now()/1000, 3 decimals, width 9} {kind padded to 7} {text}` (`diag.ts:32-38`) |
+| JSON in lines | `Diag.Short(value, max = 300)`: compact JSON; every `name` / `fileName` key at any depth becomes `"…"`; cut to `max` with `…` (`Diag.cs:46-78`) | `short(value, max = 300)`: compact JSON, cut with `…`; names removed only from sent commands via `withoutNames` (`core/session.ts:619-625`) |
+
+Kinds and what is logged:
+
+| Kind | Windows | Web |
+|---|---|---|
+| `recv` | anchor (JSON + `theatreNow`), item (`id kind duration`), playlist (`id:kind:duration` each), subs (count only: their names are file names), viewers (`id6(host\|acting):device:status:on\|away`, only when changed), any other message as scrubbed JSON (200) (`ScreenSession.cs:451-479`) | same, plus `screen autoAdvance=… buffering=…`; other messages as JSON (200) without name scrubbing (`core/session.ts:353-389`) |
+| Not logged on receipt | `pong`, `chat`, `react`, `roles` | same |
+| `send` | every command except `ping`, `chat.send`, `chat.gif`, as scrubbed JSON (200) (`Net/ScreenConnection.cs:47`) | same with `withoutNames` (`session.ts:517`) |
+| `conn` | — | `welcome self=… host=… item=… anchor … autoAdvance=… buffering=…`; `closed {code} {reason}` (`session.ts:266-270,291`) |
+| `clock` | `offset=… rtt=…`; `rtt jumped to … (was …): full burst` | same, with the sample count |
+| `zone` (Win) / `sync` (web) | `{old} → {new} drift=… rate=…` | same; `tick gap {n} ms` over 3000 ms |
+| `tick` (Win) | `late by {n} ms` when a tick is over 1000 ms late | — |
+| `player` | `load a link` / `load a file`, `play`/`pause at {pos}`, `seek {from} → {to}`, `speed {rate}` (steps ≥ 0.005 or back to 1), `file loaded`, `end of file (error …)` (`MpvPlayer.cs:84-110,255-260`) | play/pause, `play() refused: {error}`, seek, speed (same rule) (`player/html5.ts:38-61`) |
+| `JUMP` | the position moved > 1.5 s from where it should be with no Kino seek or load in the last 2 s (`MpvPlayer.cs:297-309`) | the same test (expected advance × `playbackRate`), plus `seeking`/`emptied` without Kino asking (`diag.ts:56-108`) |
+| `video` | — | the `<video>` events `loadstart emptied loadedmetadata canplay play playing pause seeking seeked waiting stalled ended error` with `t`, `paused`, `readyState`, `networkState` |
+| `page` | — | `visibility {state}` |
+| `media` | item loads (id, kind, state), drops, "no system media controls" | item loads, `loaded …`, `error code=…`, `format: {problem}` |
+| `youtube` | — | `cue {videoId}`, `error {code} for {videoId}` |
+| `ui` | — | play/pause (via what), `seek by {d} s → {t}`, `restart (key home)`, `resume from {s}` |
+
+Chat text is never logged. Local file names are kept out as described; theatre names, screen codes, viewer id prefixes
+(6 hex) and YouTube video ids do appear.
+
+### 8.2 Saving
+
+| | Windows | Web |
+|---|---|---|
+| Where | Screen settings page, section "Diagnostics" (only reachable in a screen) (`MainWindow.xaml:518-521`) | Screen settings dialog, field "Diagnostics" (`ui/Settings.tsx:189-208`) |
+| Text | "A text log of what this PC received, sent and did in this screen (no chat, no file names). It stays on this PC until you save it." | "A log of what this device received, sent and did with the video, for reporting a sync problem. It stays on this device until you download it, and doesn't include file names." |
+| Button | "Save diagnostics…" → `FileSavePicker` (starts on the Desktop, type "Text" `.txt`) | "Download diagnostics" → a `text/plain` blob download |
+| File name | `kino-diagnostics-{code or "none"}-{local yyyyMMdd-HHmmss}.txt` | `kino-diagnostics-{code}-{UTC YYYY-MM-DD-HH-MM-SS}.txt` |
+| Header lines (each `# `) | `Kino for Windows {version} ({OS description})` · `WebView2 Runtime {version or "not installed"}` · `screen {code} · theatre {name} · me {id6} ({host\|acting host\|viewer\|not in a screen})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {0} ms` (`MainWindow.Screen.cs:26-45`) | `Kino web ({bundle file name or "dev"}) · {user agent}` · `screen {code} · me {id6} ({host\|acting host\|viewer})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {n} ms` |
+| After | "Saved {count} entries to {file name}." | — |
+
+---
+
+## 9. Versions, update checks and About
+
+### 9.1 Windows
+
+- **Version** comes from `<Version>` in `Directory.Build.props` (now `0.1.0`), read at run time from the entry
+  assembly's informational version with any `+metadata` cut off; `0.0.0` if missing (`Kino.Core/Updates.cs:17-20`).
+  Releases are tagged `v<Version>`.
+- **Shown** in the lobby under Join/Create, small and dimmed: `Kino {version}` (`MainWindow.xaml:410`,
+  `MainWindow.Updates.cs:13`).
+- **Update check** (`MainWindow.Updates.cs:11-22`, `Updates.cs:25-51`): once per launch, 5 s after the window loads,
+  only if `settings.json` → `checkForUpdates` is true (no UI for it). `GET https://api.github.com/repos/Sriharan-S/kino-enhanced-windows/releases/latest`,
+  `User-Agent: Kino/{version}`, `Accept: application/vnd.github+json`. Ignored: non-success replies (404 before the first
+  release), network errors, timeouts, bad JSON, drafts, pre-releases, unparseable tags, and versions not newer.
+- **Comparison:** Semantic Versioning 2.0 precedence; a leading `v`/`V` and `+build` are ignored; a release beats its
+  pre-releases; numeric identifiers compare as numbers and sort before text ones; unparseable versions sort lowest
+  (`Updates.cs:55-86`).
+- **Notice:** an info bar at the top of the lobby's Join/Create column, closable: title `Kino {new} is available`,
+  message `You have {current}.`, button "Download" opening the release page (`html_url`, else
+  `https://github.com/Sriharan-S/kino-enhanced-windows/releases/latest`) (`MainWindow.xaml:364-369`). The version line
+  becomes `Kino {current} · {new} available`.
+- **About:** none in the Windows client as of this code.
+
+### 9.2 Web
+
+- **Version** (`vite.config.ts:9-32`, `core/version.ts`): `VERSION` = `package.json` `version` (now `0.1.0`); `COMMIT`
+  = `git rev-parse --short HEAD` at build, or `dev`; `BUILT` = build time (ISO). A build writes `/version.json`
+  `{ "version", "commit", "built" }`.
+- **Update check:** every `UPDATE_CHECK_MS = 10 min` while the tab is visible, and whenever the tab becomes visible:
+  `GET /version.json` (`cache: "no-store"`). Newer = its `commit` is a non-empty string, not `dev`, and differs from
+  this build's. Never with a `dev` build; failures count as "not newer". After the first hit it stops checking.
+- **Notice** (`ui/App.tsx:280-296`): a bar "A new version of Kino is out." with "Reload" (leaves the screen with
+  `leave`, then reloads; the address rejoins the screen) and "Later" (hides the bar). It never reloads by itself.
+- **About** (`ui/About.tsx`): opened from "About" in the lobby footer (`ui/Lobby.tsx:206-219`). Dialog "About Kino":
+
+| Part | Text |
+|---|---|
+| Version | **Kino** for the web, version {VERSION} ({COMMIT} linked to `https://github.com/Sriharan-S/kino-enhanced-web/commit/{COMMIT}`, {built date YYYY-MM-DD}). — the bracket only when the commit isn't `dev` |
+| Licence | Free software under the GNU GPL, version 3 or later (link to the repo's `LICENSE`). Source: kino-enhanced-web; theatres and docs: kino-enhanced. What's new (link to `CHANGELOG.md`) |
+| Stays on this device | The files you play (Kino never sends video), a random device key (screens get a different token made from it, so they can't link you), your name, the screens you've joined, and your settings: sync offset, picture, volume and subtitles. |
+| Shared with the theatre and your screen | Your name, the kind of device, your sync status and ping, chat and reactions, the names and lengths of files you add to the playlist, links you add, and subtitle files you choose to share. |
+| Credits | React (MIT licence) · Fluent System Icons by Microsoft (MIT licence) · YouTube videos play in YouTube's own player, under YouTube's terms · Theatres run on Cloudflare Workers |
+| Button | Close |
+
+Lobby footer text: "Kino syncs playback only; video never leaves your device. Prefer an app? Download Kino for Windows ·
+Source · About".
+
+---
+
+## 10. Differences from the spec
+
+Compared with [[docs]] §14.15, §15.3, §16, §17, §18a and §19b:
+
+1. **§16 Reset to defaults.** The spec describes the web's rule (drop the override, or without one reset the defaults).
+   Windows always drops the override *and* resets the defaults (`MainWindow.Player.cs:123-130`).
+2. **§16 per-file overrides.** On Windows the personal sync offset is part of the view settings, so it can be
+   per file; on the web it is one global value. On the web, unticking "Remember for this file only" makes the file's
+   settings the new defaults; on Windows it reverts to the defaults.
+3. **§16 Volume 0–100% / boost.** Windows: 0–200% with the disclaimer; the web: 0–100%, no boost (the spec says so).
+4. **§15.3 fit modes** list `video-unscaled`; Windows uses only `keepaspect` and `panscan`. It also sets
+   `sub-border-style`.
+5. **§17.1** "ASS/SSA" — the web keeps only the text (no styling, positioning or drawings). Embedded tracks exist only
+   on Windows.
+6. **§17.2** The system message is `{name} shared subtitles: {file} (for {item})`, not `{name} shared subtitles: {file}`.
+   The theatre also limits 20 files per item and 100 per screen and file names to 120 characters; the spec doesn't say.
+   Over-size uploads are refused with 400 (`bad_request`), not 413; the 413 is the clients' own pre-check.
+7. **§17.3** The web has no embedded option and adds "Next to the video"; Windows doesn't offer a same-named file by
+   name (libmpv may show it by itself). The choice is kept in memory only on both.
+8. **§17.4** Windows has no outline colour control; the web has only size, yellow/white and a background box (no
+   font, outline, opacity or position). The timing offset is per video file on Windows and per subtitle file name on
+   the web (the master roadmap's C-17.10 says per subtitle file); its range is ±10 s on both.
+9. **§18a** The Windows text says "in this screen", but neither client clears the log between screens. "The same
+   format" is not quite true: Windows lines start with a full UTC date and time, the web's with the UTC time only. The
+   web's header names the bundle file, not the version. The web logs received messages other than those listed (e.g.
+   `cohosts`) without removing names, so viewer names can appear; file names don't.
+10. **§19b** Windows: the check runs 5 s after launch, can be turned off only in `settings.json`, and there is no About
+    page on Windows (C-20.7 asks for one).
+11. **§14.15 / labels** "Positive plays later" (both clients' texts): the engines put a positive offset *ahead* on
+    the media timeline (`expected + offset`), which is what compensates a Bluetooth delay; "later" reads as the
+    opposite.
+
+---
+
+## 11. Possible bugs and Windows/Web inconsistencies
+
+| # | What | Where |
+|---|---|---|
+| 1 | A shared `.ssa` file (Windows uploads format `ssa`) is parsed as SRT on the web, so no lines show and no error is given. | `kino-enhanced-web/src/ui/ScreenView.tsx:291` |
+| 2 | Windows: a same-named subtitle that libmpv auto-loads is external, so it isn't listed, and the Subtitles flyout shows "Off" while it is on screen. | `kino-enhanced-windows/src/Kino.App/MainWindow.Subtitles.cs:96,105-111` |
+| 3 | Windows: the shared-subtitle cache `%TEMP%\Kino\subs\<code>\<id>.<format>` is never cleared; a later screen that gets the same code would reuse an old file for the same id (`s1`, `s2`…). | `MainWindow.Subtitles.cs:71-77` |
+| 4 | Pan: Windows passes −1…1 straight to `video-pan-x/y` (a fraction of the whole picture; positive moves it right/down, so ±100% can push it largely off screen); the web moves by at most the overhang, and positive moves the picture left/up. Same slider, opposite direction and different reach. | `Kino.Player/MpvPlayer.cs:131-132`; `kino-enhanced-web/src/core/view.ts:78-80` |
+| 5 | Web: unticking "Remember for this file only" overwrites the device defaults with that file's settings. | `core/view.ts:104-109`, `ui/ScreenView.tsx:1184` |
+| 6 | Windows: "Reset to defaults" on a file with an override also wipes the global defaults (and the sync offset). | `MainWindow.Player.cs:123-130` |
+| 7 | Web: a pan set while zoomed stays saved when zoom returns to 100% and still applies in Fill (which has an overhang) with no slider shown. Windows zeroes pan at ≤ 100%. | `ui/ScreenView.tsx:1136`, `core/view.ts:78-80` |
+| 8 | Windows: subtitles aren't lifted above the fullscreen controls (the web lifts them 90 px). | `SubtitleStyle.cs:58`; `kino-enhanced-web/src/ui/styles.css:1121-1123` |
+| 9 | Windows: the Subtitles flyout (and its share box) stays usable on YouTube items (known, roadmap C-17.13). | `MainWindow.xaml:665-701` |
+| 10 | Web: ASS vector drawings (`{\p1}m 0 0 l …{\p0}`) show as text, since only the `{…}` tags are removed. | `core/subs.ts:79` |
+| 11 | Web: received messages that fall to the default branch are logged without `withoutNames` (viewer names in `cohosts`). Windows scrubs every `name` key. | `core/session.ts:386`; `Kino.Core/Diag.cs:69` |
+| 12 | ↑ unmutes on the web, not on Windows. | `ScreenView.tsx:368-371`; `MainWindow.Chrome.cs:539-541` |
+| 13 | Windows saves a volume change only with the next prefs write; after a crash with nothing playing it can be lost. | `MainWindow.Player.cs:151` |
+| 14 | Unbounded growth: Windows `perFile`, `subtitleOffsets`; web `kino.view.file.*`, `kino.subOffset.*`, `kino.quiet.*` (Windows caps quiet at 200 screens). | `LocalPrefs.cs:17,43`; `view.ts:86`, `Subtitles.tsx:20`, `quiet.ts:17` |
+| 15 | Subtitle colours differ slightly: yellow is `#FFE34D` on Windows, `#ffe14d` on the web. | `SubtitleStyle.cs:31`; `Subtitles.tsx:78` |
+| 16 | Neither client checks the 120-character name limit before uploading, so a long file name fails with the theatre's 400 "name must be 1-120 characters". | `TheatreApi.cs:39`; `net.ts:161`; `kino/theatre/src/subs.ts:31` |
+| 17 | Windows re-runs `sub-add` every time "Your file" is applied, so repeated choices add duplicate external tracks (not visible in the list). | `MainWindow.Subtitles.cs:56` |
+
+Not determined from the code: whether libmpv actually *selects* an auto-loaded same-named subtitle by default on
+Windows (that depends on libmpv's track selection); what the Windows Subtitles flyout lists during YouTube items
+(libmpv's tracks of whatever it last loaded); and how libmpv positions text subtitles when zoomed (Kino sets no
+`sub-use-margins`/`sub-ass-force-margins`).
+
+---
+
+## 12. Checklist for a new client
+
+- Subtitles: formats by extension (`srt vtt ass ssa`); the choice per item (Off, embedded if the engine has them,
+  shared, your own, "Next to the video" when files arrive together); upload exactly as in [§1.3](#13-sharing-a-file-with-the-screen)
+  (gzip, 1 MiB pre-check, query `item`/`format`/`name`, bearer token); download once and cache per screen (clear the
+  cache when leaving); fall back to Off when a shared id leaves `subs`; offset ±10 s in 0.1 s / 100 ms steps; lines
+  above the controls when they overlay the video. Prefer the per-subtitle-file offset key of the roadmap.
+- Picture: zoom 50–400% in 5% steps, pan only above 100% (use the web's overhang rule), the six aspects, the five fits
+  with Fit width/height depending on the window's shape; defaults plus a per-file override; reset as in the spec.
+- Sound: volume, mute (not saved), boost to 200% with the exact disclaimer texts if the engine allows, YouTube capped
+  at 100%; audio track list labelled `title · LANG · codec · n ch`.
+- Personal sync offset ±2000 ms, applied as `expected + offset` ([[Reference-Sync]]).
+- Sync details default from a production switch, the viewer's choice stored separately.
+- Storage: one local store per profile; nothing in [§7.3](#73-never-sent) ever sent.
+- Diagnostics: 3000-entry ring, the line format and kinds above, names scrubbed from every JSON value, saved by the
+  user with the header lines; never uploaded.
+- Versions: show the version; check for a newer release in the platform's way, quietly on failure; an About with
+  version, licence, source, credits, and what stays and what is shared.

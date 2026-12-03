@@ -1,0 +1,1007 @@
+# Reference: identity, theatres, lobby and screen lifecycle
+
+This page records, as implemented on 2026-12-03, how a viewer gets an identity and a name, how clients find theatres
+and measure them, what the lobby shows on each client, how screens are created and joined (codes, invite links,
+passwords), the web routes and the Windows command line, the screen settings and invite page, and how a session
+ends or survives a network drop. It is written so an Android or Linux client can be built to behave the same way. The
+wire format of the messages named here is in [[Reference-Protocol]]; clock sync and drift correction are in
+[[Reference-Sync]]; roles and moderation in [[Reference-People-and-Roles]]; the player's own layout in
+[[Reference-Player-Layout]]. The product spec is [[docs]]. Where the two clients differ, both are given. Sources are
+cited as `repo/path:line`. The repos are `kino-enhanced-windows`, `kino-enhanced-web` and `kino` (the theatre in
+`kino/theatre/src`, the directory site in `kino/directory`).
+
+## Contents
+
+1. [Device identity](#1-device-identity)
+2. [Display name](#2-display-name)
+3. [Theatre directory, probes and latency](#3-theatre-directory-probes-and-latency)
+4. [Lobby: Windows layout](#4-lobby-windows-layout)
+5. [Lobby: web layout](#5-lobby-web-layout)
+6. [Lobby data rules (both clients)](#6-lobby-data-rules-both-clients)
+7. [Creating a screen](#7-creating-a-screen)
+8. [Screen codes and invite links](#8-screen-codes-and-invite-links)
+9. [Joining](#9-joining)
+10. [Web routes and storage keys](#10-web-routes-and-storage-keys)
+11. [Windows command line, single instance and `kino://` links](#11-windows-command-line-single-instance-and-kino-links)
+12. [In a screen: top bar, leave, lobby while in a screen](#12-in-a-screen-top-bar-leave-lobby-while-in-a-screen)
+13. [Invite and screen settings](#13-invite-and-screen-settings)
+14. [How a session ends](#14-how-a-session-ends)
+15. [Network loss and automatic reconnect](#15-network-loss-and-automatic-reconnect)
+16. [Screen lifecycle on the theatre](#16-screen-lifecycle-on-the-theatre)
+17. [Update checks](#17-update-checks)
+18. [Constants](#18-constants)
+19. [Differences from the spec](#19-differences-from-the-spec)
+20. [Known bugs and inconsistencies](#20-known-bugs-and-inconsistencies)
+
+---
+
+## 1. Device identity
+
+There are no accounts. Each device (each profile) has one secret; everything a theatre knows about a viewer is derived
+from it.
+
+| Item | Rule | Source |
+|---|---|---|
+| Device secret | 32 random bytes from a CSPRNG, created on first use. Never sent. | `kino-enhanced-windows/src/Kino.Core/Identity/DeviceIdentity.cs:17`, `kino-enhanced-web/src/core/identity.ts:15` |
+| Per-screen token | Lower-case hex of `HMAC-SHA256(key = secret, data = UTF-8(screenId))`, 64 characters. `screenId` comes from `/resolve` or `POST /screens`; it is never shown. | `DeviceIdentity.cs:38`, `identity.ts:31` |
+| Sent where | In `hello.token` on every connect, and as `Authorization: Bearer <token>` for shared-subtitle HTTP calls. | `kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:195`, `kino-enhanced-web/src/core/net.ts:165` |
+| Theatre key | The theatre stores only `sha256Hex(token)` (hex of SHA-256 of the token string). The token must be 16–128 characters. | `kino/theatre/src/screen.ts:312`, `kino/theatre/src/protocol.ts:336` |
+| Viewer id | First 12 hex characters of the theatre key. This is the id in `viewers`, `self`, chat `from`, etc. | `screen.ts:351` |
+| Device kind | `hello.device` is one of `windows`, `linux`, `android`, `web`; anything else is rejected (`bad_request`, "unknown device"). | `protocol.ts:23-24`, `protocol.ts:331` |
+
+What the same token gets back on reconnect (same key): roles, co-host rank, host ownership, mute, overrides, ban
+status, and the right to skip the password (see [§9.5](#95-passwords-and-members)).
+
+### Storage per platform
+
+| Platform | Where the secret lives | Profile rule | Invalid or missing value |
+|---|---|---|---|
+| Windows | `<DataRoot>\<profile>\device.key`, 32 raw bytes. `DataRoot` is `%LOCALAPPDATA%\Kino`, or `Data\` next to `Kino.exe` when a file named `portable` sits next to the exe. | `--profile <name>`; default `default`. | A file whose length is not 32 is overwritten with a new secret. |
+| Web | `localStorage["kino.device"]`, or `localStorage["kino.device.<profile>"]` for `?profile=<profile>`. 64 lower-case hex characters. | `?profile=<name>`; default `default`. | Anything not matching `^[0-9a-f]{64}$` is replaced. If storage is blocked, a new secret is made on every page load (the viewer is a new person each visit). |
+
+Sources: `kino-enhanced-windows/src/Kino.Core/KinoPaths.cs:12-19`, `DeviceIdentity.cs:19-31`,
+`kino-enhanced-web/src/core/identity.ts:16-21`, `kino-enhanced-web/src/core/net.ts:369-384`.
+
+Losing the secret loses host ownership and private-screen membership. There is no export or import.
+
+**Web, blocked storage:** when `localStorage` can't be written, the lobby shows this message at the top
+(`kino-enhanced-web/src/ui/App.tsx:21-23`, `:54`):
+
+> This browser is blocking storage for this site, so Kino can't remember you: you'll join as a new viewer each time, and your name and settings won't be kept. Allow site data for this site to fix it.
+
+---
+
+## 2. Display name
+
+| Rule | Windows | Web | Theatre |
+|---|---|---|---|
+| Field | Lobby right column, `Your name` text box, placeholder `Shown to others in a screen`, max length 32 (`MainWindow.xaml:370`). | Header button `👤 <name>`, or `Set your name` when empty; opens the name dialog (`Lobby.tsx:74-76`). | – |
+| First value | `--name` if given; else the saved name; else the Windows user name (`MainWindow.xaml.cs:62`, `LaunchOptions.cs:17`). | Saved name, else empty (`App.tsx:51`). | – |
+| Cleaning | Trim; if longer than 32, cut to 32 and trim the end; empty becomes "no name" (`LocalPrefs.cs:24-29`). | Trim, then cut to 32 (`App.tsx:250-255`). Inner whitespace kept. | Strips control characters U+0000–U+001F and U+007F, collapses runs of whitespace to one space, trims; must then be 1–32 characters, else `bad_request` "name must be 1-32 characters". Raw input may be up to 128 characters (`protocol.ts:245-253`). |
+| Empty name at join/create | Joins as `Viewer` (not saved) (`MainWindow.xaml.cs:151-155`). | The name dialog opens first; the join or create continues after Save (`App.tsx:104-116`). | Rejected. |
+| Saved where | `prefs.json` in the profile folder, key `displayName` (`LocalPrefs.cs:21`, `:130`). Per profile. | `localStorage["kino.name"]` (`App.tsx:17`). **Not** per profile. | Stored per member per screen; updated on every `hello` (`screen.ts:353-354`). |
+| Saved when | When the name box loses focus, and at every join or create. Not saved when `--name` was given (`MainWindow.xaml.cs:63`, `:158-163`). | When the name dialog's Save is pressed. | – |
+| When it applies | The name is read at join/create time. Changing it while in a screen does not rename you there; the reconnect logic keeps the name you joined with (`ScreenSession.cs:154`, `:199`). It applies at the next join. | Same: the web has no rename inside a screen (the lobby is not shown while in one). | – |
+| Uniqueness | None. | None. | None. Identity is the token, not the name. |
+
+**Web name dialog** (`App.tsx:360-384`): title `Your name`; text `Shown to others in the screen. Up to 32 characters.`;
+one input, placeholder `Name`, max length 32; buttons `Cancel` and `Save`. Save is disabled while the trimmed value is
+empty. Enter submits. Escape or a click on the backdrop cancels (`common.tsx:9-25`).
+
+---
+
+## 3. Theatre directory, probes and latency
+
+### 3.1 Where the list comes from
+
+The list is `https://kino-directory.srie.workers.dev/servers.json`, served as static assets with
+`Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300` (`kino/directory/public/_headers`). Format:
+
+```json
+{ "version": 1, "theatres": [ { "id": "aurora", "name": "Aurora", "url": "https://kino-aurora.srie.workers.dev" } ] }
+```
+
+Load order, both clients (`kino-enhanced-windows/src/Kino.Core/Net/TheatreDirectory.cs:36-61`,
+`kino-enhanced-web/src/core/net.ts:62-79`):
+
+1. Override: Windows `--theatre <url>` (only that theatre, id `custom`, name = the URL's host:port, source `override`);
+   web `?theatre=<url>` (only that theatre, id `local`, name `Local`, source reported as `live`). The web override is
+   ignored unless the URL passes the URL rule below. Windows `--directory <url>` replaces the directory URL instead.
+2. Live fetch. Windows uses an `HttpClient` with a 10 s timeout; web aborts after 4 s. On success the raw text is
+   cached: Windows `<DataRoot>\servers.json` (shared by all profiles; written to `.tmp` then moved), web
+   `localStorage["kino.servers"]`.
+3. Cached copy, if it parses.
+4. Bundled list: `aurora` / `Aurora` / `https://kino-aurora.srie.workers.dev` and `nova` / `Nova` /
+   `https://kino-nova.sri-me.workers.dev` (`TheatreDirectory.cs:28-32`, `net.ts:23-26`).
+
+Parsing rules (same on both): `version` must be exactly `1`; `theatres` must be an array; an entry needs non-empty
+`id`, non-empty `name`, and a `url` that is `https:`, or `http:` to loopback (Windows `Uri.IsLoopback`; web hosts
+`localhost`, `127.0.0.1`, `[::1]`); later duplicates of an `id` are dropped; a file with no valid entry counts as
+unusable. Windows shows the source as the theatre picker's tooltip: `Theatre list: live|cached|bundled|override`
+(`MainWindow.Lobby.cs:99`). The web does not show it.
+
+User-added theatres (spec §4.5) are not implemented.
+
+### 3.2 `GET /info` and the probe
+
+`/info` returns `{ id, name, protocol, minProtocol, status, time, deployedAt }`. `status` is always `"ok"` in the
+current theatre code (`kino/theatre/src/index.ts:29-39`).
+
+A probe sends **two** `/info` requests in a row: the first warms up DNS, TLS and the connection; only the second is
+timed, and its round trip is the theatre's ping (`kino-enhanced-windows/src/Kino.Core/Net/TheatreNetwork.cs:42-63`,
+`kino-enhanced-web/src/core/net.ts:238-253`). Each probe is limited to 3 s (Windows: one 3 s budget for both requests;
+web: 3 s per request). All theatres are probed in parallel. A failure becomes the text `timed out` (timeout or abort)
+or the exception message.
+
+**Usable** means: the probe answered, `status == "ok"`, `minProtocol <= 1` and `protocol >= 1`
+(`TheatreNetwork.cs:10`, `net.ts:203-211`).
+
+Why-not texts:
+
+| Case | Windows text | Web text (`probeProblem`) |
+|---|---|---|
+| No answer | `unavailable` (tooltip: the failure, e.g. `timed out`) | `unavailable (<failure>)`, or `unavailable` |
+| `minProtocol` above the client's | `unavailable` (tooltip: `ok`, see [§20](#20-known-bugs-and-inconsistencies)) | `needs a newer version of Kino (reload the page)` |
+| `protocol` below the client's | same as above | `out of date (runs an older protocol)` |
+| `status` not `ok` | `unavailable` (tooltip: the status) | `unavailable (<status>)` |
+
+**Fastest** = the usable probe with the lowest timed RTT; none if no probe is usable (`TheatreNetwork.cs:91-92`,
+`net.ts:255-257`).
+
+### 3.3 Cadence
+
+| Event | Windows | Web |
+|---|---|---|
+| App start / lobby first shown | Probe all once the list loads (`MainWindow.Lobby.cs:108-109`). | Probe all and fetch all lobbies every time the lobby mounts (also after leaving a screen) (`Lobby.tsx:45-51`). |
+| Lobby shown again | Lobby fetched; probe only if no ping is known yet (`MainWindow.Lobby.cs:70`, `:191`). | As above (mount). |
+| Auto-refresh | Every 15 s while the lobby page is shown: lobby only, no probe (`MainWindow.Lobby.cs:18`, `:62-76`). Runs even when the window is minimised. | Every 15 s while `document.visibilityState === "visible"`: lobby only (`Lobby.tsx:17`, `:49`). |
+| Manual refresh | `Refresh` button: probe, then lobby. The button is disabled while a refresh runs; overlapping refreshes are skipped (`MainWindow.Lobby.cs:181-201`). | `↻` button: lobby and probe in parallel, no guard (`Lobby.tsx:146-155`). |
+| Before creating | If the last probe is older than 60 s, probe again first (`MainWindow.Lobby.cs:17`, `:167`). | No re-probe; the probes from lobby mount or the last `↻` are used. |
+
+Which ping is shown per theatre: Windows uses the latest probe RTT of a usable theatre; for an unusable or unprobed one,
+the duration of that theatre's last `/lobby` request (`LobbyView.cs:42-43`, `MainWindow.Lobby.cs:121-125`). Web uses
+any probe that produced an RTT (including unusable ones), else the `/lobby` request time (`Lobby.tsx:53`,
+`net.ts:323`).
+
+### 3.4 Latency bands
+
+| Band | Windows (top bar dot, `MainWindow.Chrome.cs:132-141`) | Web (`latencyBand`, `kino-enhanced-web/src/core/rbac.ts:99-102`) |
+|---|---|---|
+| Good (green) | RTT ≤ 100 ms, colour `#6CCB5F` | RTT < 100 ms, tooltip `Good connection` |
+| Fair (yellow) | ≤ 250 ms, `#FCE100` | ≤ 250 ms, `Fair connection` |
+| Poor (red) | > 250 ms, `#FF99A4` | > 250 ms, `Slow connection` |
+| Unknown | grey dot, text `– ms` | text `–` |
+
+These bands apply to the in-screen RTT from clock sync. The lobby shows theatre pings as plain numbers without colour
+(web adds a green/red dot for usable/unusable, see [§5](#5-lobby-web-layout)).
+
+---
+
+## 4. Lobby: Windows layout
+
+The lobby is a full page that covers the stage (the native video window is hidden while it shows). It is shown at
+start unless the command line asked for a file, `--create`, `--join` or an invite (`MainWindow.xaml.cs:107-108`), and
+it can be opened while in a screen ([§12](#12-in-a-screen-top-bar-leave-lobby-while-in-a-screen)). Opening it leaves
+fullscreen. Source: `kino-enhanced-windows/src/Kino.App/MainWindow.xaml:284-413`.
+
+Two columns: left (fills), right (320 px, scrolls).
+
+**Left column, top to bottom**
+
+1. Filter row:
+   - `Search screens` text box (tooltip `Search by screen name, host name or exact code`);
+   - visibility box: `All screens` / `Public` / `Private`;
+   - theatre box: `All theatres`, then each theatre's directory name in list order;
+   - sort box: `Most viewers` / `Lowest ping` / `Name`;
+   - `Refresh` button.
+2. Theatre strip: one badge per theatre in list order: `<Name> · <n> ms`, or `<Name> · unavailable` (half opacity,
+   tooltip = the failure), or just `<Name>` when no time is known. It reflects `/lobby` results: a theatre whose
+   `/lobby` succeeded is never shown as unavailable here, even if its probe was incompatible.
+3. Status line. Before the first result: `Loading theatres…`. Then (`MainWindow.Lobby.cs:239-242`):
+   - none open: `No open screens right now. Create one, or join with a code · updated HH:mm:ss`
+   - filters hide all: `No screens match · <total> open · updated HH:mm:ss`
+   - otherwise: `<shown> of <total> screens · updated HH:mm:ss`
+4. Screen list. Each row, left to right (`MainWindow.xaml:334-355`, `LobbyRow.cs`):
+   - lock icon (private only), 20 px column;
+   - name (semibold), and under it `Host <host> · code <CODE>`, with ` · full` appended when full (`Host … · ` is left
+     out when there is no host present);
+   - theatre badge;
+   - `<viewers>/<max>`, right aligned;
+   - ping `<n> ms` or `–`, right aligned, smaller.
+
+   Full rows are at half opacity but still clickable.
+
+**Right column, top to bottom**
+
+1. Update bar (closed unless an update was found, [§17](#17-update-checks)).
+2. `Your name` box ([§2](#2-display-name)).
+3. `Join a screen` heading; a hidden line for the private-screen prompt; a code box (placeholder
+   `Screen code or invite link, e.g. 7K3QXM`, max 300 characters); a hidden `Password` box; `Join` (accent) and a
+   hidden `Cancel`; the join message (red, wraps, hidden until set).
+4. `Create a screen` heading and form ([§7.1](#71-windows-create-form)); the create message (red).
+5. Version line, small and faint: `Kino <version>` or `Kino <version> · <newer> available`.
+
+The page's button in the top bar reads `Lobby` on the video page and `Back to video` on any other page
+(`MainWindow.Lobby.cs:59`).
+
+---
+
+## 5. Lobby: web layout
+
+The web lobby is the whole page when not in a screen; it is not reachable while in one. Source:
+`kino-enhanced-web/src/ui/Lobby.tsx:63-233`.
+
+Top to bottom:
+
+1. Header: the Kino logo, `Kino`, the tag line `Watch together, in sync. Everyone plays their own copy.`, a spacer,
+   and the name button (`👤 <name>` or `Set your name`, tooltip `Change your name`).
+2. Message card (only when there is a message): the text, a spacer, and `Dismiss`. Join errors, end-of-session reasons
+   and the blocked-storage text appear here.
+3. Actions card: `＋ Create a screen` (primary; disabled until the theatre list is loaded), the word `or`, and a join
+   form: input (placeholder `CODE or link`, max 300 characters, accessible name `Screen code or invite link`) and
+   `Join` (disabled until the list is loaded and the input is non-blank). Enter submits.
+4. Filter row: search input (placeholder `Search screens, hosts or codes`); visibility select `All screens` /
+   `Public` / `Private`; theatre select `All theatres` plus each theatre; sort select `Most viewers` /
+   `Lowest ping` / `Name`; `↻` (tooltip `Refresh`).
+5. Theatre strip: per theatre in list order, a dot and the name, then ` · <problem>` or ` · <n> ms`. The dot is green
+   when known and usable, red when known and not, uncoloured before any result. The problem is the probe's
+   `probeProblem` text, else `unavailable (<lobby failure>)`. Tooltip: the problem.
+6. Screen list. States:
+   - before the first lobby fetch returns: `Looking for screens…`;
+   - nothing to show and any filter set: `No screens match.`;
+   - nothing to show, no filter: `No public screens right now. Create one!`.
+
+   Each row is a button: first line `🔒 ` (private only) and the name; second line `Hosted by <host> · ` (when a host
+   is present), the theatre name, and ` · <n> ms` (when known); on the right `<viewers>/<max>`, or `Full`. Full rows
+   are disabled. Codes are not shown in rows.
+7. Footer: `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
+   `Download Kino for Windows` (to `https://kino-directory.srie.workers.dev/download`), `Source`, and an `About` button
+   (the About dialog, [§17](#17-update-checks)).
+
+While a join or create runs, a modal card shows `Looking for <CODE>…`, `Joining <screen name>…` or
+`Creating your screen…` (`App.tsx:131`, `:160`, `:193`, `:327-333`).
+
+---
+
+## 6. Lobby data rules (both clients)
+
+**Source:** `GET /lobby` on every theatre in parallel, 3 s timeout each. A failed theatre contributes no rows and
+shows as unavailable in the strip; it never blocks the others (`TheatreNetwork.cs:70-88`, `net.ts:259-271`).
+
+**What a theatre lists** (`kino/theatre/src/lobby.ts:104-110`, `index.ts:42-48`): every screen except private screens
+with "hide from lobby" set, at most 200, ordered by viewers then most recently updated. Each entry is
+`{ code, name, visibility, viewers, maxViewers, host }`. `viewers` counts connected sockets only (viewers in their
+reconnect grace are not counted). `host` is the name of the host if connected, else of the acting host, else `null`
+(`screen.ts:1288-1296`). The spec's "currently playing" field is not sent.
+
+**Merge:** rows from available theatres only; key `<theatreId>/<code>`; ping per [§3.3](#33-cadence).
+
+**Filter** (`LobbyView.cs:45-54`, `net.ts:331-343`): visibility (all/public/private), theatre, and search. Search is
+trimmed, case-insensitive, and matches if the name contains it, or the host name contains it, or the code equals it
+exactly.
+
+**Sort:**
+
+| Sort | Primary key |
+|---|---|
+| `Most viewers` (default) | Not-full before full, then viewers descending |
+| `Lowest ping` | Ping ascending; unknown last |
+| `Name` | Name, case-insensitive |
+
+Ties: name (case-insensitive), then key (ordinal), so the order is stable between refreshes.
+
+**Full** means `viewers >= maxViewers` as listed.
+
+**Clicking a row**
+
+| Step | Windows (`MainWindow.Lobby.cs:245-273`) | Web (`Lobby.tsx:56-61`) |
+|---|---|---|
+| It is the screen you are in | Back to the video page. | (Not possible: no lobby in a screen.) |
+| Full | Join message `“<name>” is full.` | Row is disabled. |
+| Resolve the code on that theatre | Puts the code in the code box first. Error: friendly text ([§9.6](#96-join-error-texts)). | Error: unhandled; nothing is shown. |
+| Not found | `“<name>” has closed.` and a lobby refresh. | Silent lobby refresh. |
+| Found | Join ([§9](#9-joining)). | Join ([§9](#9-joining)). |
+
+---
+
+## 7. Creating a screen
+
+### 7.1 Windows create form
+
+Right column of the lobby (`MainWindow.xaml:386-409`, `MainWindow.Lobby.cs:385-431`), top to bottom:
+
+1. `Screen name` text box, placeholder `Movie night`, max 64.
+2. `Theatre` combo box. Before the list loads: placeholder `Loading theatres…`, disabled. Items:
+   - item 0: `Fastest theatre` before any probe, then `Fastest (<name>)`;
+   - then one per theatre in list order: `<name> · <rtt> ms`, or `<name> · unavailable` (disabled; tooltip = the
+     failure, the status, or `It didn't answer.`), or just `<name>` before probes.
+
+   `<name>` is the name the theatre's `/info` gave, else the directory name. If the picked item becomes unavailable,
+   the selection falls back to item 0.
+3. One row: `Visibility` toggle (`Public` off / `Private` on) and `Max viewers` number box (110 px wide; default 10;
+   2–25; step 1; compact spin buttons).
+4. Password box, placeholder `Password (required)`; shown only when Private.
+5. Check box `Hide from lobby (join by code only)`; shown only when Private.
+6. `Create screen` (accent).
+7. Create message (red).
+
+`Create screen` is enabled when: the name trimmed is non-empty, and (Public, or the password is non-empty), and the
+last probe did not find every theatre unusable. When the last probe found none usable, the create message reads
+`No theatre is available right now; try again in a moment.`; it goes away when a later probe finds one.
+
+On Create: max viewers is rounded and clamped to 2–25 (empty → 10). The request is
+`{ name: trimmed, visibility, password?, hidden?, maxViewers }`: password and hidden only for private. The password is
+sent as typed (not trimmed). Theatre choice: the picked theatre, or Fastest; re-probed first if the last probe is older
+than 60 s. Errors: `The theatre list is still loading.`, `<Name> is unavailable right now (<reason>).`,
+`No theatre is reachable right now.`, or a friendly error ([§9.6](#96-join-error-texts)). After success the password
+box is cleared (the name stays) and the video page shows. Any current screen is left before creating
+(`MainWindow.Lobby.cs:436-459`).
+
+### 7.2 Web create dialog
+
+`Lobby.tsx:236-336`. Title `Create a screen`. Fields, top to bottom:
+
+1. `Name`: input, placeholder `Movie night`, max 64.
+2. Check box `Private (needs a password)`.
+3. When private: `Password` (password input, max 128), and check box
+   `Hide from the lobby (join by code or link only)`.
+4. `Max viewers`: number input, min 2, max 25, default 10. Each keystroke is clamped to 2–25, and a non-number becomes
+   2.
+5. `Theatre` select:
+   - first option `Automatic` followed by ` (<name>, <n> ms)` for the fastest usable theatre, or
+     ` (checking theatres…)` while probes are missing, or nothing once all probes failed;
+   - then one option per theatre: `<name>` plus ` (<problem>)` (disabled) or ` (<n> ms)`.
+6. When every theatre was probed and none is usable: `No theatre is available right now; try again in a moment.`
+   (red).
+7. Buttons `Cancel` and `Create`.
+
+`Create` is enabled when: the name trimmed is non-empty, and (public or the password is non-empty), and not "every
+theatre probed and none usable", and the chosen theatre (if any) has no problem. Theatre used: the chosen one, else the
+fastest, else the **first theatre in the list** (when probes have not returned yet). The dialog closes at once; the
+create then runs behind the `Creating your screen…` card. Errors go to the lobby message card.
+
+### 7.3 Theatre rules for `POST /screens`
+
+`kino/theatre/src/index.ts:96-148`.
+
+| Rule | Value / text |
+|---|---|
+| Rate limit | 30 creations per 10 minutes per client address per theatre (salted hash of the address). Over it: 429 `rate_limited` `too many screens created from here recently; try again in a few minutes`. |
+| Name | Cleaned like a display name, 1–64 characters (`bad_request` `name must be 1-64 characters`). |
+| Visibility | `"private"`, otherwise `"public"`. |
+| Hidden | Kept only for private screens and only when `hidden === true`. |
+| Password | Private only, required, 1–128 characters (not trimmed here): else 400 `bad_request` `private screens need a password (1-128 characters)`. Public screens ignore any password. Stored as `pbkdf2$100000$<salt hex>$<hash hex>` (PBKDF2-SHA256, 16-byte salt) (`crypto.ts:36-42`). |
+| Max viewers | An integer is clamped to 2–25; anything else becomes 10. |
+| Code | 6 characters from `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, up to 8 tries for a free one; else 503 `could not allocate a screen code`. |
+| Response | 201 `{ theatre, code, screenId, claim }`. `claim` is a one-time 64-hex owner claim. |
+| Creator | Connects with `hello.claim = claim`; the first hello with the right claim becomes the owner (host). |
+| Never joined | A created screen nobody joins closes after 5 min (it starts "empty"). |
+
+Initial screen state: `showDevices` on, `autoAdvance` on, buffering policy `keep`, default roles
+(`screen.ts:148-189`).
+
+---
+
+## 8. Screen codes and invite links
+
+### 8.1 Codes
+
+- Alphabet: Crockford base32 without `I L O U`: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. Length 6. Unique per theatre
+  (not across theatres). Valid pattern: `^[0-9A-HJKMNP-TV-Z]{6}$`.
+- Normalisation, clients (`kino-enhanced-windows/src/Kino.Core/InviteLink.cs:31-33`,
+  `kino-enhanced-web/src/core/media.ts:111`): drop whitespace and `-`; upper case; `I`→`1`, `L`→`1`, `O`→`0`.
+- Normalisation, theatre (`kino/theatre/src/crypto.ts:28-34`): upper case; drop every character that isn't `0-9A-Z`;
+  `I`/`L`→`1`; `O`→`0`. Applied to `/resolve/<code>`, `/screens/<code>/ws` and `/screens/<code>/subs`.
+- Typed-code validation: the web rejects a normalised code that doesn't match the pattern with
+  `Screen codes are 6 letters and digits.` (`App.tsx:155-159`). Windows does not validate; it resolves whatever is
+  left (and reports `No screen with code <X>.`).
+
+### 8.2 Link formats
+
+| Form | Example | Parsed by |
+|---|---|---|
+| App link | `kino://join/aurora/7K3QXM` | Windows, web |
+| Invite page | `https://kino-directory.srie.workers.dev/join#aurora/7K3QXM` (also `/join/#…`) | Windows, web |
+| Web app | `https://kino-web.srie.workers.dev/#aurora/7K3QXM` (any `https://<host>/#…`) | Windows, web |
+| Short | `aurora/7K3QXM` | Windows, web |
+| Fragment only | `#aurora/7K3QXM`, `#/aurora/7K3QXM`; also `https://<host>/#/aurora/7K3QXM` | Web only |
+
+Parser (`InviteLink.cs:35-36`, `media.ts:114-122`): after trimming, the whole text must match
+`^(?:kino://join/|https://[^/#?\s]+/(?:join/?)?#|)(?<theatre>[a-zA-Z][a-zA-Z0-9-]{1,30})/(?<code>[0-9A-Za-z]{6})/?$`
+(the web adds `#\/?` alternatives). The theatre id is lower-cased; the code is normalised and must then be valid, else
+the text is not a link. Links built by the clients are always the invite-page form:
+`https://kino-directory.srie.workers.dev/join#<theatreId>/<CODE>` (`InviteLink.cs:12-15`, `media.ts:103`, `:125`).
+
+### 8.3 The `/join` invite page
+
+`kino/directory/public/join.html`. It reads only the fragment (which never reaches a server).
+
+- Fragment must match `^#([a-z][a-z0-9-]{1,30})\/([0-9A-Za-z]{6})\/?$` (lower-case theatre id only). The code is
+  upper-cased, `I`/`L`→`1`, `O`→`0`, and must then be valid.
+- Valid: heading `You're invited to a Kino screen`; the code in large monospace; `on theatre <Theatre>` (id with its
+  first letter upper-cased); button `Open in the Kino app` (`kino://join/<id>/<CODE>`); button
+  `Watch in your browser` (`https://kino-web.srie.workers.dev/#<id>/<CODE>`); text `No app? Watch in your browser, or
+  download Kino. In the app, you can also choose Join a screen and enter the code above.` and
+  `Kino syncs playback only: everyone plays their own copy of the video.`
+- On a desktop user agent (not matching `Android|iPhone|iPad|Mobile`) the page navigates to the app link at once; the
+  browser asks before opening the app.
+- Invalid: heading `This invite link isn't valid`, text `Ask for a new link, or open Kino (or Kino for the web) and
+  enter the screen code.`
+
+---
+
+## 9. Joining
+
+### 9.1 From the code box
+
+| Step | Windows (`MainWindow.Lobby.cs:298-333`) | Web (`App.tsx:152-187`, `:267-272`) |
+|---|---|---|
+| Empty input | `Enter a screen code.` | `Join` is disabled. |
+| Input is a link | Join that invite ([§9.3](#93-invite-links)). | Same. |
+| Otherwise | Normalise, resolve on all theatres. | Normalise, validate ([§8.1](#81-codes)), resolve on all theatres. |
+| Theatre list not loaded | `The theatre list is still loading.` | `Join` is disabled. |
+| While resolving | `Join` disabled. | `Looking for <CODE>…` card. |
+| Not found, all answered | `No screen with code <CODE>.` | `No screen with code <CODE>.` |
+| Not found, some unreachable | `No screen with code <CODE> (1 theatre is unreachable, so it may be there).` / `(<n> theatres are unreachable, so it may be there).` | `No screen <CODE> found. <n> theatre didn't answer; try again in a moment.` (`theatres` when n > 1) |
+
+Resolve on all theatres (`TheatreNetwork.cs:98-130`, `net.ts:274-295`): `GET /resolve/<code>` on every theatre in
+parallel; the first theatre that returns a screen wins and the others are cancelled. A 404 means "not here"; a timeout
+or error counts as unreachable. Windows gives the whole lookup one 3 s budget; the web gives each request 3 s.
+
+`/resolve` returns `{ code, screenId, name, visibility, requiresPassword }`, where `requiresPassword` is simply
+`visibility === "private"`; the theatre does not know who is asking (`index.ts:54-66`).
+
+### 9.2 Private screens: the password prompt
+
+| | Windows (inline in the lobby) | Web (dialog) |
+|---|---|---|
+| When | Whenever the resolved screen is private (`requiresPassword`), from a row, a code or an invite (`MainWindow.Lobby.cs:336-351`). | Only when private **and** this browser has not joined that `screenId` before ([§9.5](#95-passwords-and-members)). |
+| Look | The lobby is shown if hidden; the code box is set to the code; a line `“<name>” on <Theatre> is private. Enter its password.`; a `Password` box (focused); `Join` and `Cancel`. | Title `Join <name>`; text `This screen is private. Enter its password.`; password input (placeholder `Password`, max 128); error line; `Cancel` and `Join` (disabled while empty). |
+| Submit | `Join` or Enter in either box. An empty password is sent as `""` (see [§20](#20-known-bugs-and-inconsistencies)). | `Join` or Enter. |
+| Wrong password | Message `Wrong password.`; box cleared and refocused; prompt stays. | Dialog stays, error `Wrong password.`. |
+| Cancel | Clears the code, password and prompt. Editing the code box to a different code also drops the prompt. | Closes the dialog. |
+
+### 9.3 Invite links
+
+Windows `JoinInviteAsync` (`MainWindow.Screen.cs:150-180`):
+
+1. Already in that screen on that theatre: show the video page.
+2. Theatre id not in the list: resolve the code on all theatres ([§9.1](#91-from-the-code-box)).
+3. Otherwise resolve on that theatre only. Not found: `That invite has expired: there's no screen <CODE> on <Theatre>.`
+   Error: friendly text. Found: continue as [§9.2](#92-private-screens-the-password-prompt) or join.
+
+Web `joinCode(code, theatreId)` (`App.tsx:152-187`): try the named theatre (errors count as not found), and if not
+found there, resolve on all theatres. So an invite whose theatre is gone or unknown still finds the code elsewhere.
+
+### 9.4 The join itself
+
+1. Windows only: leave any current screen first (`MainWindow.Lobby.cs:441`). (The web is never in a screen here.)
+2. Web only: ask other tabs of the same profile whether one is in a screen (BroadcastChannel `kino.tabs.<profile>`,
+   200 ms wait). If one answers, a dialog asks first ([§10](#10-web-routes-and-storage-keys)).
+3. Derive the token, open the WebSocket `wss://<theatre>/screens/<CODE>/ws`, send `hello`
+   `{ protocol: 1, token, name, device, password?, claim? }`, and wait for `welcome` up to 10 s
+   (`ScreenSession.cs:173-205`, `session.ts:211-254`). An `error` before `welcome`, or a close with code 4001 (reason =
+   error code), fails the join with that code.
+4. Clock-sync burst (8 pings 100 ms apart, then 500 ms), then the sync engine starts ([[Reference-Sync]]).
+5. Windows shows `Connecting…` in the top bar meanwhile, and `Not in a screen` on failure.
+
+### 9.5 Passwords and members
+
+Theatre `hello` checks, in this order (`kino/theatre/src/screen.ts:308-381`):
+
+1. `protocol < minProtocol` → `update_required` `please update Kino`, closed.
+2. Key in the ban list → `banned` `you are banned from this screen`, closed.
+3. If the screen has no owner yet and `claim` matches, this key becomes the owner (one time).
+4. If the screen has a password and the key is neither the owner nor a **member**:
+   - more than the limit of recent wrong passwords → `rate_limited`
+     `too many wrong passwords; try again in a minute`, closed. The limit is 5 per key per 60 s, or 30 per screen per
+     60 s;
+   - a missing or wrong password → recorded as a failure, `wrong_password` `wrong password`, closed.
+5. Another live connection with the same key is closed with code 4000 `replaced by a newer connection`; this counts as
+   a returning viewer.
+6. Not the owner, and (others connected + seats held for other reconnecting viewers) ≥ max viewers → `full`
+   `screen is full`, closed. The owner is never refused for capacity.
+7. The key becomes a member (or stays one). The failure record is cleared. `<name> joined` is posted to chat unless the
+   viewer was returning. `welcome` is sent.
+
+A **member** is any key that has passed these checks once in this screen. Members are never asked for the password
+again, even after leaving, being kicked, or the password being changed. A member's password field is not checked at
+all: any text is accepted.
+
+How the clients use this:
+
+- **Web** remembers joined screen ids in `localStorage["kino.member"]` (JSON array, newest first, at most 100;
+  `App.tsx:25-40`). It adds the id after every successful join or create. For a remembered private screen it joins
+  without a password. If that fails with `wrong_password` (e.g. another profile's list), the password dialog opens
+  with no error text. That failed attempt counts toward the 5-per-minute limit.
+- **Windows** keeps no member list. Joining a private screen again by row, code or link always shows the password
+  prompt, although any text will be accepted. Only the automatic reconnect skips the prompt (it sends no password).
+
+### 9.6 Join error texts
+
+| Code / case | Windows (`MainWindow.Lobby.cs:461-471`) | Web (`common.tsx:44-69`) |
+|---|---|---|
+| `wrong_password` | `Wrong password.` | `Wrong password.` (in the password dialog) |
+| `full` | `That screen is full.` | `This screen is full.` |
+| `banned` | `You are banned from that screen.` | `You can't join this screen.` |
+| `closed` | `That screen has closed.` | `The screen has closed.` |
+| `not_found` | (HTTP 404 on resolve is "not found", [§9.1](#91-from-the-code-box)) | `That screen doesn't exist (any more).` |
+| `update_required` | `This version of Kino is too old for that theatre. Please update.` | `This theatre needs a newer version of Kino. Reload the page.` |
+| `rate_limited` | HTTP 429: `Too many attempts. Wait a minute and try again.`; in `hello`: the theatre's text | The theatre's text, else `Too many attempts. Try again in a minute.` |
+| `forbidden` | the theatre's text | the theatre's text, else `You don't have permission to do that.` |
+| Network failure | `Couldn't reach the theatre. Check your connection and try again.` | `connection closed (<reason>)`, `couldn't connect` or `the theatre didn't answer` (raw) |
+| Other HTTP error | `Theatre returned <status>: <response body>` (raw) | the theatre's message |
+| Other | the exception message | the message |
+
+---
+
+## 10. Web routes and storage keys
+
+The web app is one page at `https://kino-web.srie.workers.dev/`.
+
+| Part of the address | Effect | Source |
+|---|---|---|
+| `?profile=<name>` | Separate device identity (`kino.device.<name>`) and a separate tab channel. Name, member list and settings are shared. | `App.tsx:19`, `identity.ts:16` |
+| `?theatre=<url>` | Use only this theatre (https, or http to loopback). | `net.ts:63-64` |
+| `#<theatreId>/<CODE>` (also `#/<theatreId>/<CODE>`) | Join that screen once the list and identity are ready (once per load). A later `hashchange` to an invite also joins, but only when not in a screen. | `App.tsx:218-233` |
+
+While in a screen, the address is kept at `<path><search>#<theatreId>/<CODE>` with `history.replaceState` (updated
+after a new code), so a reload rejoins the same screen (`App.tsx:68-78`). Leaving clears the fragment
+(`App.tsx:213`). Closing or hiding the page (`pagehide`) leaves the screen (sends `leave`). A page restored from the
+back/forward cache while it was in a screen reloads itself (`App.tsx:235-248`).
+
+**Two tabs, one profile** (`kino-enhanced-web/src/core/tabs.ts`, `App.tsx:300-325`): before joining or creating, the
+tab asks the others; if one is in a screen within 200 ms, a dialog shows: title `Kino is open in another tab`; text
+`Another tab of this browser is in <screen name>. This browser counts as one viewer, so joining here takes that tab out
+of it.`; small text `To be a second viewer from this browser, open Kino with ?profile=2 at the end of the address.`;
+buttons `Cancel` and `Use this tab`. Going ahead makes the theatre replace the other tab's connection (4000).
+
+**Web `localStorage` keys in this area:** `kino.device[.<profile>]`, `kino.name`, `kino.member`, `kino.servers`.
+
+---
+
+## 11. Windows command line, single instance and `kino://` links
+
+### 11.1 Options
+
+`Kino.exe [media | invite link] [options]`. Parsed in order; unknown `--` flags are ignored; a flag that needs a value
+and has none throws (`kino-enhanced-windows/src/Kino.App/LaunchOptions.cs:49-88`). Most are for development and the
+automated sync tests.
+
+| Flag | Value | Effect |
+|---|---|---|
+| (positional) | invite link | Any argument that parses as an invite ([§8.2](#82-link-formats)) joins it after start. |
+| (positional) | file or URL | The first other non-flag argument is opened as media (solo playback, or offered to the screen once in one). |
+| `--profile` | name | Profile for identity, prefs and the single-instance channel; window title becomes `Kino — <name>`. Default `default` (title `Kino`). |
+| `--theatre` | url | Use only this theatre (id `custom`). Invite links are then not offered ([§13.1](#131-windows-invite-and-settings-page)). |
+| `--directory` | url | Load `servers.json` from this URL instead. |
+| `--name` | text | Display name for this run; wins over the saved one and is not saved. |
+| `--create` | screen name | Create a public screen with this name after start (default max viewers). |
+| `--join` | code | Join by code after start (resolved on all theatres). Ignored when `--youtube` ran. |
+| `--codefile` | path | After `--create`, or any create, write the new code to this file. |
+| `--autoplay` | – | Test hook (host starts playback). |
+| `--synclog` | path | Write a CSV sync log (`qpc_ms,position,drift,rate,zone,anchor_seq`). |
+| `--perturb` | seconds | Test hook: once in sync for `--perturb-after` seconds, a viewer seeks itself off by this much. |
+| `--perturb-after` | seconds | Default 20. |
+| `--window` | `x,y,w,h` | Window position and size (raised to the minimum size). Default size 1280×800. |
+| `--volume` | 0–200 | Start volume, overriding the saved one. |
+| `--seeks` | `after=to,...` | Host test hook: seek to `to` at `after` seconds. |
+| `--panel` | `viewers` \| `roles` \| `screen` \| `playlist` \| `chat` | Open that panel or page once in a screen. |
+| `--sub` | file | Load this subtitle file once the item is in. |
+| `--sub-share` | – | Also share it. |
+| `--sub-pick` | `shared` | Pick the first shared subtitle. |
+| `--youtube` | link | As host, add this YouTube link and play it. |
+
+Start order after the theatre list loads (`MainWindow.xaml.cs:134-147`): open media; then `--create`; then either
+`--youtube` (if in a screen), or else `--join`, or else the invite link. If any of media, `--create`, `--join` or an
+invite was given, the app starts on the video page rather than the lobby. Errors from these appear in the lobby, which
+is then shown.
+
+### 11.2 Single instance
+
+One window per user and profile (`kino-enhanced-windows/src/Kino.App/SingleInstance.cs`, `App.xaml.cs:30-57`):
+
+- Channel: a named pipe `Kino-<WindowsUserName>-<profile>`; a portable copy appends
+  `-portable-<first 12 hex of SHA-256(lower-case DataRoot)>`.
+- A new launch first tries to connect for 300 ms. If a window is listening, it sends its arguments as a JSON string
+  array, allows that window to take the foreground, and exits.
+- The running window restores itself if minimised, activates and comes to the front, then handles only two things from
+  the forwarded arguments: the media argument (opened as in [§11.1](#111-options)) and an invite link (joined as in
+  [§9.3](#93-invite-links)). Other flags are ignored.
+
+### 11.3 `kino://` registration
+
+At every start (first instance only), Kino writes `HKCU\Software\Classes\kino`: default value `URL:Kino invite link`,
+`URL Protocol` = empty, and `shell\open\command` = `"<path to Kino.exe>" "%1"` (`SingleInstance.cs:75-102`). A
+portable copy does not take over the scheme from another Kino that is registered and still exists on disk. Failures are
+ignored (links then don't open the app).
+
+---
+
+## 12. In a screen: top bar, leave, lobby while in a screen
+
+### 12.1 Top bar line about the screen
+
+| | Windows (`MainWindow.xaml:44-95`, `MainWindow.Chrome.cs:100-128`) | Web (`ScreenView.tsx:470-505`) |
+|---|---|---|
+| Title | Current item name, else `Kino` | Current item name, else `Nothing playing` |
+| Second line | Status text (when set: `Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`), then `<n> viewer(s)` link (opens the Viewers tab) ` | ` screen name (tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`) ` | ` `<rtt> ms` + band dot + theatre name (tooltip `Round trip to the theatre`) | `<n> viewer(s)` link ` | ` lock icon (private) + screen name (tooltip `Screen code <CODE>`) ` | ` ping with band + theatre name, then `Reconnecting…` (warning colour) while reconnecting |
+| Viewer count | All listed viewers, **including** those in their reconnect grace | Connected viewers only |
+| Right side | `Screen settings` (shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video`, `Leave` (in a screen only) | `Screen settings` (same condition), `Leave` |
+
+### 12.2 Leaving
+
+- Windows `Leave` (top bar; tooltip `Leave the screen`): sends `leave`, closes, shows the lobby. No message
+  (`MainWindow.xaml.cs:281-285`).
+- Web `Leave`: same, back to the lobby, no message, the address fragment is cleared (`App.tsx:207-216`).
+- The theatre on `leave`: posts `<name> left`, frees the seat at once (no reconnect grace) and updates the lobby
+  (`screen.ts:762-774`). Closing the window or tab also sends `leave` (Windows `Closed` handler; web `pagehide`).
+- Windows joining or creating another screen leaves the current one first, before the new join is attempted (so a
+  failed join leaves you in no screen).
+
+### 12.3 The lobby while in a screen (Windows only)
+
+`Lobby` opens the lobby page over the stage; the session continues and playback keeps running behind it (video
+hidden). Its button reads `Back to video`. Clicking the row of the current screen, or opening an invite to it, returns
+to the video page. Joining or creating from here replaces the current screen. The web has no equivalent: the lobby
+only exists outside a screen.
+
+---
+
+## 13. Invite and screen settings
+
+Everyone in a screen can open these pages and see the code, links and settings. Changing settings needs
+`screen.settings`; making a new code needs `screen.invite`; closing the screen needs to be the owner (host), not the
+acting host. The theatre enforces this; the clients hide or disable the controls. Default role permissions are in
+[[Reference-People-and-Roles]].
+
+### 13.1 Windows invite and settings page
+
+Opened from `Invite & settings…` in the Viewers side panel (always present), or from the top bar `Screen settings`
+(shown with `screen.settings` or `screen.invite`). Full page, 560 px wide max, scrolls
+(`MainWindow.xaml:476-526`, `MainWindow.Screen.cs:15-145`). Top to bottom:
+
+1. `Invite` heading.
+2. The code, Consolas 34, selectable.
+3. The invite-page link (faint, selectable). Empty when the theatre is `custom` (`--theatre`).
+4. Buttons: `Copy invite link` (accent; disabled for `custom`), `Copy code`, `New code` (only with `screen.invite`).
+5. Hint:
+   - `custom` theatre: `This theatre isn't in the directory, so share the code instead of a link.`;
+   - private: `Anyone with the link or code also needs the password.`;
+   - public: `Anyone with the link or code can join.`;
+   - after copying: `Invite copied.`.
+
+   `Copy invite link` copies `Join my screen on Kino: <link> (code <CODE>)`, or for a private screen
+   `Join my screen on Kino: <link> (code <CODE>; ask me for the password)`. `New code` opens a menu with one item:
+   `Make a new code (the old code and links stop working)`.
+6. `Settings` heading and hint: `Changes apply to everyone at once. Viewers already here keep their place.` with
+   permission, else `You can see the settings, but not change them.`
+7. `Screen name` (max 64).
+8. Row: `Visibility` toggle `Public`/`Private`, and `Max viewers` (2–25, 120 px).
+9. `Password` box, shown when the toggle is Private. Placeholder `Leave empty to keep the current password` if the
+   screen is already private, else `Required`.
+10. `Hide from lobby (join by code only)`, shown when Private.
+11. `Viewers' devices`: `Shown to everyone` / `Hidden`.
+12. `When an item ends`: `Play the next one` / `Stop`.
+13. `When someone is buffering`: `Wait for everyone` / `Keep playing`.
+14. `Save settings` (accent, only with permission) and `Done` (back to the video).
+15. `Diagnostics` heading; text `A text log of what this PC received, sent and did in this screen (no chat, no file
+    names). It stays on this PC until you save it.`; `Save diagnostics…`.
+16. Message line (red): validation errors, theatre rejections, and `Saved <n> entries to <file>.`.
+
+Without permission all fields are disabled. Fields are refilled from the screen whenever a `screen` update arrives
+(including someone else's change), which discards unsaved edits.
+
+Save (`MainWindow.Screen.cs:91-113`): the name is trimmed; empty → `The screen needs a name.`. Turning a public screen
+private with no password → `Set a password to make the screen private.`. Max viewers is rounded and clamped to 2–25
+(empty keeps the current value). One `settings.update` carries only what changed: `name`; `visibility` (sent when the
+toggle changed or a password was typed); `password` (when private and non-empty); `hidden` (always sent while the
+toggle is Private); `maxViewers`; `showDevices`. Auto-advance and buffering policy go as separate `settings.update`
+messages. The password box is cleared after Save. There is no "Saved" confirmation.
+
+### 13.2 Web invite dialog
+
+Opened from `Invite…` in the Viewers tab (always present) (`Viewers.tsx:120-124`, `ScreenView.tsx:1499-1580`). Title
+`Invite people`. Top to bottom:
+
+1. `Screen code`; the code in large monospace with wide letter spacing; `Copy code`.
+2. `Invite link (opens the Kino app, or the browser)`: read-only field with the invite-page link (selects all on
+   focus); `Copy`.
+3. `Browser-only link`: `<this site's origin>/#<theatreId>/<CODE>`; `Copy`.
+4. `Message to share`: `Join my screen on Kino: <invite link> (code <CODE>)`, plus `, ask me for the password` when
+   private; `Copy`.
+5. Private only: `This screen is private: people also need its password.`
+6. Actions: with `screen.invite`, `New code…`, which turns into `Make a new code? The old code and links stop
+   working.` with `New code` (danger) and `Keep`; then `Done`.
+
+A copy button reads `Copied` after a successful copy, until another copy or a new code. The link is built even for a
+`?theatre=` override (id `local`), where it can't work.
+
+### 13.3 Web settings dialog
+
+Opened from the top bar `Screen settings` (with `screen.settings` or `screen.invite`) or the Viewers tab's `Settings…`
+(always; tooltip `Screen settings (read-only without permission) and diagnostics`) (`Settings.tsx:51-241`). Title
+`Screen settings`. Top to bottom:
+
+1. Without permission: `Only the host or someone with permission can change these.`; all fields disabled.
+2. `Name` (max 64).
+3. `Private (needs a password)` check box.
+4. When private: password field, labelled `New password (leave empty to keep the current one)` if the screen is
+   already private, else `Password` (max 128); `Hide from the lobby (join by code or link only)`.
+5. `Max viewers (2 to 25; nobody already in is removed)`: number input.
+6. `Show everyone's device type`.
+7. `Play the next item when one ends`.
+8. `When someone is buffering`: radios `Keep playing (they catch up)` and `Wait for everyone`.
+9. Message line.
+10. `Diagnostics`: text `A log of what this device received, sent and did with the video, for reporting a sync
+    problem. It stays on this device until you download it, and doesn't include file names.`;
+    `Download diagnostics`.
+11. Actions:
+    - owner only: `Close screen…`, which becomes `Close the screen for everyone?` with `Close it` and `Keep it`;
+    - a spacer;
+    - `Cancel` (when there are unsaved edits and permission) or `Done`;
+    - `Save` (with permission; disabled until something is edited).
+
+Validation (`Settings.tsx:31-49`), checked in this order:
+
+1. The name, with whitespace collapsed and trimmed, must be 1–64 characters: `The screen needs a name (1 to 64
+   characters).`
+2. Max viewers must be an integer 2–25: `Max viewers must be 2 to 25.`
+3. Going private needs a password: `Set a password to make the screen private.`
+4. Password at most 128: `The password can be at most 128 characters.`
+
+Then:
+
+- No changes: `Nothing changed.`. Otherwise one `settings.update` with only the changed fields, and `Saved.`.
+- Theatre errors that arrive within 4 s of Save show in the dialog.
+- Incoming `screen` updates refresh the fields unless there are unsaved edits.
+
+The playlist tab also has an `Auto-advance` check box for `screen.settings` holders ([[Reference-Playlist-and-Media]]).
+
+### 13.4 Theatre rules for settings and codes
+
+`settings.update` (needs `screen.settings`; `kino/theatre/src/screen.ts:778-805`, validation `protocol.ts:455-474`):
+
+| Field | Rule |
+|---|---|
+| `name` | Cleaned, 1–64. |
+| `maxViewers` | Number 2–25, rounded. Lowering it below the current count removes nobody; new joins get `full`. |
+| `showDevices`, `autoAdvance` | Booleans. |
+| `bufferingPolicy` | `keep` or `wait`. Switching to `keep` releases any hold. |
+| `visibility` / `password` / `hidden` | If any is present: resulting visibility private → a non-empty `password` (trimmed, 1–128) replaces the hash; if there is still no hash → `bad_request` `private screens need a password`; `hidden` updated if given. Resulting visibility public → password removed and hidden cleared. |
+| Effect | Everyone gets `screen`; the lobby entry is updated. Existing members keep access after a password change. |
+
+`code.regenerate` (needs `screen.invite`; `screen.ts:807-819`): up to 8 tries for a free code, else `bad_request`
+`couldn't allocate a new code; try again`. The old code stops resolving at once; everyone gets `screen` with the new
+code. Clients update the code they show, the web address, and the code used for later reconnects.
+
+`screen.close` (owner only, `screen.ts:758-760`): closes the screen for everyone ([§16](#16-screen-lifecycle-on-the-theatre)).
+
+**Windows close button:** `Close screen` in the Viewers side panel, shown only to the owner. It opens a menu with one
+item, `Close the screen for everyone` (`MainWindow.Viewers.cs:160-168`).
+
+---
+
+## 14. How a session ends
+
+A session ends with a message in the lobby when the theatre rejects or removes the viewer, the screen closes, a newer
+connection replaces it, or reconnecting gives up. The theatre sends `error { code, message }` and then closes the
+socket with **4001** (reason = the code), or closes with **4000** `replaced by a newer connection`. Both clients treat
+4000 and 4001 as final (no reconnect) (`ScreenConnection.cs:11-12`, `session.ts:283-286`).
+
+For `kicked`, `banned` and `closed`, both clients keep the theatre's message and show it with the first letter upper
+cased and a full stop added (`MainWindow.xaml.cs:196-211`, `App.tsx:207-212`, `session.ts:427-431`). Otherwise they
+map the reason:
+
+| Cause | Theatre message | Shown in the lobby (Windows) | Shown (web) |
+|---|---|---|---|
+| Kicked | `you were removed from the screen` | `You were removed from the screen.` | same |
+| Banned | `you are banned from this screen` | `You are banned from this screen.` | same |
+| Host closed it | `the host closed the screen` | `The host closed the screen.` | same |
+| Host and co-hosts away 15 min | `the host has left, so the screen closed` | `The host has left, so the screen closed.` | same |
+| Empty 5 min (seen by a reconnecting viewer) | `screen closed` | `Screen closed.` | same |
+| Screen gone when reconnecting (404) | – | `The screen has closed.` | `The screen has closed.` |
+| Replaced (4000) | `replaced by a newer connection` | `You opened this screen again somewhere else with the same profile, so this window left it.` | `You joined this screen from another tab or device.` |
+| Reconnect window over | – | `The connection to the screen dropped and couldn't be restored within a minute.` | `couldn't reconnect (<last error>)` (raw) |
+| `full` on reconnect | `screen is full` | `The screen is full.` | `This screen is full.` |
+| `update_required` | `please update Kino` | `This version of Kino is too old for the theatre. Download the latest version.` | `This theatre needs a newer version of Kino. Reload the page.` |
+| Anything else | – | `You left the screen (<reason>).` | the reason as is |
+
+Sources: `kino-enhanced-windows/src/Kino.Core/SessionEnd.cs:10-22`, `kino-enhanced-web/src/ui/common.tsx:44-69`.
+
+On Windows the lobby is shown and the text goes in the join message (red). On the web it goes in the lobby's message
+card with `Dismiss`.
+
+The theatre also posts chat lines: `<name> was removed by <name>`, `<name> was banned by <name>`, `<name> left`
+([[Reference-Chat-and-Notices]]). A kicked viewer stays a member and may rejoin, also a private screen without the
+password. A banned key is refused for the screen's lifetime.
+
+---
+
+## 15. Network loss and automatic reconnect
+
+**Detection.** There is no app-level heartbeat or "offline" event. A drop is noticed only when the WebSocket closes
+or errors. Windows sets the WebSocket keep-alive interval to 30 s (`ScreenConnection.cs:31`). How long a silent drop
+takes to surface depends on the OS and browser; it could not be measured from the code.
+
+**Any close that is not 4000/4001**, after the join has completed, starts the reconnect loop
+(`ScreenSession.cs:236-284`, `session.ts:280-326`):
+
+1. The client marks itself reconnecting:
+   - Windows top bar: `Reconnecting… (playback continues)`; the sync overlay title is set to `Reconnecting…` but the
+     next sync tick overwrites it;
+   - web top bar: `Reconnecting…` (warning colour).
+2. Playback continues on the last anchor; the engine keeps correcting locally. Status reports and periodic clock
+   re-syncs are not sent. Commands sent meanwhile are dropped silently (sending needs an open socket).
+3. Attempts wait 300 ms, 1 s, 2 s, 3 s, then 5 s each, until 60 s have passed since the drop. Each attempt opens a
+   new socket to the current code and sends `hello` without password or claim (the theatre knows the key). It waits
+   up to 10 s for `welcome`.
+4. Success: the welcome snapshot replaces all state (viewers, roles, playlist, chat history, subtitles, hold, ready
+   check, item, anchor). The status is cleared. A clock burst runs: Windows 3 samples, web the full 8.
+5. A rejection with a code (`banned`, `full`, `closed`…), or (Windows) an HTTP 404 on the upgrade, ends the session
+   at once ([§14](#14-how-a-session-ends)). Browsers hide the upgrade status, so the web asks `/resolve/<code>` after a
+   failed attempt; a 404 there ends the session as `closed`.
+6. After 60 s: Windows ends with `couldn't reconnect (<last error>)`, shown as the Windows text in
+   [§14](#14-how-a-session-ends); the web ends with the same reason, shown raw.
+
+**On the theatre** (`screen.ts:1177-1189`, `:259-289`): a dropped viewer is kept as "away" for 60 s. It is listed with
+`connected: false`, keeps its seat, roles and membership, and is not counted in the lobby's viewer number. When it
+returns within 60 s there is no `joined` line. After 60 s it is removed and `<name> left` is posted. If the host drops,
+the top co-host present becomes acting host ([[Reference-People-and-Roles]]).
+
+**Sleep, lock and frozen tabs:** an engine tick more than 3 s late runs a full 8-sample clock burst if the socket
+survived (`ScreenSession.cs:564-600`, `session.ts:471-476`); see [[Reference-Sync]].
+
+---
+
+## 16. Screen lifecycle on the theatre
+
+`kino/theatre/src/screen.ts:32-46`, `:259-304`, `:1074-1108`. One alarm covers every deadline.
+
+| Condition | Result |
+|---|---|
+| No connected socket for 5 min (also from creation if nobody joins) | Close, reason `screen closed`. Viewers in their 60 s grace do not count as connected. |
+| Owner and every co-host not connected for 15 min | Close, reason `the host has left, so the screen closed`. Counting starts when the last of them disconnects; viewers may still be there. |
+| Owner sends `screen.close` | Close at once, reason `the host closed the screen`. |
+| Away viewer's 60 s grace ends | Removed from the list; `<name> left`. |
+
+Closing: every connected socket gets `error { code: "closed", message: <reason> }` and close 4001; the lobby entry is
+removed (the code is free again); the alarm and all storage are deleted.
+
+---
+
+## 17. Update checks
+
+| | Windows | Web |
+|---|---|---|
+| What is checked | GitHub `releases/latest` of `Sriharan-S/kino-enhanced-windows` (drafts and pre-releases ignored; semantic-version comparison; a release beats its own pre-releases) (`kino-enhanced-windows/src/Kino.Core/Updates.cs`). | `/version.json` of the deployed site, `{ commit }`, compared with this build's commit. Never in a `dev` build (`kino-enhanced-web/src/core/version.ts`). |
+| When | Once per launch, 5 s after the window loads, if `checkForUpdates` is true in `<DataRoot>\settings.json` (default true; shared by all profiles) (`MainWindow.Updates.cs:11-22`). | Every 10 min while the page is visible, and each time it becomes visible again; stops after the first hit. |
+| Where it shows | The lobby's right column, top: an informational bar titled `Kino <new> is available`, message `You have <current>.`, button `Download` (opens the release page), closable. The version line under the create form becomes `Kino <current> · <new> available`. | A bar fixed at the top centre, in the lobby and in a screen: `A new version of Kino is out.` with `Reload` and `Later`. Reload leaves the screen first; the address then rejoins it. It never reloads by itself. |
+| Failure | Silent (no bar). | Silent. |
+
+**Web About dialog** (from the lobby footer; `kino-enhanced-web/src/ui/About.tsx`). Title `About Kino`. Top to bottom:
+
+1. `Kino for the web, version <v>`, followed by ` (<commit link>, <yyyy-mm-dd>)` outside dev builds.
+2. The licence line (`GNU GPL, version 3 or later`), links to the source (`kino-enhanced-web`) and to the theatres
+   and docs (`kino-enhanced`), and `What's new` (the changelog).
+3. `Stays on this device`, then `Shared with the theatre and your screen`, each with a short paragraph.
+4. `Credits`.
+5. `Close`.
+
+---
+
+## 18. Constants
+
+| Constant | Value | Where |
+|---|---|---|
+| Device secret | 32 bytes | both clients |
+| Display name | 1–32 after cleaning | `protocol.ts:12` |
+| Screen name | 1–64 | `protocol.ts:13` |
+| Password | 1–128 | `protocol.ts:16` |
+| Max viewers | default 10, range 2–25 | `protocol.ts:18-19` |
+| Code | 6 chars, Crockford base32 without I L O U | `crypto.ts:19-26` |
+| Code allocation tries | 8 | `index.ts:129`, `screen.ts:810` |
+| Screen creations | 30 per 10 min per address per theatre | `ratelimit.ts:8` |
+| Wrong passwords | 5 per key per 60 s; 30 per screen per 60 s | `screen.ts:44-46` |
+| Reconnect grace (theatre) | 60 s | `screen.ts:42` |
+| Reconnect window (clients) | 60 s | `ScreenSession.cs:16`, `session.ts:31` |
+| Reconnect delays | 300 ms, 1 s, 2 s, 3 s, 5 s (then 5 s) | `ScreenSession.cs:18-19`, `session.ts:32` |
+| Welcome wait | 10 s | `ScreenSession.cs:204`, `session.ts:219` |
+| Empty screen close | 5 min | `screen.ts:33` |
+| Host and co-hosts absent close | 15 min | `screen.ts:37` |
+| Per-theatre request timeout (probe, lobby, resolve) | 3 s | `TheatreNetwork.cs:31`, `net.ts:184` |
+| Directory fetch timeout | Windows 10 s, web 4 s | `MainWindow.Lobby.cs:16`, `net.ts:66` |
+| Lobby auto-refresh | 15 s | `MainWindow.Lobby.cs:18`, `Lobby.tsx:17` |
+| Probe max age before create | 60 s (Windows only) | `MainWindow.Lobby.cs:17` |
+| Lobby listing cap | 200 per theatre | `lobby.ts:107` |
+| Tab presence wait (web) | 200 ms | `tabs.ts:3` |
+| Remembered member screens (web) | 100 | `App.tsx:36` |
+| Single-instance connect timeout (Windows) | 300 ms | `SingleInstance.cs:35` |
+| Update check | Windows once, 5 s after start; web every 10 min | `MainWindow.Updates.cs:15`, `version.ts:11` |
+| Code box max length | 300 | `MainWindow.xaml:374`, `Lobby.tsx:106` |
+
+---
+
+## 19. Differences from the spec
+
+Items where [[docs]] says something other than the code.
+
+1. **§4.3 `/info` fields.** The spec lists `{ id, name, protocolVersion, minClientProtocol, status }`. The theatre sends
+   `{ id, name, protocol, minProtocol, status, time, deployedAt }`. `status` is always `ok`; `degraded` and
+   `quota_exhausted` are never produced.
+2. **§4.4 Quota awareness.** A theatre is "unavailable" only when its `/info` probe fails or is incompatible; nothing
+   reads quota state. The spec's "the client suggests the healthy theatre with the lowest latency" is implemented as
+   `Fastest` / `Automatic`.
+3. **§5 Display name.** The theatre also strips control characters and collapses inner whitespace. The web client only
+   trims. Windows joins as `Viewer` when the name is empty; the web asks for a name.
+4. **§6.1 Max viewers** has a cap of 25 and a minimum of 2, not in the spec. Password length is 1–128, not in the spec.
+5. **§6.4 Join check order.** The spec says protocol → ban → capacity → password. The theatre does protocol → ban →
+   owner claim → password (skipped for the owner and members) → replace an existing connection → capacity (skipped for
+   the owner). Seats of viewers in their reconnect grace count toward capacity.
+6. **§6.5 Empty screen.** "No viewers at all" means no connected socket: viewers in their reconnect grace don't keep a
+   screen open. Host absence counts the owner and co-hosts, as specified.
+7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". In both clients everyone in a
+   screen can view the code and links; only regenerating needs the permission.
+8. **§10.2 Listing fields.** "Currently playing title" is not in the lobby. Windows also shows the code in each row;
+   the web does not.
+9. **§10.4 Ping.** The spec says ping is measured when the lobby opens. Windows re-measures on lobby open only if it has
+   no ping yet (and before creating if the last ping is older than 60 s). The web measures on every lobby mount.
+10. **§11 Web link** is listed as `https://<kino-pages-domain>/join/<theatreId>/<code>`. The real form is
+    `https://kino-directory.srie.workers.dev/join#<theatreId>/<code>` (§21.1 already says so).
+11. **§11 Brute-force protection** has a second limit: 30 wrong passwords per screen per minute, besides 5 per token.
+    Members and the owner skip the password check entirely, so their password is never verified.
+12. **§12 Latency bands.** Windows puts exactly 100 ms in the green band (≤ 100); the web and the spec put it in yellow
+    (< 100 is green).
+13. **§19b Windows update check** runs 5 s after start and can be turned off with `checkForUpdates` in
+    `settings.json`; the spec says "at launch".
+14. **§21.1 `?profile=`** gives a separate device identity only. On the web, the name (`kino.name`), the member list
+    (`kino.member`) and the settings are shared by all profiles of the browser.
+
+---
+
+## 20. Known bugs and inconsistencies
+
+Found by reading the code; none of these were reproduced by running the apps.
+
+1. **Create password is not trimmed, join password is.** `POST /screens` hashes the password as sent
+   (`kino/theatre/src/index.ts:114`). `hello.password` and `settings.update.password` go through `str()`, which trims
+   (`kino/theatre/src/protocol.ts:231`, `:339`, `:463`). A password created with a leading or trailing space can never
+   be entered correctly. Neither client trims it.
+2. **Windows sends an empty password.** Pressing Join on the Windows password prompt with an empty box sends
+   `"password": ""` (`kino-enhanced-windows/src/Kino.App/MainWindow.Lobby.cs:302`). The theatre rejects the message
+   (`bad_request` `password must be 1-128 characters`) without closing the socket, and Windows shows that raw text.
+   The web never sends an empty password.
+3. **Windows always asks for the password again.** Windows asks for the password of a private screen the user is
+   already a member of, or owns (`MainWindow.Lobby.cs:338`). The theatre would accept any text. The web remembers
+   members.
+4. **Windows incompatible-theatre text.** An incompatible theatre (protocol mismatch, status `ok`) shows tooltip `ok`.
+   Creating on it gives `<Name> is unavailable right now (ok).` (`MainWindow.Lobby.cs:151`, `:174`). The Windows
+   theatre strip shows such a theatre as available, because the strip reflects `/lobby` only.
+5. **Windows raw HTTP errors.** Non-429 HTTP errors from create show `Theatre returned <status>: <raw JSON body>`
+   (`kino-enhanced-windows/src/Kino.Core/Net/TheatreApi.cs:76-86`, `MainWindow.Lobby.cs:470`). The Windows create
+   password box has no max length, so a password over 128 characters reaches this path.
+6. **Windows settings edits are lost.** Any `screen` message (someone else's change, a new code) refills the Windows
+   settings fields and discards unsaved edits (`MainWindow.xaml.cs:181-186` passes `resetFields: true`). The comment
+   on `RenderScreenPage` (`MainWindow.Screen.cs:50`) says the opposite. The web keeps unsaved edits.
+7. **Viewer count differs.** Windows counts viewers in their reconnect grace (`MainWindow.Chrome.cs:113`); the web
+   counts connected viewers only (`kino-enhanced-web/src/ui/ScreenView.tsx:190`).
+8. **Raw reconnect reason on the web.** When reconnecting gives up, the web shows `couldn't reconnect (…)` raw
+   (`kino-enhanced-web/src/ui/common.tsx:66-67`); Windows has a sentence for it (`SessionEnd.cs:12-13`).
+9. **Web lobby row click has no error path.** A resolve that throws is unhandled and nothing is shown; a screen that
+   has gone just refreshes silently (`kino-enhanced-web/src/ui/Lobby.tsx:60`).
+10. **Web create may go to an unusable theatre.** With `Automatic` picked before the probes return, the web creates on
+    the first theatre in the list, which may be down (`Lobby.tsx:265`).
+11. **Invite fallback differs.** An invite whose screen isn't on the named theatre: Windows reports the invite as
+    expired; the web searches all theatres (`MainWindow.Screen.cs:168-172` vs `App.tsx:164-171`).
+12. **Lobby "full" can be wrong.** The lobby's viewer number excludes viewers in their grace, but capacity includes
+    their seats. A screen listed as `9/10` can still refuse a join with `full`. Conversely, Windows blocks a lobby
+    click on a full screen even for its owner, whom the theatre would let in.
+13. **Reconnect after a new code.** Reconnect uses the code the client last knew. If the code is regenerated while a
+    viewer is disconnected, its reconnects hit a 404 and it is told the screen has closed. This follows from the code
+    (`ScreenSession.cs:194`, `session.ts:212`); it was not tested.
+14. **The web builds broken links for `?theatre=` overrides.** The theatre id is `local`, which no other client knows;
+    Windows hides links for its `custom` theatre.
+15. **The `/join` page rejects upper-case theatre ids**, while both clients accept and lower-case them
+    (`kino/directory/public/join.html:47`).
+16. **Windows `Reconnecting…` overlay title** is overwritten by the next sync tick, so only the top-bar text stays
+    visible (`MainWindow.xaml.cs:191`, `:326`).

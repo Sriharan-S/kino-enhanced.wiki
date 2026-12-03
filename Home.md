@@ -4,6 +4,11 @@ Kino Enhanced is a cross-platform synced media player. Viewers sync playback; no
 
 - **[[docs]]**: the full product and technical specification (scope, architecture and how every part works)
 - **[[Roadmap]]**: what is done, in progress and next
+- **[[Porting-Guide]]**: building a new client (Android, Linux): what a platform must provide, the order of work, the tests to pass
+- **Reference** (every rule as built, with constants, texts, layouts and where Windows and the web differ):
+  [[Reference-Protocol]] · [[Reference-Sync]] · [[Reference-Lobby-and-Screens]] · [[Reference-Player-Layout]] ·
+  [[Reference-Playlist-and-Media]] · [[Reference-People-and-Roles]] · [[Reference-Chat-and-Notices]] ·
+  [[Reference-Subtitles-View-and-Storage]]
 - **[Website](https://kino-directory.srie.workers.dev)** · **[Download Kino for Windows](https://kino-directory.srie.workers.dev/download)** or **[use it in your browser](https://kino-web.srie.workers.dev)**
 - **[Roadmap and checklist](https://github.com/Sriharan-S/kino-enhanced/blob/main/ROADMAP.md)**: progress tracking (with the [Windows](https://github.com/Sriharan-S/kino-enhanced-windows/blob/main/ROADMAP.md) and [Web](https://github.com/Sriharan-S/kino-enhanced-web/blob/main/ROADMAP.md) checklists)
 

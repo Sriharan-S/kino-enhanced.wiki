@@ -547,6 +547,7 @@ The IFrame API supports play, pause and seek, but only coarse playback rates (0.
 - Rate correction is **disabled** for YouTube items. The dead zone is 0.5 s, and anything beyond 1.5 s gets a hard seek *(tunable)*.
 - An ad playing is treated as buffering.
 - **End of item:** the screen **waits for everyone to finish** before advancing. The host can **skip ahead** anyway.
+- **Quality:** YouTube no longer lets embedded players set the quality (the IFrame API's quality calls do nothing). YouTube picks it from the player's size and the connection, so fullscreen usually gets a higher one. Each viewer can bring back **YouTube's own controls** on their device (web: the gear button on the bar during YouTube items; Windows: the audio track menu); its gear menu then sets the quality and captions. Kino keeps that player on the shared timeline either way.
 
 ### 14.14 Ready check
 - The host, or anyone with `screen.ready_check`, sends *"Ready?"*.
@@ -703,6 +704,15 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 | **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
 
 ---
+
+## 18a. Diagnostics
+
+Anyone in a screen can save a **diagnostics log** (web: Screen settings → Download diagnostics; Windows: Screen settings
+→ Save diagnostics…): a text file of what that device received (anchors, items, playlist, viewer statuses, errors),
+sent (commands) and did (clock syncs, sync zones, seeks, play, pause, speed steps, loads), with timestamps. A position
+jump the player made by itself, without Kino asking, is marked `JUMP`. It holds no chat and no file names, and it stays
+on the device until the user saves it. Used to trace sync problems that can't be reproduced elsewhere: save one from
+each device in the screen.
 
 ## 19. Protocol
 

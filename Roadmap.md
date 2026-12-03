@@ -42,13 +42,18 @@ first-time users to confirm.
 A browser client, so people can join a screen without installing anything. Done: tooling and hosting; protocol client,
 clock sync and the sync engine (the same algorithm and tests as Windows); HTML5 player with local files and links;
 lobby, create, join and invites; playlist and file matching; chat and reactions; screen settings and ready checks;
-viewers, co-hosts, roles and moderation. Next, in order: the player controls above; playlist parity; YouTube;
-subtitles; picture and sound; formats browsers can't play natively (see the Web roadmap).
+viewers, co-hosts, roles and moderation; the player controls above; playlist parity; YouTube (through YouTube's
+official player); subtitles (SRT, WebVTT, ASS/SSA, drawn by Kino); picture settings (zoom with pan, aspect, fit,
+remembered as defaults or per file) and keeping the display awake while playing. Next: formats browsers can't play
+natively, then platform work (see the Web roadmap). Volume boost waits: once a video goes through the browser's audio
+processing it can't leave it, so a later link from a site without CORS would play silent.
 
 Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.
 
 ## Next
-- **Cross-platform test:** every platform in the same screen (Windows and Web first).
+- **Cross-platform test:** every platform in the same screen (Windows and Web first). Open: a reported jump to 0:00
+  on the other platform's viewers (web host → Windows viewer, and the other way round); a diagnostics log from each
+  device in such a screen is needed (see [[docs]] §18a).
 
 ## Later / to be planned
 - **User-added theatres** (anyone deploys their own theatre and adds it by URL).

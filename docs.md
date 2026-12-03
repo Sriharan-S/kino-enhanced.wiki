@@ -115,7 +115,9 @@ A Screen DO processes messages one at a time, so screen state never has races.
 ### 4.2 Discovery: `servers.json`
 Clients load the theatre list dynamically from a config file served as Cloudflare static assets (Pages, which now
 deploys as a static-assets Worker). Requests are free and unlimited. It lives at
-`https://kino-directory.srie.workers.dev/servers.json`, and its source is `directory/` in the main repo.
+`https://kino-directory.srie.workers.dev/servers.json`, and its source is `directory/` in the main repo. The same
+Worker serves the website at its root (built from `site/`, the original Kino site reworked), the Windows download
+page (`/download`), invite links (`/join`) and the YouTube page the Windows app embeds (`/yt`).
 
 ```json
 {
@@ -667,6 +669,14 @@ All of these are stored **on the device only** and **never sent to the theatre**
 | Resume positions | See [§13.7](#137-resume-position) |
 
 Defaults are saved globally on the device, with optional per-file overrides.
+
+Where they are: the **Picture and sound** button on the player bar (Windows: also the shortcuts in §15.4). On the web,
+zoom, pan, aspect and fit apply to files and links (not to YouTube items, which YouTube draws); "Remember for this file
+only" keeps them for one file (a link by its address, a file by name and length), and "Reset to defaults" drops that
+override, or, without one, resets the defaults. The web remembers volume but not mute, and has no volume boost yet.
+
+**Display.** While a screen plays, the display is kept awake (Windows: libmpv; web: the Screen Wake Lock API, asked
+for again when the tab comes back); it may sleep while paused.
 
 ---
 

@@ -36,7 +36,7 @@ This page describes how a Kino client keeps its own player on the screen's share
 | Rate controller | `Kino.Core/Sync/RateController.cs` | `src/core/sync.ts:143-174` | — |
 | Engine | `Kino.Core/Sync/SyncEngine.cs` | `src/core/sync.ts:178-423` | — |
 | Status reporter | `Kino.Core/Sync/StatusReporter.cs` | `src/core/sync.ts:425-478` | `theatre/src/screen.ts:416-428` |
-| Session loop (bursts, ticks, status) | `Kino.Core/ScreenSession.cs:549-639` | `src/core/session.ts:451-514`, `src/core/ticker.ts`, `src/core/ticker.worker.ts` | — |
+| Session loop (bursts, ticks, status) | `Kino.Core/ScreenSession.cs:550-640` | `src/core/session.ts:451-514`, `src/core/ticker.ts`, `src/core/ticker.worker.ts` | — |
 | Anchor maths | `Kino.Core/Protocol/Messages.cs:17-24` | `src/core/protocol.ts:6-20` | `theatre/src/anchor.ts` |
 | Anchor changes, hold, ready check | — | — | `theatre/src/screen.ts` (lines below) |
 
@@ -46,11 +46,11 @@ All engine values live in one settings record. Windows and Web have the same val
 
 | Name | Default | YouTube | Windows | Web | Meaning |
 |---|---|---|---|---|---|
-| BurstSamples | 8 | — | `SyncSettings.cs:23` | `sync.ts:29` | Pings in a full clock burst (join, tick gap; Web also reconnect) |
+| BurstSamples | 8 | — | `SyncSettings.cs:23` | `sync.ts:29` | Pings in a full clock burst (join, reconnect, tick gap, RTT jump) |
 | BurstInterval | 100 ms | — | `SyncSettings.cs:24` | `sync.ts:30` | Gap between pings in any burst |
-| ResyncSamples | 3 | — | `SyncSettings.cs:25` | `sync.ts:31` | Pings in a light re-sync (Windows also reconnect) |
+| ResyncSamples | 3 | — | `SyncSettings.cs:25` | `sync.ts:31` | Pings in a light re-sync (every 2 min) |
 | ResyncEvery | 120 000 ms (2 min) | — | `SyncSettings.cs:26` | `sync.ts:32` | Periodic light re-sync |
-| Pong wait after burst | 500 ms | — | hard-coded `ScreenSession.cs:556` | hard-coded `session.ts:466` | Wait after the last ping before commit |
+| Pong wait after burst | 500 ms | — | hard-coded `ScreenSession.cs:557` | hard-coded `session.ts:466` | Wait after the last ping before commit |
 | Sample RTT bounds | 0 ≤ rtt ≤ 10 000 ms | — | hard-coded `ClockSync.cs:30` | hard-coded `sync.ts:105` | Samples outside are dropped |
 | Best samples kept | 3 | — | hard-coded `ClockSync.cs:39,67` | hard-coded `sync.ts:114,127` | Lowest-RTT samples used at commit (and for the pending RTT) |
 | OffsetReplaceThresholdMs | 100 ms | — | `SyncSettings.cs:27` | `sync.ts:59` | New offset replaces instead of blending when it differs by more |
@@ -59,8 +59,8 @@ All engine values live in one settings record. Windows and Web have the same val
 | RttJumpMinMs | 20 ms | — | `SyncSettings.cs:33` | `sync.ts:67` (`RTT_JUMP_MIN_MS`) | … and be at least this much higher, to count as a jump |
 | RttJumpCooldown | 10 000 ms | — | `SyncSettings.cs:34` | `sync.ts:68` (`RTT_JUMP_COOLDOWN_MS`) | At most one RTT-jump full burst per 10 s |
 | Tick | 250 ms | — | `SyncSettings.cs:37` | `sync.ts:33` | Engine tick |
-| Engine step cap | 1000 ms | — | `ScreenSession.cs:581` | `ticker.ts:24` | `dt` passed to the engine is clamped to [0, 1] s |
-| GapMs | 3000 ms | — | `ScreenSession.cs:578` | `ticker.ts:21` | A tick this late triggers a full clock burst |
+| Engine step cap | 1000 ms | — | `ScreenSession.cs:582` | `ticker.ts:24` | `dt` passed to the engine is clamped to [0, 1] s |
+| GapMs | 3000 ms | — | `ScreenSession.cs:579` | `ticker.ts:21` | A tick this late triggers a full clock burst |
 | DriftWindow | 5 samples | — | `SyncSettings.cs:38` | `sync.ts:34` | Median filter length |
 | Min samples before acting | min(3, DriftWindow) = 3 | — | hard-coded `SyncEngine.cs:233` | hard-coded `sync.ts:376` | Fewer → still Settling |
 | Settle | 1000 ms | — | `SyncSettings.cs:39` | `sync.ts:35` | Drift ignored after a disruption |
@@ -83,7 +83,7 @@ All engine values live in one settings record. Windows and Web have the same val
 | BufferingDelayMs | 2000 ms | — | `StatusReporter.cs:10` | `sync.ts:430` | Buffering reported only after this long |
 | DebounceMs | 1000 ms | — | `StatusReporter.cs:10` | `sync.ts:431` | Other status changes must hold this long |
 | CatchingDrift | 0.5 s | — | `StatusReporter.cs:13` | `sync.ts:433` | Correcting below this still counts as "sync" |
-| Personal offset range | ±2000 ms | — | `Kino.Core/Media/ViewSettings.cs:28` | `src/ui/ScreenView.tsx:969,989` | Clamp |
+| Personal offset range | ±2000 ms | — | `Kino.Core/Media/ViewSettings.cs:28` | `src/ui/ScreenView.tsx:1001,1021` | Clamp |
 | DEFAULT_RTT_MS | 200 ms | — | — | — | Theatre: viewer with no RTT yet (`theatre/src/screen.ts:38`) |
 | Start lead | clamp(maxRTT/2 + 150, 200, 800) ms | — | — | — | Theatre: `theatre/src/anchor.ts:11-13` |
 | Item end early fire | 50 ms | — | — | — | Theatre alarm treats `now ≥ end − 50` as ended (`screen.ts:279`) |
@@ -95,7 +95,7 @@ No value differs between Windows and Web. The only behavioural differences are i
 
 ## 3. The clock
 
-Source: `Kino.Core/Sync/ClockSync.cs`, `Kino.Core/Sync/SyncSettings.cs:22-34`, `Kino.Core/ScreenSession.cs:157-163,264,487-489,549-639`; `src/core/sync.ts:59-139`, `src/core/session.ts:201-217,311,393-395,447-514`; theatre `screen.ts:405-414`.
+Source: `Kino.Core/Sync/ClockSync.cs`, `Kino.Core/Sync/SyncSettings.cs:22-34`, `Kino.Core/ScreenSession.cs:157-163,264,488-490,550-640`; `src/core/sync.ts:59-139`, `src/core/session.ts:201-217,311,393-395,447-514`; theatre `screen.ts:405-414`.
 
 ### 3.1 Local clock
 
@@ -148,21 +148,21 @@ burst(N):
     if commit(): send rtt { value: rttMs rounded to 0.1 ms }
 ```
 
-The theatre rounds `rtt` to an integer, stores it on the viewer and broadcasts `viewers` (`screen.ts:410-414`). `ScreenSession.cs:549-575`; `session.ts:461-487`.
+The theatre rounds `rtt` to an integer, stores it on the viewer and broadcasts `viewers` (`screen.ts:410-414`). `ScreenSession.cs:550-576`; `session.ts:461-487`.
 
 A full burst (8) takes about 1.3 s. A light one (3) about 0.8 s, or about 2.1 s when the RTT-jump rule turns it into a full burst.
 
 | When | Windows | Web |
 |---|---|---|
 | Join (before the engine is enabled) | 8, awaited | 8, awaited |
-| Reconnect (after the new welcome) | **3** (`ScreenSession.cs:264`) | **8** (`session.ts:311`) |
+| Reconnect (after the new welcome) | 8 (`ScreenSession.cs:264`) | 8 (`session.ts:311`) |
 | Periodic | 3 every 2 min of local time since the last burst start | same |
 | Tick gap (> 3000 ms between ticks), not while reconnecting | 8 | 8 |
 | RTT jump seen in a light round (§3.5) | 8, straight after that round | same |
 
 Rules around the periodic timer:
 
-- `lastResync` is set when the loop starts, and again whenever a periodic or gap burst starts (`ScreenSession.cs:603,618,633`; `session.ts:211,503,509`). An RTT-jump burst doesn't change it.
+- `lastResync` is set when the loop starts, and again whenever a periodic or gap burst starts (`ScreenSession.cs:604,619,634`; `session.ts:211,503,509`). An RTT-jump burst doesn't change it.
 - Neither periodic nor gap bursts start while reconnecting.
 - Web runs at most one burst at a time. A burst requested while one is running is skipped (`session.ts:451-459`). The RTT-jump burst runs inside the same guard (it calls `runBurst` directly). Windows has no such guard; overlapping bursts share one sample list (§20).
 
@@ -188,11 +188,11 @@ if N < 8 and clock.isSynced and rttJumped(pending, clock.rttMs)
 // otherwise commit as usual
 ```
 
-- Only light rounds are checked: the periodic 3-sample re-sync on both clients, and the 3-sample reconnect round on Windows. Full bursts (join, tick gap, Web reconnect, the jump burst itself) always commit.
+- Only light rounds are checked: the periodic 3-sample re-sync on both clients. Full bursts (join, reconnect, tick gap, the jump burst itself) always commit.
 - Inside the 10 s cooldown a jumped round commits normally: blended, or replacing if its offset differs by more than 100 ms.
 - With no samples, `pending` is NaN, the rule is false, and `commit()` returns false as before.
-- Windows `ClockSync.RttJumped` (`ClockSync.cs:56-58`), check in `ScreenSession.cs:558-569`, cooldown field `ScreenSession.cs:588`. Web `rttJumped` (`sync.ts:71-73`), check in `session.ts:468-482`, field `session.ts:447`.
-- Test counters: `RttJumpBursts` (`ScreenSession.cs:591`) and `rttJumpBursts` (`session.ts:449`). Windows also has `ClockSync.SetCommittedRttForTest` (`ClockSync.cs:44`).
+- Windows `ClockSync.RttJumped` (`ClockSync.cs:56-58`), check in `ScreenSession.cs:559-570`, cooldown field `ScreenSession.cs:589`. Web `rttJumped` (`sync.ts:71-73`), check in `session.ts:468-482`, field `session.ts:447`.
+- Test counters: `RttJumpBursts` (`ScreenSession.cs:592`) and `rttJumpBursts` (`session.ts:449`). Windows also has `ClockSync.SetCommittedRttForTest` (`ClockSync.cs:44`).
 
 ### 3.6 Engine enable
 
@@ -200,9 +200,9 @@ The engine is created disabled. On join the client connects, applies the welcome
 
 ### 3.7 Sleep and lock detection
 
-Each tick measures `elapsed = localNow − lastTick`. If `elapsed > 3000 ms` and the session is not reconnecting, it starts a full 8-sample burst and resets `lastResync`. The reason is that the monotonic clock may not have advanced the same way as wall time while the device slept, while the socket survived (`ScreenSession.cs:614-621`; `session.ts:500-505`). The engine step for that tick is still capped at 1 s.
+Each tick measures `elapsed = localNow − lastTick`. If `elapsed > 3000 ms` and the session is not reconnecting, it starts a full 8-sample burst and resets `lastResync`. The reason is that the monotonic clock may not have advanced the same way as wall time while the device slept, while the socket survived (`ScreenSession.cs:615-622`; `session.ts:500-505`). The engine step for that tick is still capped at 1 s.
 
-Diagnostics: Windows logs `tick late by N ms` when the gap is over 1000 ms (`ScreenSession.cs:613`). Web logs `tick gap N ms` when it is over 3000 ms (`session.ts:499`).
+Diagnostics: Windows logs `tick late by N ms` when the gap is over 1000 ms (`ScreenSession.cs:614`). Web logs `tick gap N ms` when it is over 3000 ms (`session.ts:499`).
 
 ## 4. The anchor (shared timeline)
 
@@ -265,14 +265,14 @@ Messages that do not move the anchor: `ping`, `rtt`, `status`, `buffering`, `rea
 
 ### 5.1 Timeline authority and acting host
 
-- "Timeline authority" in the clients = `isHost || actingHost` (`Messages.cs:61`, `protocol.ts:51`). The theatre sets `actingHost` on the highest-priority connected co-host while the owner is not connected (`screen.ts:1059-1064`).
+- "Timeline authority" in the clients = `isHost || actingHost` (`Messages.cs:61`, `protocol.ts:51`). The theatre sets `actingHost` on the highest-priority connected co-host while the owner is not connected (`screen.ts:1062-1067`).
 - What the timeline authority does differently in sync: **nothing**. Its engine follows the anchor exactly like every viewer's (drift → rate correction or hard seek).
-- Its one extra duty: when it loads a `url` item whose `duration` is null and its player knows a finite length > 0, it sends `item.duration { id, duration rounded to 0.001 s }` so the theatre can schedule the end (`MainWindow.Playlist.cs:123-125`; `controller.ts:280-283`). The theatre accepts it only from the owner or acting host, and only while the duration is unknown (`screen.ts:438-452`).
+- Its one extra duty: when it loads a `url` item whose `duration` is null and its player knows a finite length > 0, it sends `item.duration { id, duration rounded to 0.001 s }` so the theatre can schedule the end (`MainWindow.Playlist.cs:123-125`; `controller.ts:290-293`). The theatre accepts it only from the owner or acting host, and only while the duration is unknown (`screen.ts:438-452`).
 - What the host does **not** do: it never sends `reanchor`, never reports the end of a non-YouTube item, never sends a time stream, and its local glitches (stall, reload at 0:00, background tab) never move anyone else.
 
 ## 6. The engine loop
 
-Source: `ScreenSession.cs:599-639`; `session.ts:489-514`, `ticker.ts`, `ticker.worker.ts`.
+Source: `ScreenSession.cs:600-640`; `session.ts:489-514`, `ticker.ts`, `ticker.worker.ts`.
 
 - Windows: `PeriodicTimer(250 ms)` on a thread-pool task. Anchors arrive on the socket thread. All engine entry points take one lock.
 - Web: a dedicated Worker posts a message every 250 ms, because main-thread timers are throttled in background tabs (to 1 s, and to 1 min for silent tabs). If a Worker can't be created it falls back to `setInterval` (`ticker.ts:5-18`).
@@ -489,7 +489,7 @@ YouTube positions arrive every 200 ms and are extrapolated while playing: `t + (
 
 ### 10.1 Loaded-item gate
 
-Both apps set `requireLoadedItem = true` once in a screen (`MainWindow.Playlist.cs:48`; `controller.ts:90`). The app sets `loadedItemId` to the current item's id only once that item's file has finished loading (mpv file-loaded / `loadedmetadata` / YouTube ready). It sets it to null while loading, when the item has no mapped file, or on an invalid or failed YouTube link. Until it matches the anchor's item the engine reports `NoFile` and keeps the previous file paused.
+Both apps set `requireLoadedItem = true` once in a screen (`MainWindow.Playlist.cs:48`; `controller.ts:100`). The app sets `loadedItemId` to the current item's id only once that item's file has finished loading (mpv file-loaded / `loadedmetadata` / YouTube ready). It sets it to null while loading, when the item has no mapped file, or on an invalid or failed YouTube link. Until it matches the anchor's item the engine reports `NoFile` and keeps the previous file paused.
 
 ## 11. Personal sync offset
 
@@ -502,24 +502,24 @@ Source: engine `SyncEngine.cs:97-98,147,174-176,189`; `sync.ts:230-231,301,324-3
 
 | | Windows | Web |
 |---|---|---|
-| Stored in | `ViewSettings.SyncOffsetMs`: the default view, or a per-file override when "Remember for this file only" is on (`ViewSettings.cs:23-36`, `MainWindow.Player.cs:43-70,108-112`) | `localStorage["kino.offsetMs"]`, one value for everything; removed when 0 (`ScreenView.tsx:965-992`) |
-| Applied | On join (`MainWindow.xaml.cs:214`) and whenever a file loads or the view is applied (`MainWindow.Player.cs:58-64`) | When the screen view is created (`ScreenView.tsx:90`) and on every change |
-| Control | NumberBox, step 50 / 250 ms (`MainWindow.xaml:741-744`) | Slider step 10 ms, ±50 buttons, Reset (`ScreenView.tsx:1015-1040`) |
+| Stored in | `ViewSettings.SyncOffsetMs`: the default view, or a per-file override when "Remember for this file only" is on (`ViewSettings.cs:23-36`, `MainWindow.Player.cs:43-70,108-112`) | `localStorage["kino.offsetMs"]`, one value for everything; removed when 0 (`ScreenView.tsx:997-1024`) |
+| Applied | On join (`MainWindow.xaml.cs:216`) and whenever a file loads or the view is applied (`MainWindow.Player.cs:58-64`) | When the screen view is created (`ScreenView.tsx:106`) and on every change |
+| Control | NumberBox, step 50 / 250 ms (`MainWindow.xaml:741-744`) | Slider step 10 ms, ±50 buttons, Reset (`ScreenView.tsx:1047-1072`) |
 
 ## 12. YouTube
 
-Source: `SyncSettings.cs:12-20`; `sync.ts:49-57`; switching `MainWindow.YouTube.cs:68-99`, `MainWindow.Playlist.cs:81`; `controller.ts:184-220`.
+Source: `SyncSettings.cs:12-20`; `sync.ts:49-57`; switching `MainWindow.YouTube.cs:68-123`, `MainWindow.Playlist.cs:81`; `controller.ts:194-230`.
 
 - When the current item is YouTube the app sets `engine.settings = YouTube` (else `Default`). Changing settings (only when it is a different object) resets the rate to 1.00× and clears the drift window.
 - YouTube values: enter = exit = 0.5 s, hard seek 1.5 s, max deviation 0, paused tolerance 0.25 s. Because max deviation is 0 the speed never changes.
 - Effect: `|d| < 0.5` → InSync. `0.5 ≤ |d| ≤ 1.5` → zone `Correcting` with no action (reported as "catching", §13). `|d| > 1.5` → hard seek.
 - Ads and click-to-play count as buffering (§10).
-- End of item: each client sends `item.ended { id }` when YouTube reports the end. The theatre advances only when every connected viewer has sent it (`screen.ts:430-436,870-875`); a viewer who disconnects is no longer waited for (`screen.ts:1186-1188`). Web also sends `item.ended` when the link is invalid or the video fails, so it never holds the screen up (`controller.ts:128-140,192-196`). Windows doesn't (§18).
+- End of item: each client sends `item.ended { id }` when YouTube reports the end. The theatre advances only when every connected viewer has sent it (`screen.ts:430-436,873-878`); a viewer who disconnects is no longer waited for (`screen.ts:1193-1195`). Both clients also send `item.ended` when the link is invalid or the video can't play here (a player error; on Windows also a missing WebView2 Runtime), so such a viewer never holds the screen up. Each sends it at most once per item, whatever reports the end first (`MainWindow.YouTube.cs:73-78,96-123`; `controller.ts:138-150,202-206`).
 - The theatre schedules no end alarm for YouTube items (`playlist.ts:50-62`).
 
 ## 13. Status reported to the theatre
 
-Source: `StatusReporter.cs`; `sync.ts:427-478`; session `ScreenSession.cs:628-629`; `session.ts:506-507`; theatre `screen.ts:416-428`.
+Source: `StatusReporter.cs`; `sync.ts:427-478`; session `ScreenSession.cs:629-630`; `session.ts:506-507`; theatre `screen.ts:416-428`.
 
 Values: `sync`, `catching`, `buffering`, `mismatch`, `waiting`, `nofile`. Sent as `status { value }`, only on change, never while reconnecting. A new reporter (starting at `sync`) is created on every welcome, because the theatre's new connection starts at `sync` too.
 
@@ -552,15 +552,15 @@ Consequences:
 - Buffering is reported 2.0–2.25 s after it starts. Everything else needs the same desired value for ≥ 1 s of consecutive ticks (in practice 1.0–1.25 s).
 - One hard seek gives one `Seeking` tick and then `Settling` ticks. Settling keeps the sent value, so the candidate is dropped and a single seek is not reported. "catching" appears only if seeking persists (throttled) or correction stays at ≥ 0.5 s.
 - `mismatch` outranks `catching`.
-- The `mismatch` flag is set by the app for local items only (`MainWindow.Playlist.cs:60`; `controller.ts:168-171`). See [[Reference-Playlist-and-Media]].
+- The `mismatch` flag is set by the app for local items only (`MainWindow.Playlist.cs:60`; `controller.ts:178-181`). See [[Reference-Playlist-and-Media]].
 
 Theatre side: it stores `status` and `buffering = (status == "buffering")` on the connection, broadcasts `viewers` if either changed, removes the viewer from `holdIgnored` if no longer buffering, and runs the hold check (§14). The old message `buffering { value: bool }` maps to `buffering` / `sync`.
 
-UI labels (local only, not sent): both apps show `Correcting` with `|d| < 0.5` as in sync (`MainWindow.xaml.cs:325`; `ScreenView.tsx:1304-1330`). Web labels: In sync, Catching up, Jumping (Seeking), Buffering, Leading (`host`, never produced), Paused, Starting…, Settling, Waiting for others, No file. Windows shows the enum name in its sync overlay.
+UI labels (local only, not sent): both apps show `Correcting` with `|d| < 0.5` as in sync (`MainWindow.xaml.cs:327`; `ScreenView.tsx:1336-1362`). Web labels: In sync, Catching up, Jumping (Seeking), Buffering, Leading (`host`, never produced), Paused, Starting…, Settling, Waiting for others, No file. Windows names the zone in words in its sync overlay title (`ZoneText`, `MainWindow.xaml.cs:461-474`): In sync, Catching up, Jumping (Seeking), Buffering, Leading (Host), Paused, Starting, Settling, Waiting for others, No file, Idle (anything else).
 
 ## 14. Wait for everyone (buffering hold)
 
-Source: theatre `screen.ts:416-428,454-457,518-526,778-803,880-927,1134-1138,1177-1189`.
+Source: theatre `screen.ts:416-428,454-457,518-526,781-806,883-930,1141-1145,1184-1196`.
 
 Applies when the screen's `bufferingPolicy` is `"wait"` (default `"keep"`).
 
@@ -589,11 +589,11 @@ elif the list of names changed:
 - `pause` while held clears the hold first, so it never auto-resumes.
 - Switching the policy to `keep` while held runs "resume anyway" without a chat message.
 - Any item change clears the hold.
-- Clients show the `hold` list (`ScreenSession.cs:511-514`; `session.ts:410-412`). Their engines just follow the paused/playing anchors.
+- Clients show the `hold` list (`ScreenSession.cs:512-515`; `session.ts:410-412`). Their engines just follow the paused/playing anchors.
 
 ## 15. Ready check
 
-Source: theatre `screen.ts:461-475,930-952`, alarm `275`.
+Source: theatre `screen.ts:461-475,933-955`, alarm `275`.
 
 - `ready.start` (needs `screen.ready_check`) creates `{ id: ++readySeq, by, deadline: now + 30000, answers: { starter: true }, done: false }` and broadcasts `ready`.
 - `ready.answer { id, ready }` records the answer. When every connected viewer has answered, or at the deadline (alarm), it is marked done, broadcast, and a chat line is posted: "Everyone is ready" or "Ready check: N of M ready".
@@ -603,18 +603,18 @@ Source: theatre `screen.ts:461-475,930-952`, alarm `275`.
 
 | Hook | Where | What it does |
 |---|---|---|
-| `--synclog <path>` | Windows `LaunchOptions.cs:71`, `MainWindow.xaml.cs:125-129,332-335` | Writes the CSV of §17 |
-| `--perturb <s>` / `--perturb-after <s>` (default 20) | Windows `LaunchOptions.cs:26-27,72-73`, `MainWindow.xaml.cs:337-346` | Non-host only, once: `perturb-after` seconds after the first `InSync` tick, seeks the local mpv player to `position + perturb`, and logs `# perturbed by X s` |
-| `--autoplay` | Windows `MainWindow.Playlist.cs:166-187` | Host that opened one new file: 1.5 s after `load`, sends `play`, then runs `--seeks` |
-| `--seeks after=to,...` | Windows `LaunchOptions.cs:46-47,76-81`, `MainWindow.xaml.cs:305-316` | Host sends `seek {to}` at each `after` seconds (counted from `play`), logging `# host seek to X` |
-| `SimulateTickGap(ms)` | Windows `ScreenSession.cs:583-597` (internal, unit tests) | Adds ms to the next tick's gap; counts gap bursts in `GapBursts` |
-| `SimulateNetworkDrop()` | Windows `ScreenSession.cs:642`; Web `session.ts:593-602` | Drops the socket to exercise the silent reconnect |
+| `--synclog <path>` | Windows `LaunchOptions.cs:71`, `MainWindow.xaml.cs:125-129,340-343` | Writes the CSV of §17 |
+| `--perturb <s>` / `--perturb-after <s>` (default 20) | Windows `LaunchOptions.cs:26-27,72-73`, `MainWindow.xaml.cs:345-354` | Non-host only, once: `perturb-after` seconds after the first `InSync` tick, seeks the local mpv player to `position + perturb`, and logs `# perturbed by X s` |
+| `--autoplay` | Windows `MainWindow.Playlist.cs:168-192` | Host that opened one new file: 1.5 s after `load`, sends `play`, then runs `--seeks` |
+| `--seeks after=to,...` | Windows `LaunchOptions.cs:46-47,76-81`, `MainWindow.xaml.cs:307-318` | Host sends `seek {to}` at each `after` seconds (counted from `play`), logging `# host seek to X` |
+| `SimulateTickGap(ms)` | Windows `ScreenSession.cs:584-598` (internal, unit tests) | Adds ms to the next tick's gap; counts gap bursts in `GapBursts` |
+| `SimulateNetworkDrop()` | Windows `ScreenSession.cs:643`; Web `session.ts:593-602` | Drops the socket to exercise the silent reconnect |
 
 Web has no command-line hooks. The README describes a two-window sync test with `tools/analyze-sync.mjs` (`kino-enhanced-windows/README.md:192-207`).
 
 ## 17. Windows sync log (`--synclog`)
 
-Source: `MainWindow.xaml.cs:125-129,318-347`; analyser `tools/analyze-sync.mjs`.
+Source: `MainWindow.xaml.cs:125-129,320-355`; analyser `tools/analyze-sync.mjs`.
 
 - File is overwritten at start, auto-flushed, invariant culture.
 - Header: `qpc_ms,position,drift,rate,zone,anchor_seq`
@@ -638,58 +638,67 @@ Web has no CSV. Its diagnostics log (`src/core/diag.ts`) records zone changes, c
 
 | Topic | Windows | Web |
 |---|---|---|
-| Reconnect clock burst | 3 samples (`ScreenSession.cs:264`), so the RTT-jump rule can apply to it | 8 samples (`session.ts:311`), never checked for an RTT jump |
-| Overlapping bursts | Allowed; share one sample list (`ScreenSession.cs:549-575`) | Second burst skipped while one runs (`session.ts:451-459`) |
+| Overlapping bursts | Allowed; share one sample list (`ScreenSession.cs:550-576`) | Second burst skipped while one runs (`session.ts:451-459`) |
 | Tick source | `PeriodicTimer` on the thread pool | Dedicated Worker timer, `setInterval` fallback |
 | Scheduled-start timer | `Task.Delay` | Main-thread `setTimeout` (may be throttled in background tabs) |
 | Buffering signal | mpv `paused-for-cache` only | HTML5 `seeking`, or playing with `readyState < HAVE_FUTURE_DATA` |
 | Seek | mpv exact seek, no clamp | `currentTime`, clamped to duration |
 | Personal offset storage | Per view (default or per file) | One global value |
-| YouTube invalid link / error | No `item.ended` | Sends `item.ended` so the screen isn't held up |
 | Sync CSV and test flags | Yes | No |
 | Tick-gap diagnostics | Logs gaps > 1000 ms | Logs gaps > 3000 ms |
 | `rtt` rounding | `Math.Round(x, 1)` (round half to even) | `Math.round(x × 10) / 10` | 
 
 The engine, rate controller, clock maths, status reporter and all constants are the same.
 
+Fixed on 2026-12-03 (no longer differences):
+
+- Reconnect clock burst: Windows now runs 8 samples, as the web does (`ScreenSession.cs:264`).
+- YouTube invalid link or error: Windows now sends `item.ended` once, as the web does (`MainWindow.YouTube.cs:73-78,106-123`).
+
 ## 19. Differences from the spec
 
 Compared with [[docs]] §14, §12 and §22:
 
 1. **§14.3 RTT jump.** Matches the spec (C-11.4): factor 1.5, at least 20 ms more, at most once per 10 s, judged on the light round's own samples, the round discarded and an 8-sample burst run instead. Details the spec leaves out: the check needs the clock to be synced already and a committed RTT > 0; it is skipped for any round of 8 or more samples; the cooldown starts at −∞; a blocked jump commits normally; the jump burst doesn't reset the 2-min re-sync timer.
-2. **§14.3 reconnect burst.** The spec says 8 samples on join or reconnect. Windows uses 3 on reconnect. Web uses 8. On Windows a reconnect onto a slower path can still get a full burst through the RTT-jump rule.
-3. **§14.3 commit details not in the spec.** Samples with RTT < 0 or > 10 s are dropped. The reported RTT is the median RTT of the best 3 samples. The first commit always replaces the offset. Each burst waits 500 ms after its last ping.
-4. **§14.6 settling.** Besides the 1 s settle, the engine needs at least 3 drift samples, so it acts about 1.5–1.75 s after a disruption. The rate is not reset by a new anchor, so the speed is held during settling.
-5. **§14.7 thresholds.** Correction starts at `|d| ≥ 0.25` (inclusive) and stops at `|d| < 0.08`. Hard seek at `|d| > 3` (filtered drift). Paused exact seeks are also throttled to one per 500 ms. A paused anchor ignores the personal offset.
-6. **§14.8.** `MinRateStep = 0.0005` (not in the spec) suppresses tiny speed changes.
-7. **§14.9 triggers.** There is no separate "after a reconnect" or "after a long buffering stall" trigger. After buffering, the normal drift rules apply. The seek-latency mean covers the last 5 samples, each clamped to [0, 2] s. The initial 300 ms drops out after the first sample.
-8. **§14.9 starting a paused player.** When the anchor plays but the player is paused, it seeks to `E + L` only if it is more than `enterCorrection` (0.25 s) off, and then starts. This seek isn't throttled.
-9. **§14.10 override.** Anyone with `playback.toggle` can "resume anyway" (`hold.release` or `play`), not only the host or acting host. People buffering at that moment aren't waited for again until they recover. The 10 s no-re-pause rule (§22) applies only after a hold ends by itself. The pause reason is a system chat line plus a `hold` message.
-10. **§14.12 end of file.** "At the end" means within 0.25 s of this copy's length. The theatre's end alarm fires up to 50 ms early.
-11. **§14.13 YouTube.** The YouTube paused tolerance (0.25 s) isn't in the spec. The YouTube initial seek latency (0.5 s) is defined but never used (§20). Between 0.5 and 1.5 s nothing corrects the drift, and the status says "catching".
-12. **§14.14 ready check.** It has no effect on playback.
-13. **§14.15 offset sign.** The spec gives "+200 ms for Bluetooth delay", which matches the code: a positive offset makes the local player run ahead.
-14. **§12 RTT updates.** RTT is sent after every successful commit: join, every 2 min, tick gaps, reconnects and RTT-jump bursts. A discarded (jumped) round sends no `rtt`.
-15. **Protocol README §5 "Host away"** still says the acting host "re-anchors" (`kino/protocol/README.md:194-196`). It doesn't; see §5.1.
+2. **§14.3 commit details not in the spec.** Samples with RTT < 0 or > 10 s are dropped. The reported RTT is the median RTT of the best 3 samples. The first commit always replaces the offset. Each burst waits 500 ms after its last ping.
+3. **§14.6 settling.** Besides the 1 s settle, the engine needs at least 3 drift samples, so it acts about 1.5–1.75 s after a disruption. The rate is not reset by a new anchor, so the speed is held during settling.
+4. **§14.7 thresholds.** Correction starts at `|d| ≥ 0.25` (inclusive) and stops at `|d| < 0.08`. Hard seek at `|d| > 3` (filtered drift). Paused exact seeks are also throttled to one per 500 ms. A paused anchor ignores the personal offset.
+5. **§14.8.** `MinRateStep = 0.0005` (not in the spec) suppresses tiny speed changes.
+6. **§14.9 triggers.** There is no separate "after a reconnect" or "after a long buffering stall" trigger. After buffering, the normal drift rules apply. The seek-latency mean covers the last 5 samples, each clamped to [0, 2] s. The initial 300 ms drops out after the first sample.
+7. **§14.9 starting a paused player.** When the anchor plays but the player is paused, it seeks to `E + L` only if it is more than `enterCorrection` (0.25 s) off, and then starts. This seek isn't throttled.
+8. **§14.10 override.** Anyone with `playback.toggle` can "resume anyway" (`hold.release` or `play`), not only the host or acting host. People buffering at that moment aren't waited for again until they recover. The 10 s no-re-pause rule (§22) applies only after a hold ends by itself. The pause reason is a system chat line plus a `hold` message.
+9. **§14.12 end of file.** "At the end" means within 0.25 s of this copy's length. The theatre's end alarm fires up to 50 ms early.
+10. **§14.13 YouTube.** The YouTube paused tolerance (0.25 s) isn't in the spec. The YouTube initial seek latency (0.5 s) is defined but never used (§20). Between 0.5 and 1.5 s nothing corrects the drift, and the status says "catching".
+11. **§14.14 ready check.** It has no effect on playback.
+12. **§14.15 offset sign.** The spec gives "+200 ms for Bluetooth delay", which matches the code: a positive offset makes the local player run ahead.
+13. **§12 RTT updates.** RTT is sent after every successful commit: join, every 2 min, tick gaps, reconnects and RTT-jump bursts. A discarded (jumped) round sends no `rtt`.
+14. **Protocol README §5 "Host away"** still says the acting host "re-anchors" (`kino/protocol/README.md:194-196`). It doesn't; see §5.1.
+
+Fixed on 2026-12-03:
+
+- §14.3 reconnect burst: Windows now runs 8 samples on reconnect, as the spec and the web do.
 
 ## 20. Possible bugs and stale comments
 
 1. **YouTube `InitialSeekLatency = 0.5` is never applied.** `seekLatency` is set from the settings only in the constructor, which uses the default settings. The settings setter doesn't touch it (`SyncEngine.cs:62,72-86`; `sync.ts:244,255-261`).
 2. **The engine is enabled even if the join burst got no pong.** With `isSynced = false` the offset is 0, so `theatreNow` is the local monotonic time, far below any anchor's `at`. A playing anchor then looks like a far-future scheduled start: the player stays paused in `Starting` until a later burst commits (up to 2 min) (`ScreenSession.cs:161-162`; `session.ts:209-210`).
-3. **Windows overlapping bursts.** A gap burst, the periodic burst or a reconnect burst can run at the same time as another. They share one sample list, so the first commit takes every sample and the second may commit nothing or a subset (`ScreenSession.cs:549-575,620,634`). The RTT-jump check reads the same shared list, so a light round can be judged on (or discard) another burst's samples. Web guards against this.
+3. **Windows overlapping bursts.** A gap burst, the periodic burst or a reconnect burst can run at the same time as another. They share one sample list, so the first commit takes every sample and the second may commit nothing or a subset (`ScreenSession.cs:550-576,621,635`). The RTT-jump check reads the same shared list, so a light round can be judged on (or discard) another burst's samples. Web guards against this.
 4. **Late pongs leak into the next commit.** A pong that arrives more than 500 ms after its burst's last ping stays in the sample list until the next commit, up to 2 min later. Its high RTT usually keeps it out of the best 3 (`ClockSync.cs:27-32`; `sync.ts:103-107`).
-5. **Windows reconnect uses 3 samples, Web uses 8** (`ScreenSession.cs:264` vs `session.ts:311`).
-6. **Windows never sends `item.ended` for an invalid or failing YouTube item.** One such viewer holds a YouTube item at its end until the host skips (`MainWindow.YouTube.cs:24,68-99` vs `controller.ts:128-140,192-196`).
-7. **YouTube 0.5–1.5 s band.** The zone is `Correcting` and the status `catching` indefinitely, but nothing corrects it, because max deviation is 0 (`SyncSettings.cs:12-20`). This matches the spec's numbers, but the label is misleading.
-8. **Offset wording.** UI and comments say "positive plays later" (`ViewSettings.cs:23`, `SyncEngine.cs:97`, `MainWindow.xaml:744`, `sync.ts:230`, `ScreenView.tsx:972,1025`). The code makes a positive offset run ahead of the timeline (earlier picture and sound).
-9. **Waiting branch while paused.** If a shorter copy is already paused before its end, it isn't moved to the end (`SyncEngine.cs:195`; `sync.ts:347`). Minor.
-10. **`--perturb` always seeks mpv**, even while a YouTube item is active (`MainWindow.xaml.cs:344`).
-11. **Stale comments and dead code:**
+5. **YouTube 0.5–1.5 s band.** The zone is `Correcting` and the status `catching` indefinitely, but nothing corrects it, because max deviation is 0 (`SyncSettings.cs:12-20`). This matches the spec's numbers, but the label is misleading.
+6. **Offset wording.** UI and comments say "positive plays later" (`ViewSettings.cs:23`, `SyncEngine.cs:97`, `MainWindow.xaml:744`, `sync.ts:230`, `ScreenView.tsx:1004,1057`). The code makes a positive offset run ahead of the timeline (earlier picture and sound).
+7. **Waiting branch while paused.** If a shorter copy is already paused before its end, it isn't moved to the end (`SyncEngine.cs:195`; `sync.ts:347`). Minor.
+8. **`--perturb` always seeks mpv**, even while a YouTube item is active (`MainWindow.xaml.cs:352`).
+9. **Stale comments and dead code:**
     - `SyncZone.Host` / `"host"` is never produced; Web still labels it "● Leading" (`SyncEngine.cs:24`; `sync.ts:198`; `ScreenView.tsx`).
-    - `ScreenSession.cs:81` says the timeline authority "re-anchors instead of being corrected". `ScreenSession.cs:445` says becoming acting host "switches the engine between correcting and re-anchoring". `SyncSettings.cs:10` says "the host re-anchors later". `SyncSettings.cs:55` has an empty `// Host` section.
-    - Theatre `anchor.ts:37-44` (`reanchor()`) and `screen.ts:1066-1072` (`controllerKey()`) are unused.
-    - `kino/protocol/README.md:195` (see §19.15).
-12. `tools/analyze-sync.mjs:14-16` treats every `#` line as the perturbation marker, including `# host seek to` and `# subtitles:` lines.
+    - `ScreenSession.cs:81` says the timeline authority "re-anchors instead of being corrected". `ScreenSession.cs:446` says becoming acting host "switches the engine between correcting and re-anchoring". `SyncSettings.cs:10` says "the host re-anchors later". `SyncSettings.cs:55` has an empty `// Host` section.
+    - Theatre `anchor.ts:37-44` (`reanchor()`) and `screen.ts:1069-1075` (`controllerKey()`) are unused.
+    - `kino/protocol/README.md:195` (see §19.14).
+10. `tools/analyze-sync.mjs:14-16` treats every `#` line as the perturbation marker, including `# host seek to` and `# subtitles:` lines.
+
+Fixed on 2026-12-03:
+
+- Windows reconnect burst of 3 samples: it is now 8 (`ScreenSession.cs:264`).
+- Windows sent no `item.ended` for an invalid or failing YouTube item: it now sends it once (`MainWindow.YouTube.cs:73-78,106-123`).
 
 ### Not determined
 

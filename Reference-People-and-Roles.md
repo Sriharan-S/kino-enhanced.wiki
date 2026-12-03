@@ -31,7 +31,7 @@ This page covers who is in a screen and what each person may do. It describes th
 | Member record | `{ name, device, roles, allow, deny, muted }`. Created on first successful join and **kept for the screen's lifetime**, also after leave, kick or grace expiry. Name and device are overwritten on each `hello`. | `kino/theatre/src/rbac.ts:48-56`, `kino/theatre/src/screen.ts:353-355` |
 | Display name | Trimmed, control characters removed, runs of whitespace collapsed to one space, then 1–32 characters. Not unique. | `kino/theatre/src/protocol.ts:245-253`, `:337` |
 | Client name rules | Windows: trim, cut to 32, trim end; empty becomes `Viewer`. Web: trim, cut to 32. Both inputs have `MaxLength` 32. | `kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:24-29`, `kino-enhanced-web/src/ui/App.tsx:251` |
-| Device | One of `windows`, `linux`, `android`, `web`, sent in `hello`. Shown to others only when the screen's **Show devices** setting is on; otherwise the theatre sends `device: null` to everyone. | `kino/theatre/src/protocol.ts:23-24`, `kino/theatre/src/screen.ts:1209` |
+| Device | One of `windows`, `linux`, `android`, `web`, sent in `hello`. Shown to others only when the screen's **Show devices** setting is on; otherwise the theatre sends `device: null` to everyone. | `kino/theatre/src/protocol.ts:23-24`, `kino/theatre/src/screen.ts:1216` |
 
 Because member records persist, a returning person keeps their custom roles, overrides, chat mute and co-host place, and skips the password of a private screen (see [§10](#10-moderation-what-the-target-sees)).
 
@@ -63,7 +63,7 @@ There are exactly 19 permissions. The order below is the catalogue order. The th
 | 18 | `roles.assign` | Roles | Assign roles | `roles.assign` |
 | 19 | `roles.manage` | Roles | Create and edit roles, set overrides | `roles.create`, `roles.update`, `roles.delete`, `viewer.overrides` |
 
-Sources: `kino/theatre/src/rbac.ts:4-24`, `kino/theatre/src/screen.ts:454-819`, `kino-enhanced-windows/src/Kino.Core/Protocol/Permissions.cs:30-51`, `kino-enhanced-web/src/core/rbac.ts:6-26`.
+Sources: `kino/theatre/src/rbac.ts:4-24`, `kino/theatre/src/screen.ts:454-822`, `kino-enhanced-windows/src/Kino.Core/Protocol/Permissions.cs:30-51`, `kino-enhanced-web/src/core/rbac.ts:6-26`.
 
 Not a permission (owner only): `cohosts.set`, `host.transfer`, `screen.close`. Owner or acting host only: `item.duration`. Anyone joined: `ready.answer`, `status`, `buffering`, `rtt`, `item.ended`, `leave`, unsharing your own subtitles.
 
@@ -73,10 +73,10 @@ A role is `{ id, name, colour, position, permissions, builtin }` (`kino/theatre/
 
 | Field | Rule |
 |---|---|
-| `id` | Built-ins: `cohost`, `viewer`. Custom: `r1`, `r2`, … from a per-screen counter. Ids are never reused. Wire pattern `/^[a-z0-9]{1,16}$/`. (`screen.ts:608`, `protocol.ts:256`) |
+| `id` | Built-ins: `cohost`, `viewer`. Custom: `r1`, `r2`, … from a per-screen counter. Ids are never reused. Wire pattern `/^[a-z0-9]{1,16}$/`. (`screen.ts:609`, `protocol.ts:256`) |
 | `name` | 1–32 characters after the same cleaning as display names. Not unique. (`protocol.ts:415`) |
 | `colour` | `#rrggbb` (stored lower case) or `null`. (`protocol.ts:257`, `:269-273`) |
-| `position` | Rank. Custom roles: 1–899 (wire check), stored with `Math.round`. Several roles may share a position. (`protocol.ts:418`, `screen.ts:611`) |
+| `position` | Rank. Custom roles: 1–899 (wire check). It is rounded with `Math.round` before the rank check and stored rounded. Several roles may share a position. (`protocol.ts:418`, `screen.ts:605-606`, `:612`, `:630-631`, `:641`) |
 | `permissions` | Subset of the catalogue, at most 64 entries on the wire, duplicates removed. (`protocol.ts:275-279`) |
 | `builtin` | `true` for Co-host and Viewer. |
 
@@ -117,7 +117,7 @@ Consequences:
 
 - A deny override works on a co-host who is not acting (only the host can set it, because only the host outranks a co-host). It stops working while that co-host is acting host, and works again when the host returns.
 - A permission in both `allow` and `deny` is denied.
-- The theatre sends every viewer's effective permission list in `ViewerInfo.permissions` (`kino/theatre/src/screen.ts:1219`). Clients use their own entry (`self.permissions`) for all gating and never re-run these rules (`kino-enhanced-windows/src/Kino.Core/Protocol/Messages.cs:58`, `kino-enhanced-web/src/core/session.ts:176-178`).
+- The theatre sends every viewer's effective permission list in `ViewerInfo.permissions` (`kino/theatre/src/screen.ts:1226`). Clients use their own entry (`self.permissions`) for all gating and never re-run these rules (`kino-enhanced-windows/src/Kino.Core/Protocol/Messages.cs:58`, `kino-enhanced-web/src/core/session.ts:176-178`).
 
 ### 2.5 Grant rule ("you can't grant what you don't have")
 
@@ -126,8 +126,8 @@ Consequences:
 | Action | Permissions checked |
 |---|---|
 | `roles.create` | All permissions of the new role |
-| `roles.update` | Only the permissions this change **adds**. Keeping or removing ones you lack is allowed. (`screen.ts:630-636`) |
-| `viewer.overrides` | Only `allow` entries the target did not already have. `deny` entries are never checked. (`screen.ts:679-682`) |
+| `roles.update` | Only the permissions this change **adds**. Keeping or removing ones you lack is allowed. (`screen.ts:632-638`) |
+| `viewer.overrides` | Only `allow` entries the target did not already have. `deny` entries are never checked. (`screen.ts:681-684`) |
 
 ### 2.6 Default position of a new role
 
@@ -173,24 +173,24 @@ Chat permissions are also blocked by a chat mute ([§10](#10-moderation-what-the
 
 ### 3.2 Co-hosts
 
-- Only the host sets the co-host list, with `cohosts.set { viewers: [...] }`. The order is the priority (first takes over first). At most 25 ids. Duplicates are removed. Ids must belong to a member who has joined at some point (present or not). The host cannot be a co-host (`"the host can't be a co-host"`) (`kino/theatre/src/protocol.ts:447-450`, `kino/theatre/src/screen.ts:727-740`).
-- The theatre broadcasts `cohosts` (all co-hosts in order, **present or not**, as `{ id, name }`; a missing member's name is `?`) and `viewers` (each present viewer's `coHost` is its 1-based place, or `null`) (`screen.ts:1045-1048`, `:1205-1214`).
-- Both clients build the new list from the current `cohosts` list, so co-hosts who are away are kept. **Make co-host** appends at the lowest priority. **Remove co-host** drops one. **Move up** and **Move down** swap neighbours (`kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:421-436`, `kino-enhanced-web/src/core/session.ts:569-582`).
-- Being banned removes a person from the co-host list. Being kicked does not (`screen.ts:716-720`).
+- Only the host sets the co-host list, with `cohosts.set { viewers: [...] }`. The order is the priority (first takes over first). At most 25 ids. Duplicates are removed. Ids must belong to a member who has joined at some point (present or not). The host cannot be a co-host (`"the host can't be a co-host"`) (`kino/theatre/src/protocol.ts:447-450`, `kino/theatre/src/screen.ts:730-743`).
+- The theatre broadcasts `cohosts` (all co-hosts in order, **present or not**, as `{ id, name }`; a missing member's name is `?`) and `viewers` (each present viewer's `coHost` is its 1-based place, or `null`) (`screen.ts:1048-1051`, `:1212-1221`).
+- Both clients build the new list from the current `cohosts` list, so co-hosts who are away are kept. **Make co-host** appends at the lowest priority. **Remove co-host** drops one. **Move up** and **Move down** swap neighbours (`kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:422-437`, `kino-enhanced-web/src/core/session.ts:569-582`).
+- Being banned removes a person from the co-host list. Being kicked does not (`screen.ts:719-723`).
 
 ### 3.3 Acting host
 
-- **Rule:** while the host is not connected, the acting host is the first co-host on the list who is connected. It is recomputed on every presence change (`actingHostKey`, `kino/theatre/src/screen.ts:1059-1064`). "Connected" means an open socket. Someone in the reconnect grace period is not connected.
+- **Rule:** while the host is not connected, the acting host is the first co-host on the list who is connected. It is recomputed on every presence change (`actingHostKey`, `kino/theatre/src/screen.ts:1062-1067`). "Connected" means an open socket. Someone in the reconnect grace period is not connected.
 - **Timing:** handover happens at once when the host's socket closes or the host sends `leave`. There is no wait for the 60 s grace. It also happens when a co-host joins while the host is away, and when the acting host leaves (the next present co-host takes over).
-- **What the acting host gets:** every permission, deny overrides ignored (`rbac.ts:98`); rank 900; timeline authority (it reports link durations with `item.duration`; see [[Reference-Sync]]); its name in the lobby listing as the host (`screen.ts:1288-1296`).
+- **What the acting host gets:** every permission, deny overrides ignored (`rbac.ts:98`); rank 900; timeline authority (it reports link durations with `item.duration`; see [[Reference-Sync]]); its name in the lobby listing as the host (`screen.ts:1295-1303`).
 - **What the acting host cannot do:** `cohosts.set`, `host.transfer`, `screen.close` (owner only, `"only the host can do that"`). It also cannot mute, kick, ban, assign roles to, or set overrides on the host or any other co-host, because their rank is not below 900.
-- **Host returns:** as soon as the host's `hello` succeeds, there is no acting host. The co-host goes back to plain co-host. The system message `The host is back` is posted only if someone was acting before (`screen.ts:1087-1092`).
+- **Host returns:** as soon as the host's `hello` succeeds, there is no acting host. The co-host goes back to plain co-host. The system message `The host is back` is posted only if someone was acting before (`screen.ts:1090-1095`).
 - **No co-host present:** nobody has host-level control. Playback continues on the current anchor, and the theatre still ends items and auto-advances on its own alarm. Viewers keep whatever permissions they have.
 - **Clients:** `ViewerInfo.actingHost` is `true` for that viewer. `IsTimelineAuthority` / `isTimelineAuthority` is `isHost || actingHost` (`kino-enhanced-windows/src/Kino.Core/Protocol/Messages.cs:61`).
 
 ### 3.4 Transfer ownership
 
-- `host.transfer { viewer }`, host only. The target must be connected (`"the new host must be present"`). Transferring to yourself does nothing (`kino/theatre/src/screen.ts:742-756`).
+- `host.transfer { viewer }`, host only. The target must be connected (`"the new host must be present"`). Transferring to yourself does nothing (`kino/theatre/src/screen.ts:745-759`).
 - Effect: `ownerKey` becomes the target's key. The new co-host list is `[old host, …old list without the target and without the old host]`, so the old host is co-host #1. The system message is `<name> is now the host`.
 - Windows offers **Make host** for any other viewer, including one who is reconnecting. Web offers it only when `connected !== false`.
 
@@ -198,17 +198,17 @@ Chat permissions are also blocked by a chat mute ([§10](#10-moderation-what-the
 
 | Event | Result | Source |
 |---|---|---|
-| Host's socket drops | Host stays in the list as `connected: false`, `isHost: true` for 60 s. An acting host is chosen at once. | `screen.ts:1177-1189` |
-| Host and every co-host not connected for 15 min | The screen closes with error `closed`, message `the host has left, so the screen closed`. | `screen.ts:37`, `:284-286`, `:1079-1085` |
+| Host's socket drops | Host stays in the list as `connected: false`, `isHost: true` for 60 s. An acting host is chosen at once. | `screen.ts:1184-1196` |
+| Host and every co-host not connected for 15 min | The screen closes with error `closed`, message `the host has left, so the screen closed`. | `screen.ts:37`, `:284-286`, `:1082-1088` |
 | No one connected for 5 min | Closes with `screen closed`. | `screen.ts:33`, `:281-283` |
-| Host sends `screen.close` | Closes at once with `the host closed the screen`. | `screen.ts:758-760` |
+| Host sends `screen.close` | Closes at once with `the host closed the screen`. | `screen.ts:761-763` |
 | Any viewer's grace (60 s) expires | Removed from the list. `<name> left` is posted. | `screen.ts:264-273` |
 
 The 15-minute timer counts while *all* of the host and co-hosts are absent. A co-host who is present stops it even if they are not acting.
 
 ## 4. Who can act on whom
 
-"Rank-gated" actions need the permission **and** a target ranked strictly below the actor. They are `viewer.mute`, `viewer.kick`, `viewer.ban`, `roles.assign`, `viewer.overrides`, and unsharing someone else's subtitles (`kino/theatre/src/screen.ts:495-507`, `:654-723`). `roles.assign` also needs the role's position below the actor's rank.
+"Rank-gated" actions need the permission **and** a target ranked strictly below the actor. They are `viewer.mute`, `viewer.kick`, `viewer.ban`, `roles.assign`, `viewer.overrides`, and unsharing someone else's subtitles (`kino/theatre/src/screen.ts:495-507`, `:656-726`). `roles.assign` also needs the role's position below the actor's rank.
 
 Rows are actors and columns are targets. "yes" means allowed if the actor holds the permission. Co-hosts and the acting host hold all permissions by default.
 
@@ -226,12 +226,12 @@ Rows are actors and columns are targets. "yes" means allowed if the actor holds 
 
 Host-only actions (`cohosts.set`, `host.transfer`, `screen.close`) ignore rank and permissions. Only the owner may send them.
 
-Role management by rank (`kino/theatre/src/screen.ts:597-652`):
+Role management by rank (`kino/theatre/src/screen.ts:597-654`):
 
 | Action | Needs | Extra rules |
 |---|---|---|
-| Create a role | `roles.manage` | Fewer than 20 custom roles. Position (given or default) must be ≥ 1 and < your rank. Grant rule on all permissions. |
-| Edit a custom role | `roles.manage` | The role's position < your rank. A new position must also be < your rank. Grant rule on added permissions. |
+| Create a role | `roles.manage` | Fewer than 20 custom roles. Position (given or default), rounded to an integer, must be ≥ 1 and < your rank. Grant rule on all permissions. |
+| Edit a custom role | `roles.manage` | The role's position < your rank. A new position, rounded, must also be < your rank. Grant rule on added permissions. |
 | Edit the Viewer role | `roles.manage` | Your rank > 0. Only `permissions` may be sent. Grant rule on added permissions. |
 | Edit the Co-host role | n/a | Always refused. |
 | Delete a role | `roles.manage` | Custom only. Position < your rank. It is removed from every member. |
@@ -244,25 +244,25 @@ Rejections arrive as `error { code, message }`. They do not close the connection
 
 | Situation | Code | Message | Source |
 |---|---|---|---|
-| Missing permission *p* | `forbidden` | `you don't have permission: <p>` | `screen.ts:835-839` |
-| Owner-only action by someone else | `forbidden` | `only the host can do that` | `screen.ts:841-843` |
-| Target not ranked below | `forbidden` | `you can only do that to viewers ranked below you` | `screen.ts:845-849` |
-| Grant rule | `forbidden` | `you can't grant permissions you don't have: <p1>, <p2>` | `screen.ts:851-854` |
-| Unknown role id | `not_found` | `no such role` | `screen.ts:856-860` |
-| Unknown viewer id (never joined) | `not_found` | `no such viewer` | `screen.ts:863-867` |
+| Missing permission *p* | `forbidden` | `you don't have permission: <p>` | `screen.ts:838-842` |
+| Owner-only action by someone else | `forbidden` | `only the host can do that` | `screen.ts:844-846` |
+| Target not ranked below | `forbidden` | `you can only do that to viewers ranked below you` | `screen.ts:848-852` |
+| Grant rule | `forbidden` | `you can't grant permissions you don't have: <p1>, <p2>` | `screen.ts:854-857` |
+| Unknown role id | `not_found` | `no such role` | `screen.ts:859-863` |
+| Unknown viewer id (never joined) | `not_found` | `no such viewer` | `screen.ts:866-870` |
 | 21st custom role | `bad_request` | `at most 20 roles` | `screen.ts:601-603` |
-| New role at or above own rank, or below 1 | `forbidden` | `a role must rank below your own` | `screen.ts:605` |
-| Edit Co-host role | `forbidden` | `the Co-host role can't be edited` | `screen.ts:623` |
-| Edit a role at or above own rank | `forbidden` | `you can only edit roles below your own` | `screen.ts:624` |
-| Name, colour or position sent for a built-in role | `forbidden` | `only the Viewer role's permissions can be changed` | `screen.ts:626-628` |
-| Move a role to or above own rank | `forbidden` | `a role must rank below your own` | `screen.ts:629` |
-| Delete a built-in role | `forbidden` | `built-in roles can't be deleted` | `screen.ts:647` |
-| Delete a role at or above own rank | `forbidden` | `you can only delete roles below your own` | `screen.ts:648` |
-| Assign a built-in role | `bad_request` | `co-hosts are set by the host; everyone has the Viewer role` | `screen.ts:658` |
-| Assign a role at or above own rank | `forbidden` | `you can only assign roles below your own` | `screen.ts:659` |
-| Host in the co-host list | `bad_request` | `the host can't be a co-host` | `screen.ts:730` |
-| Transfer to someone not connected | `bad_request` | `the new host must be present` | `screen.ts:746` |
-| Chat, GIF or reaction while muted | `forbidden` | `you are muted in this screen` | `screen.ts:1012-1014` |
+| New role at or above own rank, or below 1 (after rounding) | `forbidden` | `a role must rank below your own` | `screen.ts:605-606` |
+| Edit Co-host role | `forbidden` | `the Co-host role can't be edited` | `screen.ts:624` |
+| Edit a role at or above own rank | `forbidden` | `you can only edit roles below your own` | `screen.ts:625` |
+| Name, colour or position sent for a built-in role | `forbidden` | `only the Viewer role's permissions can be changed` | `screen.ts:627-629` |
+| Move a role to or above own rank (after rounding) | `forbidden` | `a role must rank below your own` | `screen.ts:630-631` |
+| Delete a built-in role | `forbidden` | `built-in roles can't be deleted` | `screen.ts:649` |
+| Delete a role at or above own rank | `forbidden` | `you can only delete roles below your own` | `screen.ts:650` |
+| Assign a built-in role | `bad_request` | `co-hosts are set by the host; everyone has the Viewer role` | `screen.ts:660` |
+| Assign a role at or above own rank | `forbidden` | `you can only assign roles below your own` | `screen.ts:661` |
+| Host in the co-host list | `bad_request` | `the host can't be a co-host` | `screen.ts:733` |
+| Transfer to someone not connected | `bad_request` | `the new host must be present` | `screen.ts:749` |
+| Chat, GIF or reaction while muted | `forbidden` | `you are muted in this screen` | `screen.ts:1015-1017` |
 | `item.duration` from a non-authority | `forbidden` | `only the host can set an item's length` | `screen.ts:442` |
 | Malformed field | `bad_request` | e.g. `name must be 1-32 characters`, `colour must be #rrggbb or null`, `unknown permission <x>`, `position must be a number in [1, 899]`, `viewer must be a viewer id`, `role must be a role id`, `viewers must be an array` | `protocol.ts:229-279`, `:411-450` |
 
@@ -280,7 +280,7 @@ An existing connection with the same key is closed with 4000 (`replaced by a new
 
 ### 6.1 Data shown per viewer
 
-Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The list holds connected viewers first, then viewers in their reconnect grace with `connected: false` (`kino/theatre/src/screen.ts:1226-1238`). A reconnecting entry has `rtt: null`, `buffering: false` and `status: "sync"`.
+Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The list holds connected viewers first, then viewers in their reconnect grace with `connected: false` (`kino/theatre/src/screen.ts:1233-1245`). A reconnecting entry has `rtt: null`, `buffering: false` and `status: "sync"`.
 
 | Field | Used for |
 |---|---|
@@ -309,7 +309,7 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 
 The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the Viewers tab. N counts all entries (`MainWindow.Chrome.cs:113-114`, `:143`). The screen name's tooltip is `Screen code <code> · you are the host | acting host | a co-host | a viewer` (`MainWindow.Chrome.cs:116-120`).
 
-**Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:687-715`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:690`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:190`, `:474-476`). The Viewers tab, top to bottom:
+**Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:719-747`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:722`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:206`, `:494-496`). The Viewers tab, top to bottom:
 
 1. A row with `Your ping: <ping>`, a spacer, then a `Roles` button (always shown).
 2. A wrapping row of buttons: `Invite…` (with an invite icon), `Settings…` (title `Screen settings (read-only without permission) and diagnostics`), and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running).
@@ -363,10 +363,10 @@ Sources: `ViewerRow.cs:65`, `Viewers.tsx:20-44`. A Linux or Android client must 
 | `mismatch` | `⚠ file differs` | `--bad` |
 | `waiting` | `⏳ waiting` | `--warn` |
 | `nofile` | `⛔ no file` | `--bad` |
-| anything else | `🟢 in sync` (Windows default); Web looks up `STATUS[...]` and would fail on an unknown value | |
+| anything else (e.g. from a newer theatre) | `🟢 in sync` (Windows default; Web falls back to `STATUS.sync`, `Viewers.tsx:144`) | `--ok` |
 | not connected | `reconnecting…` replaces status and latency | |
 
-Sources: `ViewerRow.cs:52-64`, `Viewers.tsx:11-18`, `styles.css:688-700`.
+Sources: `ViewerRow.cs:52-64`, `Viewers.tsx:11-18`, `styles.css:712-724`.
 
 ### 6.7 Latency
 
@@ -438,7 +438,7 @@ Away co-host rows on Web have no "only for you" section. Their only items are Re
 | Close screen | `Close screen` button → flyout item `Close the screen for everyone` (viewers panel, host only) | In Screen settings: `Close screen…` → `Close the screen for everyone?` with `Close it` and `Keep it` (host only, not the acting host) |
 | Kick, mute, roles, co-host changes | none | none |
 
-Web dialogs have `Cancel` and a danger-filled confirm button (`kino-enhanced-web/src/ui/common.tsx:72-92`). Sources: `MainWindow.Viewers.cs:82-89`, `:160-168`; `Viewers.tsx:242-259`; `kino-enhanced-web/src/ui/Settings.tsx:100`, `:212-227`.
+Web dialogs have `Cancel` and a danger-filled confirm button (`kino-enhanced-web/src/ui/common.tsx:74-94`). Sources: `MainWindow.Viewers.cs:82-89`, `:160-168`; `Viewers.tsx:242-259`; `kino-enhanced-web/src/ui/Settings.tsx:100`, `:212-227`.
 
 ### 7.4 "Only for you": mute pop-ups and hide chat
 
@@ -450,7 +450,7 @@ These choices are never sent. The theatre and the other person do not know about
 | `hide` | Their messages, GIFs and reactions are not shown at all, and they do not pop up. The row shows `chat hidden`. The chat shows a count of hidden messages with a way to show them again. |
 
 - There is one value per viewer: `mute`, `hide` or none. Picking one replaces the other. Picking the active one again clears it.
-- It is stored per screen id and viewer id. On Windows it lives in `prefs.json` → `ChatQuiet[screenId][viewerId]`, and only the 200 most recently changed screens are kept (`kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:77-124`). On Web it lives in local storage under `kino.quiet.<screenId>` (`kino-enhanced-web/src/core/quiet.ts`).
+- It is stored per screen id and viewer id. On Windows it lives in `prefs.json` → `ChatQuiet[screenId][viewerId]`, and only the 200 most recently changed screens are kept (`kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:77-143`). On Web it lives in local storage under `kino.quiet.<screenId>` (`kino-enhanced-web/src/core/quiet.ts`).
 - The same toggles appear when you right-click a message on Windows, and on pop-ups (`Mute` / `🔕`). Details are in [[Reference-Chat-and-Notices]].
 
 ## 8. The roles page and overrides editor
@@ -526,7 +526,7 @@ Theatre rejections show in the red line while the roles page is shown. On the Sc
 - `Permissions`: grouped checkboxes. A box is disabled when it is off and you lack the permission, with the title `You don't have this permission`.
 - Inline validation: `A role needs a name (1 to 32 characters).` and `The rank must be 1 to <max>.` Both disable the save button.
 - Buttons: `Cancel` or `Back` (read-only), and `Create` or `Save`.
-- Saving returns to the list. A theatre error that arrives within 4 s of the action shows on the list or in the editor (`useActionErrors`, `Roles.tsx:20-38`). All errors also show as a toast (`ScreenView.tsx:131`).
+- Saving returns to the list. A theatre error that arrives within 4 s of the action shows on the list or in the editor (`useActionErrors`, `Roles.tsx:20-38`). All errors also show as a toast (`ScreenView.tsx:147`).
 - Messages sent: create → `roles.create { name, colour, permissions, position }`; built-in → `roles.update { id, permissions }`; custom → `roles.update { id, name, colour, position, permissions }`. Permissions are sent in catalogue order.
 
 ### 8.4 Per-viewer overrides
@@ -553,17 +553,17 @@ This table shows what each client hides (H) or disables (D) without the permissi
 
 | Permission | Windows | Web |
 |---|---|---|
-| `playback.toggle` | Play/pause button D and its handler does nothing (keys that call it too); media keys report it off; `Resume anyway` on the buffering notice H (`MainWindow.xaml.cs:244`, `:419`, `MainWindow.Notices.cs:47`, `MainWindow.MediaKeys.cs:77`) | Play/pause D; key ignored; `Resume anyway` in the hold banner H (`ScreenView.tsx:184`, `:213`, `:511`, `:842`) |
-| `playback.seek` | Seek slider D; back and forward buttons D (`MainWindow.xaml.cs:245`, `MainWindow.Chrome.cs:127`) | Seek bar, back and forward D; seek keys ignored; resume prompt not offered (`ScreenView.tsx:181`, `:228`, `:814-860`) |
-| `playback.skip` | Previous and next D; `Play now` in the item menu H (`MainWindow.Playlist.cs:289-292`, `:335`) | Previous and next D; `Play now` H; keys ignored (`ScreenView.tsx:869-878`, `:1476`, `:383-386`) |
-| `playlist.add` | `Add files…` and `Add folder…` H; a file drop is not added to the playlist (`MainWindow.Playlist.cs:287`, `MainWindow.Drop.cs:53`) | `＋ Files`, `＋ Folder`, `Open now…` D (`ScreenView.tsx:1363-1374`) |
-| `playlist.add_external` | `Add link…` H; a link handed to the app while in a screen is not added (`MainWindow.Playlist.cs:288`, `MainWindow.xaml.cs:401`) | `＋ Link` D; the link dialog is told (`ScreenView.tsx:1369`, `:737`) |
-| `playlist.remove` | `Remove from playlist` H (`MainWindow.Playlist.cs:346-350`) | Remove button H (`ScreenView.tsx:1481`) |
-| `playlist.reorder` | Drag reorder off; `Move up` / `Move down` H (`MainWindow.Playlist.cs:280-281`, `:341-345`) | Not draggable; move buttons H (`ScreenView.tsx:1408`, `:1466-1475`) |
+| `playback.toggle` | Play/pause button D and its handler does nothing (keys that call it too); media keys report it off; `Resume anyway` on the buffering notice H (`MainWindow.xaml.cs:246`, `:427`, `MainWindow.Notices.cs:54`, `MainWindow.MediaKeys.cs:77`) | Play/pause D; key ignored; `Resume anyway` in the hold banner H (`ScreenView.tsx:200`, `:229`, `:531`, `:874`) |
+| `playback.seek` | Seek slider D; back and forward buttons D (`MainWindow.xaml.cs:247`, `MainWindow.Chrome.cs:127`) | Seek bar, back and forward D; seek keys ignored; resume prompt not offered (`ScreenView.tsx:197`, `:244`, `:846-892`) |
+| `playback.skip` | Previous and next D; `Play now` in the item menu H (`MainWindow.Playlist.cs:294-297`, `:340`) | Previous and next D; `Play now` H; keys ignored (`ScreenView.tsx:901-910`, `:1508`, `:401-404`) |
+| `playlist.add` | `Add files…` and `Add folder…` H; a file drop is not added to the playlist (`MainWindow.Playlist.cs:292`, `MainWindow.Drop.cs:53`) | `＋ Files`, `＋ Folder`, `Open now…` D (`ScreenView.tsx:1395-1406`) |
+| `playlist.add_external` | `Add link…` H; a link handed to the app while in a screen is not added (`MainWindow.Playlist.cs:293`, `MainWindow.xaml.cs:409`) | `＋ Link` D; the link dialog is told (`ScreenView.tsx:1401`, `:769`) |
+| `playlist.remove` | `Remove from playlist` H (`MainWindow.Playlist.cs:351-355`) | Remove button H (`ScreenView.tsx:1513`) |
+| `playlist.reorder` | Drag reorder off; `Move up` / `Move down` H (`MainWindow.Playlist.cs:285-286`, `:346-350`) | Not draggable; move buttons H (`ScreenView.tsx:1440`, `:1498-1507`) |
 | `subtitles.share` | `Also share with viewers` box H; `Stop sharing this file` only for your own files (`MainWindow.Subtitles.cs:113-114`, `:146`) | Share option H; can unshare only your own (`Subtitles.tsx:116-118`, `:199`) |
 | `screen.ready_check` | `Ready check` H | `Ready check` H |
-| `screen.settings` | Fields D, `Save` H, hint `You can see the settings, but not change them.`; top-bar `Screen settings` H unless this or `screen.invite` (`MainWindow.Screen.cs:64-69`, `MainWindow.Chrome.cs:125`) | Settings read-only with `Only the host or someone with permission can change these.`; top-bar `Screen settings` H unless this or `screen.invite`; playlist `Auto-advance` checkbox H (`Settings.tsx:54`, `:105`, `ScreenView.tsx:495`, `:1376`) |
-| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`) | New-code button H (code and link still shown) (`ScreenView.tsx:1549`) |
+| `screen.settings` | Fields D, `Save` H, hint `You can see the settings, but not change them.`; top-bar `Screen settings` H unless this or `screen.invite` (`MainWindow.Screen.cs:64-69`, `MainWindow.Chrome.cs:125`) | Settings read-only with `Only the host or someone with permission can change these.`; top-bar `Screen settings` H unless this or `screen.invite`; playlist `Auto-advance` checkbox H (`Settings.tsx:54`, `:105`, `ScreenView.tsx:515`, `:1408`) |
+| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`) | New-code button H (code and link still shown) (`ScreenView.tsx:1581`) |
 | `chat.send` | Input and Send D, placeholder `You can't send messages here` (`MainWindow.Chat.cs:110-111`) | Input blocked, placeholder `You can't chat in this screen.` (`Chat.tsx:24-27`, `:120`) |
 | `chat.gif` | GIF button H; a pasted GIF link is sent as text (`MainWindow.Chat.cs:112`, `:132`) | GIF button H (`Chat.tsx:25`) |
 | `chat.react` | Reaction bar H (`MainWindow.Chat.cs:113`) | Reactions H (`Chat.tsx:26`) |
@@ -574,19 +574,19 @@ This table shows what each client hides (H) or disables (D) without the permissi
 
 Chat mute (`self.muted`) overrides the three chat permissions in both clients. Windows: input disabled, placeholder `You are muted in this screen`, GIF and reactions hidden. Web: `You are muted in this screen.` (`MainWindow.Chat.cs:109-113`, `Chat.tsx:22-27`).
 
-Everything above re-renders on every `viewers` and `roles` message. Windows calls `OnPermissionsChanged` (`MainWindow.xaml.cs:241-251`), which also refreshes an open roles page or settings page. Web re-renders on `session.changed`.
+Everything above re-renders on every `viewers` and `roles` message. Windows calls `OnPermissionsChanged` (`MainWindow.xaml.cs:243-253`), which also refreshes an open roles page or settings page. Web re-renders on `session.changed`.
 
 ## 10. Moderation: what the target sees
 
 | Action | Theatre effect | What the target sees | Rejoin |
 |---|---|---|---|
-| Chat mute | `members[key].muted = true`. A `viewers` broadcast follows. No system message. Blocks `chat.send`, `chat.gif` and `react` with `you are muted in this screen`. Nothing else is blocked. (`screen.ts:692-700`, `:1012-1014`) | Their own row and everyone's view show the chat-muted marker. Chat input is disabled ([§9](#9-permission-aware-ui)). | The mute persists across leave, kick and rejoin until someone unmutes. |
-| Kick | Their reconnect seat is dropped. Their sockets get `error kicked "you were removed from the screen"` and close with 4001 `kicked`. `<name> was removed by <actor>` is posted. Roles, overrides, mute and co-host place are kept. (`screen.ts:702-709`, `:1111-1120`) | Session ends with no reconnect. Lobby message: `You were removed from the screen.` on both clients. | Immediately. The password of a private screen is **not** asked again, because the member record exists (`screen.ts:321`). A `<name> joined` message is posted. |
-| Ban | The key is added to the ban list for the screen's lifetime and removed from the co-host list (with a `cohosts` broadcast). Error `banned "you are banned from this screen"`, close 4001. `<name> was banned by <actor>` is posted. (`screen.ts:711-723`) | Lobby message: `You are banned from this screen.` on both clients. | Refused at `hello` (before the password check). Join errors: Windows `You are banned from that screen.` (`MainWindow.Lobby.cs:465`); Web `You can't join this screen.` (`common.tsx:50-51`). Subtitle downloads are refused too (`screen.ts:962`). |
+| Chat mute | `members[key].muted = true`. A `viewers` broadcast follows. No system message. Blocks `chat.send`, `chat.gif` and `react` with `you are muted in this screen`. Nothing else is blocked. (`screen.ts:694-702`, `:1015-1017`) | Their own row and everyone's view show the chat-muted marker. Chat input is disabled ([§9](#9-permission-aware-ui)). | The mute persists across leave, kick and rejoin until someone unmutes. |
+| Kick | Their reconnect seat is dropped. Their sockets get `error kicked "you were removed from the screen"` and close with 4001 `kicked`. `<name> was removed by <actor>` is posted, but only if they were connected or in their reconnect grace. Roles, overrides, mute and co-host place are kept. (`screen.ts:704-712`, `:1114-1127`) | Session ends with no reconnect. Lobby message: `You were removed from the screen.` on both clients. | Immediately. The password of a private screen is **not** asked again, because the member record exists (`screen.ts:321`). A `<name> joined` message is posted. |
+| Ban | The key is added to the ban list for the screen's lifetime and removed from the co-host list (with a `cohosts` broadcast). Error `banned "you are banned from this screen"`, close 4001. `<name> was banned by <actor>` is posted. (`screen.ts:714-726`) | Lobby message: `You are banned from this screen.` on both clients. | Refused at `hello` (before the password check). Join errors: Windows `You are banned from that screen.` (`MainWindow.Lobby.cs:484`); Web `You can't join this screen.` (`common.tsx:52-53`). Subtitle downloads are refused too (`screen.ts:965`). |
 
-How the lobby text is formed: Windows keeps the theatre's message from the `kicked`, `banned` or `closed` error, upper-cases the first letter and adds `.`. Otherwise it uses `SessionEnd.Describe(reason)` (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml.cs:196-211`, `kino-enhanced-windows/src/Kino.Core/SessionEnd.cs`). Web does the same with `finalMessage`, or `describeError(reason)` (`kino-enhanced-web/src/core/session.ts:436-439`, `kino-enhanced-web/src/ui/App.tsx:207-212`). The resulting close texts are `The host closed the screen.`, `The host has left, so the screen closed.` and `Screen closed.`
+How the lobby text is formed: Windows keeps the theatre's message from the `kicked`, `banned` or `closed` error, upper-cases the first letter and adds `.`. Otherwise it uses `SessionEnd.Describe(reason)` (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml.cs:198-213`, `kino-enhanced-windows/src/Kino.Core/SessionEnd.cs`). Web does the same with `finalMessage`, or `describeError(reason)` (`kino-enhanced-web/src/core/session.ts:436-439`, `kino-enhanced-web/src/ui/App.tsx:207-212`). The resulting close texts are `The host closed the screen.`, `The host has left, so the screen closed.` and `Screen closed.`
 
-Targets that are not connected: mute, kick, ban, assign and overrides accept any viewer id that has ever joined the screen. Kicking someone in their grace period removes their row at once. Banning someone who is away stops them coming back. The UIs only list connected and grace-period viewers. On Web, away co-hosts also appear, but with co-host actions only.
+Targets that are not connected: mute, kick, ban, assign and overrides accept any viewer id that has ever joined the screen. Kicking someone in their grace period removes their row at once. Kicking someone who is neither connected nor in their grace changes nothing and posts no message (a `viewers` broadcast still goes out). Banning someone who is away stops them coming back. The UIs only list connected and grace-period viewers. On Web, away co-hosts also appear, but with co-host actions only.
 
 The ban rank rule means nobody can ban the host. After a transfer, the new host can ban the old host, who is then a co-host.
 
@@ -597,16 +597,16 @@ The theatre posts these as `chat` messages with `kind: "system"` ([[Reference-Ch
 | Event | Text | Source |
 |---|---|---|
 | New join (not a reconnect or replacement) | `<name> joined` | `screen.ts:358` |
-| Explicit leave, or grace expired | `<name> left` | `screen.ts:764`, `:270` |
-| Custom role assigned or removed (only if it changed) | `<name> is now <role>` / `<name> is no longer <role>` | `screen.ts:667-668` |
-| Kick | `<name> was removed by <actor>` | `screen.ts:707` |
-| Ban | `<name> was banned by <actor>` | `screen.ts:721` |
-| Co-host added or removed | `<name> is now a co-host` / `<name> is no longer a co-host` | `screen.ts:733-734` |
-| Ownership transferred | `<name> is now the host` | `screen.ts:750` |
-| Someone becomes acting host | `<name> is standing in for the host` | `screen.ts:1089` |
-| Host back after someone acted | `The host is back` | `screen.ts:1090` |
+| Explicit leave, or grace expired | `<name> left` | `screen.ts:767`, `:270` |
+| Custom role assigned or removed (only if it changed) | `<name> is now <role>` / `<name> is no longer <role>` | `screen.ts:669-670` |
+| Kick (only if the target was connected or in reconnect grace) | `<name> was removed by <actor>` | `screen.ts:709-710` |
+| Ban | `<name> was banned by <actor>` | `screen.ts:724` |
+| Co-host added or removed | `<name> is now a co-host` / `<name> is no longer a co-host` | `screen.ts:736-737` |
+| Ownership transferred | `<name> is now the host` | `screen.ts:753` |
+| Someone becomes acting host | `<name> is standing in for the host` | `screen.ts:1092` |
+| Host back after someone acted | `The host is back` | `screen.ts:1093` |
 
-A name lookup that fails uses `Someone` (`screen.ts:1041-1043`). Mute, unmute, override changes and role create, edit or delete post nothing. Reordering co-hosts posts nothing.
+A name lookup that fails uses `Someone` (`screen.ts:1044-1046`). Mute, unmute, override changes and role create, edit or delete post nothing. Reordering co-hosts posts nothing.
 
 ## 12. Limits
 
@@ -677,11 +677,14 @@ These are places where [[docs]] says one thing and the code does another.
 
 ## 15. Known issues and open points
 
-- **Role position rounding after the rank check.** `roles.create` and `roles.update` check `position < myRank` and then store `Math.round(position)`. A crafted non-integer such as 49.6 from a rank-50 actor passes the check and is stored as 50, equal to the actor's rank (`kino/theatre/src/screen.ts:605`, `:611`, `:629`, `:639`). Both clients send integers, so only hand-made clients can trigger it.
-- **Kick of someone not present** still posts `<name> was removed by <actor>` (`kino/theatre/src/screen.ts:702-708`).
 - **Kicked viewers skip the password** of a private screen on rejoin (`kino/theatre/src/screen.ts:321`). This follows from member records being permanent. It may or may not be intended.
 - **Unreachable Windows texts:** `You don't have permission to manage viewers` and `… ranks the same as or above you` (`kino-enhanced-windows/src/Kino.App/MainWindow.Viewers.cs:154`).
 - **Windows colour combo** turns a non-preset colour (for example one set from the Web palette) into None on save, which clears it (`MainWindow.Roles.cs:121-122`, `:187`).
-- **Web unknown status:** `STATUS[v.status ?? "sync"]!` has no fallback, so an unknown status value from a newer theatre would break the row (`kino-enhanced-web/src/ui/Viewers.tsx:144`). Windows falls back to `in sync`.
 - **Rank 0 with `roles.manage`** (given by override): Web shows `＋ New role`, but its rank field can only be invalid (`The rank must be 1 to -1.`). The theatre would refuse anyway.
 - **Not determined from code:** whether a Linux or Android client should show the platform as an icon or as text. The spec says icon, Web does icon, Windows does text.
+
+Fixed on 2026-12-03:
+
+- Role position rounding after the rank check: the position is now rounded first, then checked (`kino/theatre/src/screen.ts:605-606`, `:630-631`).
+- Kick of someone not present: no `<name> was removed by <actor>` is posted any more (`kino/theatre/src/screen.ts:708-710`).
+- Web unknown status: an unknown value now shows as `🟢 in sync` (`kino-enhanced-web/src/ui/Viewers.tsx:144`).

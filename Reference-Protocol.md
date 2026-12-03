@@ -63,14 +63,14 @@ This page specifies the wire contract between Kino clients and a theatre, as the
 
 | Id | Format | Shown in UI? | Source |
 |---|---|---|---|
-| `screenId` | Durable Object unique id string (hex). Internal. Clients use it only to derive their token and as a local storage key. | **Never** | `kino/theatre/src/index.ts:123-124` |
+| `screenId` | Durable Object unique id string (hex). Internal. Clients use it only to derive their token and as a local storage key. | **Never** | `kino/theatre/src/index.ts:124-125` |
 | Screen `code` | 6 characters, Crockford base32 alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U). Random, unbiased (`byte % 32`). Unique per theatre. Changes on `code.regenerate`. | Yes | `kino/theatre/src/crypto.ts:19-26` |
 | Viewer `id` | First 12 hex characters of `SHA-256(token)` (regex `^[0-9a-f]{12}$`). | No (used in messages) | `kino/theatre/src/screen.ts:351`, `protocol.ts:255` |
-| Item `id` | `i<n>`, `n` a per-screen counter from 1 (`^i[0-9]{1,9}$`). Never reused. | No | `kino/theatre/src/screen.ts:1163` |
-| Subtitle `id` | `s<n>` (`^s[0-9]{1,9}$`). | No | `kino/theatre/src/screen.ts:985` |
-| Role `id` | Built-in `cohost`, `viewer`; custom `r<n>` (`^[a-z0-9]{1,16}$`). | No | `kino/theatre/src/screen.ts:608`, `rbac.ts:33-34` |
+| Item `id` | `i<n>`, `n` a per-screen counter from 1 (`^i[0-9]{1,9}$`). Never reused. | No | `kino/theatre/src/screen.ts:1170` |
+| Subtitle `id` | `s<n>` (`^s[0-9]{1,9}$`). | No | `kino/theatre/src/screen.ts:988` |
+| Role `id` | Built-in `cohost`, `viewer`; custom `r<n>` (`^[a-z0-9]{1,16}$`). | No | `kino/theatre/src/screen.ts:609`, `rbac.ts:33-34` |
 | Ready check `id` | Integer counter per screen from 1. | No | `kino/theatre/src/screen.ts:463` |
-| Chat message `id` | Integer counter per screen from 1. | No | `kino/theatre/src/screen.ts:1030` |
+| Chat message `id` | Integer counter per screen from 1. | No | `kino/theatre/src/screen.ts:1033` |
 
 ### 2.2 Code normalisation
 
@@ -80,10 +80,10 @@ Clients normalise before sending, slightly differently:
 
 | Client | Rule | Then | Source |
 |---|---|---|---|
-| Windows | Drop whitespace and `-`, upper-case, `I`/`L`→`1`, `O`→`0`. | Resolves whatever results (no format check). | `win/src/Kino.Core/InviteLink.cs:31-33`, `win/src/Kino.App/MainWindow.Lobby.cs:311` |
-| Web | Same. | Rejects anything not matching `^[0-9A-HJKMNP-TV-Z]{6}$` with "Screen codes are 6 letters and digits." | `web/src/core/media.ts:111`, `web/src/ui/App.tsx:155-158` |
+| Windows | Drop whitespace and `-`, upper-case, `I`/`L`→`1`, `O`→`0`. | Resolves whatever results (no format check). | `win/src/Kino.Core/InviteLink.cs:31-33`, `win/src/Kino.App/MainWindow.Lobby.cs:318` |
+| Web | Same. | Rejects anything not matching `^[0-9A-HJKMNP-TV-Z]{6}$` with "Screen codes are 6 letters and digits." | `web/src/core/media.ts:126`, `web/src/ui/App.tsx:155-158` |
 
-Invite links (`kino://join/<theatreId>/<code>`, `https://<host>/join#<theatreId>/<code>`, `https://<host>/#<theatreId>/<code>`, bare `<theatreId>/<code>`) are parsed with the same regex in both clients; the theatre id is `[a-zA-Z][a-zA-Z0-9-]{1,30}`, lower-cased (`win/src/Kino.Core/InviteLink.cs:35`, `web/src/core/media.ts:114-122`). Details: [[Reference-Lobby-and-Screens]].
+Invite links (`kino://join/<theatreId>/<code>`, `https://<host>/join#<theatreId>/<code>`, `https://<host>/#<theatreId>/<code>`, bare `<theatreId>/<code>`) are parsed with the same regex in both clients; the theatre id is `[a-zA-Z][a-zA-Z0-9-]{1,30}`, lower-cased (`win/src/Kino.Core/InviteLink.cs:35`, `web/src/core/media.ts:129-137`). Details: [[Reference-Lobby-and-Screens]].
 
 ---
 
@@ -149,7 +149,7 @@ viewer id      = first 12 hex chars of the theatre key
 
 Clients: Windows HTTP calls use one `HttpClient` with a 10 s timeout; operations across all theatres (probe, lobby, resolve-by-code) are cut at **3 s** per theatre (`win/src/Kino.Core/Net/TheatreNetwork.cs:31`). Web uses 3 s for `/info`, `/lobby`, `/resolve`; 10 s for `POST /screens`; 20 s for subtitle upload and download (`web/src/core/net.ts:126-184`).
 
-Windows does **not** parse the error body: a failed request becomes `TheatreException(status, rawBody)` (`win/src/Kino.Core/Net/TheatreApi.cs:76-81`). Web parses it into `TheatreError(status, error.message, error.code)` (`web/src/core/net.ts:104-116`).
+Both clients parse the error body. Windows: a body of the form `{ "error": { "code", "message" } }` with a non-empty `message` becomes `TheatreException(status, message, code)` (code `http_<status>` when the body has none); any other body (a proxy or Cloudflare page) becomes `TheatreException(status, rawBody)`, whose message is "Theatre returned <status>: <raw body>" (`win/src/Kino.Core/Net/TheatreApi.cs:76-92`, `:97-102`). Web parses it into `TheatreError(status, error.message, error.code)` (`web/src/core/net.ts:104-116`).
 
 ### 5.2 `GET /info` (`kino/theatre/src/index.ts:29-39`)
 
@@ -179,9 +179,9 @@ Health, identity, version, latency probe.
 - `viewers` counts **connected** sockets only (not viewers in reconnect grace).
 - `host` is the display name of the host if connected, else of the acting host, else `null`.
 - The `hidden` column is stripped from the response.
-- The listing is updated by the screen on join, leave, disconnect, kick, ban, settings change, co-host change and host transfer (`kino/theatre/src/screen.ts:1288-1296`, `801`).
+- The listing is updated by the screen on join, leave, disconnect, kick, ban, settings change, co-host change and host transfer (`kino/theatre/src/screen.ts:1295-1303`, `801`).
 
-### 5.4 `POST /screens` (`kino/theatre/src/index.ts:96-148`)
+### 5.4 `POST /screens` (`kino/theatre/src/index.ts:96-149`)
 
 Request body (JSON):
 
@@ -189,7 +189,7 @@ Request body (JSON):
 |---|---|---|
 | `name` | string | Required. `cleanName`, 1–64 characters (§7.1). |
 | `visibility` | string | `"private"` makes it private; **any other value or missing** means `"public"`. |
-| `password` | string | Required for private: 1–128 characters, **not trimmed**. Error: "private screens need a password (1-128 characters)". |
+| `password` | string | Required for private: **trimmed**, then 1–128 characters (as `hello` and `settings.update` trim it). A whitespace-only password is refused. Error: "private screens need a password (1-128 characters)". |
 | `hidden` | boolean | Only `true` with `visibility: "private"` hides it. Otherwise `false`. |
 | `maxViewers` | integer | Integers are clamped to 2–25. Anything else (missing, non-integer) → 10. |
 
@@ -206,7 +206,7 @@ Processing order: (1) creation rate limit, (2) JSON parse, (3) name, (4) visibil
 - `claim` = 32 random bytes as hex. The theatre stores only `SHA-256(claim)`. It is a one-time owner secret: present it in `hello` (§6.3).
 - New screen defaults: `showDevices: true`, `autoAdvance: true`, `bufferingPolicy: "keep"`, empty playlist, anchor `{itemId: null, state: "paused", position: 0, rate: 1, at: now, seq: 0}`, roles `cohost` and `viewer` (`kino/theatre/src/screen.ts:148-189`).
 - The screen counts as **empty from creation**: if nobody connects within 5 minutes it closes (§13.2).
-- Windows clamps max viewers to 2–25 and sends `password`/`hidden` only for private screens; web sends `password` and `hidden` only for private screens and always sends `maxViewers` (`win/src/Kino.App/MainWindow.Lobby.cs:399-405`, `web/src/ui/Lobby.tsx:266-272`).
+- Windows clamps max viewers to 2–25 and sends `password`/`hidden` only for private screens; web sends `password` and `hidden` only for private screens and always sends `maxViewers` (`win/src/Kino.App/MainWindow.Lobby.cs:416-422`, `web/src/ui/Lobby.tsx:272-278`).
 
 ### 5.5 `GET /resolve/<code>` (`kino/theatre/src/index.ts:54-66`)
 
@@ -219,9 +219,9 @@ Looks a code up on this theatre (join by code or link). Hidden screens resolve t
 
 - `code` is the normalised code. Extra path segments after the code are ignored.
 - `requiresPassword` is `visibility == "private"`.
-- Clients resolve on **all theatres in parallel** and take the first `200`; a theatre that errors or times out counts as unreachable. Windows texts: "No screen with code X." / "No screen with code X (N theatre(s) is/are unreachable, so it may be there)." Web: "No screen with code X." / "No screen X found. N theatre(s) didn't answer; try again in a moment." For an invite naming a known theatre, both ask that theatre first (Windows: "That invite has expired: there's no screen X on <theatre>."; web falls back to all theatres). (`win/src/Kino.Core/Net/TheatreNetwork.cs:98-130`, `win/src/Kino.App/MainWindow.Lobby.cs:318-332`, `MainWindow.Screen.cs:150-179`, `web/src/core/net.ts:274-295`, `web/src/ui/App.tsx:152-184`)
+- Clients resolve on **all theatres in parallel** and take the first `200`; a theatre that errors or times out counts as unreachable. Windows texts: "No screen with code X." / "No screen with code X (N theatre(s) is/are unreachable, so it may be there)." Web: "No screen with code X." / "No screen X found. N theatre(s) didn't answer; try again in a moment." For an invite naming a known theatre, both ask that theatre first (Windows: "That invite has expired: there's no screen X on <theatre>."; web falls back to all theatres). (`win/src/Kino.Core/Net/TheatreNetwork.cs:98-130`, `win/src/Kino.App/MainWindow.Lobby.cs:325-339`, `MainWindow.Screen.cs:171-200`, `web/src/core/net.ts:274-295`, `web/src/ui/App.tsx:152-184`)
 
-### 5.6 Shared subtitle files (`kino/theatre/src/index.ts:69-76`, `screen.ts:957-1008`, `subs.ts`)
+### 5.6 Shared subtitle files (`kino/theatre/src/index.ts:69-76`, `screen.ts:960-1011`, `subs.ts`)
 
 The Worker resolves the code (404 if unknown), forwards the request to the screen, and copies CORS headers onto the answer. The path must be exactly `/screens/<code>/subs` or `/screens/<code>/subs/<id>`. Any method reaches the screen.
 
@@ -320,7 +320,7 @@ What the theatre sends after a successful `hello`, in order (`kino/theatre/src/s
 | 3 | The joiner | `welcome` (full snapshot, §8) | Always |
 | 4 | Everyone | `viewers` | Always |
 
-So a joiner can receive `chat` **before** `welcome`. Those lines are also inside `welcome.chat`. Windows processes them and then replaces its chat list with `welcome.chat`, deduplicating later `chat` messages by `id`; web ignores everything before `welcome` (`win/src/Kino.Core/ScreenSession.cs:177-181, 498-506`, `web/src/core/session.ts:226-235`). Either works; the safe rule is: **replace all state from `welcome`, then apply later messages, skipping chat ids you already have.**
+So a joiner can receive `chat` **before** `welcome`. Those lines are also inside `welcome.chat`. Windows processes them and then replaces its chat list with `welcome.chat`, deduplicating later `chat` messages by `id`; web ignores everything before `welcome` (`win/src/Kino.Core/ScreenSession.cs:177-181, 499-507`, `web/src/core/session.ts:226-235`). Either works; the safe rule is: **replace all state from `welcome`, then apply later messages, skipping chat ids you already have.**
 
 Client side after `welcome` (both clients):
 
@@ -329,22 +329,22 @@ Client side after `welcome` (both clients):
 3. Send `rtt { value }` (median RTT of the best 3, rounded to 0.1 ms) if the commit succeeded.
 4. Enable the engine and start the 250 ms tick.
 
-The client waits at most **10 s** for `welcome` or an `error` (Windows: `TimeoutException`; web: "the theatre didn't answer"). (`win/src/Kino.Core/ScreenSession.cs:146-205, 549-562`, `web/src/core/session.ts:192-254, 438-458`)
+The client waits at most **10 s** for `welcome` or an `error` (Windows: `TimeoutException`; web: "the theatre didn't answer"). (`win/src/Kino.Core/ScreenSession.cs:146-205, 550-563`, `web/src/core/session.ts:192-254, 438-458`)
 
 ### 6.5 Heartbeats, ping and pong
 
 - There is **no application heartbeat** and no idle timeout on either side. Idle sockets survive hibernation.
 - `ping { t0 }` → `pong { t0, ts }`, `ts` = theatre `Date.now()` when the message is handled. Used only for clock sync.
-- Client schedule: burst of 8 on join; 3 samples every 2 min; a full burst of 8 when a tick arrives more than 3 s late (sleep, frozen tab); after a reconnect Windows sends 3, web 8. No pings while reconnecting. Web never runs two bursts at once; Windows can. (`win/src/Kino.Core/ScreenSession.cs:578-618`, `web/src/core/session.ts:438-485`)
+- Client schedule: burst of 8 on join; 3 samples every 2 min; a full burst of 8 when a tick arrives more than 3 s late (sleep, frozen tab); a full burst of 8 after a reconnect; and a full burst of 8 instead of committing when a 3-sample round sees the RTT jump (over 1.5 × and at least 20 ms more, at most once per 10 s; [[Reference-Sync]] §3.5). No pings while reconnecting. Web never runs two bursts at once; Windows can. (`win/src/Kino.Core/ScreenSession.cs:264`, `:550-576`, `:600-640`; `web/src/core/session.ts:311`, `:450-514`)
 - Samples with RTT < 0 or > 10,000 ms are discarded (`win/src/Kino.Core/Sync/ClockSync.cs:30`, `web/src/core/sync.ts:92`).
 - After every successful commit the client sends `rtt`. The theatre rounds it to an integer and broadcasts `viewers` every time.
 - Windows sets .NET `KeepAliveInterval = 30 s` (protocol-level keep-alive frames). Browsers send none.
 
 ### 6.6 Leaving
 
-- **Explicit leave:** client sends `leave`, then closes with `1000 "bye"` (Windows waits up to 2 s for the close; web closes 50 ms after `leave`). The theatre posts "<name> left", detaches the socket, closes it with `1000 "left"`, broadcasts `viewers`, and updates presence and the lobby. **No reconnect grace**: the seat is free at once. (`kino/theatre/src/screen.ts:762-774`, `win/src/Kino.Core/ScreenSession.cs:624-632`, `win/src/Kino.Core/Net/ScreenConnection.cs:99-111`, `web/src/core/session.ts:575-586`)
+- **Explicit leave:** client sends `leave`, then closes with `1000 "bye"` (Windows waits up to 2 s for the close; web closes 50 ms after `leave`). The theatre posts "<name> left", detaches the socket, closes it with `1000 "left"`, broadcasts `viewers`, and updates presence and the lobby. **No reconnect grace**: the seat is free at once. (`kino/theatre/src/screen.ts:765-777`, `win/src/Kino.Core/ScreenSession.cs:625-633`, `win/src/Kino.Core/Net/ScreenConnection.cs:108-120`, `web/src/core/session.ts:575-586`)
 - Web also leaves on `pagehide` (tab closed) (`web/src/ui/App.tsx:236-246`).
-- **Close without `leave`** (any code, or network loss): the theatre echoes the close code (1000, 1001–1003, 1007–1014, 3000–4999 are echoed; anything else, such as 1005/1006, is answered with 1000) and puts the viewer in **reconnect grace** (§6.8). (`kino/theatre/src/protocol.ts:484-487`, `screen.ts:246-257, 1177-1189`)
+- **Close without `leave`** (any code, or network loss): the theatre echoes the close code (1000, 1001–1003, 1007–1014, 3000–4999 are echoed; anything else, such as 1005/1006, is answered with 1000) and puts the viewer in **reconnect grace** (§6.8). (`kino/theatre/src/protocol.ts:484-487`, `screen.ts:246-257, 1184-1196`)
 
 ### 6.7 Close codes
 
@@ -360,7 +360,7 @@ Clients treat only `4000` and `4001` as final (`win/src/Kino.Core/Net/ScreenConn
 
 ### 6.8 Reconnect and member claim
 
-**Theatre side** (`kino/theatre/src/screen.ts:42, 266-273, 1177-1189`):
+**Theatre side** (`kino/theatre/src/screen.ts:42, 266-273, 1184-1196`):
 
 - A joined socket that closes or errors without `leave` is marked away: `away[key] = now`.
 - For **60 s** the viewer stays in `viewers` with `connected: false` and keeps their seat (it counts toward capacity for others).
@@ -368,7 +368,7 @@ Clients treat only `4000` and `4001` as final (`win/src/Kino.Core/Net/ScreenConn
 - Kicked and banned viewers get no grace.
 - Rejoining with the same token within or after grace needs **no password** (they are a member for the screen's lifetime) and restores roles, overrides, mute, co-host rank and ownership. A rejoin inside grace (or replacing a live socket) posts no "joined" line.
 
-**Client side** (`win/src/Kino.Core/ScreenSession.cs:16-19, 236-284`, `web/src/core/session.ts:31-32, 280-326`):
+**Client side** (`win/src/Kino.Core/ScreenSession.cs:16-19, 236-285`, `web/src/core/session.ts:31-32, 280-326`):
 
 | Rule | Windows | Web |
 |---|---|---|
@@ -380,7 +380,7 @@ Clients treat only `4000` and `4001` as final (`win/src/Kino.Core/Net/ScreenConn
 | Stop: screen gone | Upgrade refused with HTTP 404 → end with `closed` | Browser hides the status: after each failed attempt, `GET /resolve/<code>`; `404` → end with `closed` |
 | Window over | End: "couldn't reconnect (<last reason>)" | same |
 | While reconnecting | Playback continues on the last anchor; no `status` reports, no periodic re-sync; commands are dropped silently (not queued) | same |
-| After success | Apply the new `welcome` as a full replacement; status reporter reset to `sync`; clock: 3 samples | Same, but clock: full 8-sample burst |
+| After success | Apply the new `welcome` as a full replacement; status reporter reset to `sync`; clock: full 8-sample burst (`win/src/Kino.Core/ScreenSession.cs:264`) | same |
 
 ---
 
@@ -412,9 +412,9 @@ All validation errors are `bad_request`. Every message that targets a viewer by 
 | `youtube` | `url` required (1–2048): a bare 11-character id `[A-Za-z0-9_-]{11}`, or an `https://` link on `youtube.com`, `www.`, `m.`, `music.` (`/watch?…v=`, `/shorts/`, `/embed/`, `/live/`) or `youtu.be/`. Stored as `https://www.youtube.com/watch?v=<id>`. Error "not a YouTube video link". |
 | other | "kind must be local, url or youtube" |
 
-Permission for adding: any `local` item needs `playlist.add`; any `url` or `youtube` item needs `playlist.add_external` (`kino/theatre/src/screen.ts:1167-1170`). Playlist cap: 200 items in total ("playlists hold at most 200 items").
+Permission for adding: any `local` item needs `playlist.add`; any `url` or `youtube` item needs `playlist.add_external` (`kino/theatre/src/screen.ts:1174-1177`). Playlist cap: 200 items in total ("playlists hold at most 200 items").
 
-### 7.2 Permission checks (`kino/theatre/src/screen.ts:835-867`, `rbac.ts`)
+### 7.2 Permission checks (`kino/theatre/src/screen.ts:838-870`, `rbac.ts`)
 
 | Check | Rule | Error (`forbidden` unless noted) |
 |---|---|---|
@@ -440,7 +440,7 @@ Clients send `status` only on change, debounced 1 s; `buffering` only after it h
 
 ### 7.4 Playback
 
-The anchor maths is in `kino/theatre/src/anchor.ts`. `lead = clamp(maxRtt / 2 + 150, 200, 800)` ms, where `maxRtt` is the largest `rtt` among connected viewers, counting a viewer without one as 200 ms (`anchor.ts:11-13`, `screen.ts:1172-1175`).
+The anchor maths is in `kino/theatre/src/anchor.ts`. `lead = clamp(maxRtt / 2 + 150, 200, 800)` ms, where `maxRtt` is the largest `rtt` among connected viewers, counting a viewer without one as 200 ms (`anchor.ts:11-13`, `screen.ts:1179-1182`).
 
 | Type | Data | Who | Theatre does | Broadcasts |
 |---|---|---|---|---|
@@ -454,7 +454,7 @@ The anchor maths is in `kino/theatre/src/anchor.ts`. `lead = clamp(maxRtt / 2 + 
 
 ### 7.5 Items and playlist
 
-Making an item current (`setCurrent`, `kino/theatre/src/screen.ts:1134-1148`): clear any hold (broadcast `hold null`), clear the YouTube "ended" list, set the item, new anchor `{itemId, paused, position 0, rate 1, at now, seq + 1}`, and for a playing start `state = playing, at = now + lead` (same `seq`). Broadcast order: `item`, then `chat` "Now playing: <name>" (if an item), then `anchor`.
+Making an item current (`setCurrent`, `kino/theatre/src/screen.ts:1141-1155`): clear any hold (broadcast `hold null`), clear the YouTube "ended" list, set the item, new anchor `{itemId, paused, position 0, rate 1, at now, seq + 1}`, and for a playing start `state = playing, at = now + lead` (same `seq`). Broadcast order: `item`, then `chat` "Now playing: <name>" (if an item), then `anchor`.
 
 | Type | Data | Who | Theatre does | Broadcasts |
 |---|---|---|---|---|
@@ -467,7 +467,7 @@ Making an item current (`setCurrent`, `kino/theatre/src/screen.ts:1134-1148`): c
 | `item.ended` | `id` | joined | Only for the current **YouTube** item (else silently ignored). Records the sender. When every connected viewer has sent it, the item ends (as below). Disconnects re-check. | as item end |
 | `item.duration` | `id`; `duration`: 0.1–10,000,000 s | owner or acting host only (`forbidden` "only the host can set an item's length") | `not_found` "no such item" if absent. Ignored if the item's duration is already known (first answer wins). Sets it on the playlist entry and on the current item. | `playlist`, `item` (if current) |
 
-**Item end** (`kino/theatre/src/screen.ts:277-279, 1151-1157`, `playlist.ts:50-62`): for a playing non-YouTube current item with a known duration and `rate > 0`, the end is `at + (duration − position) × 1000 / rate`. The alarm fires there; at `now >= end − 50 ms` the item ends: with `autoAdvance` and a next item, that item becomes current and plays; otherwise the anchor pauses at `position = duration` (or `E(now)`), `seq + 1`.
+**Item end** (`kino/theatre/src/screen.ts:277-279, 1158-1164`, `playlist.ts:50-62`): for a playing non-YouTube current item with a known duration and `rate > 0`, the end is `at + (duration − position) × 1000 / rate`. The alarm fires there; at `now >= end − 50 ms` the item ends: with `autoAdvance` and a next item, that item becomes current and plays; otherwise the anchor pauses at `position = duration` (or `E(now)`), `seq + 1`.
 
 ### 7.6 Ready check
 
@@ -476,7 +476,7 @@ Making an item current (`setCurrent`, `kino/theatre/src/screen.ts:1134-1148`): c
 | `ready.start` | `{}` | `screen.ready_check` | New check `{id: ++seq, by: <name>, deadline: now + 30,000, answers: {<starter id>: true}, done: false}`. Replaces any running one. | `ready` |
 | `ready.answer` | `id`: number ≥ 0; `ready`: boolean | joined | If no check, done, or other id → `bad_request` "that ready check is over". Else records the answer. When every connected viewer has answered: done. | `ready` |
 
-At the deadline, or when all have answered: `done = true`, broadcast `ready`, then system chat "Everyone is ready" or "Ready check: X of Y ready" (counted over connected viewers). Disconnects re-check completion. (`kino/theatre/src/screen.ts:461-476, 930-952`)
+At the deadline, or when all have answered: `done = true`, broadcast `ready`, then system chat "Everyone is ready" or "Ready check: X of Y ready" (counted over connected viewers). Disconnects re-check completion. (`kino/theatre/src/screen.ts:461-476, 933-955`)
 
 ### 7.7 Chat and reactions
 
@@ -492,23 +492,23 @@ Muted: `forbidden` "you are muted in this screen". Rate limit: `rate_limited` "s
 
 | Type | Data | Who | Theatre does / errors | Broadcasts |
 |---|---|---|---|---|
-| `roles.create` | `name` cleanName 1–32; `colour` omitted → null, else colour; `permissions` (default `[]`); `position` optional 1–899 | `roles.manage` | At most 20 custom roles ("at most 20 roles", `bad_request`). Default position: one above the highest custom role below the actor, capped at actor rank − 1 and 899. Position must be ≥ 1 and below the actor's rank ("a role must rank below your own"). Permissions must be grantable. New id `r<n>`. | `roles` |
-| `roles.update` | `id`; optional `name`, `colour` (null clears), `permissions`, `position` 1–899 | `roles.manage` | `not_found` "no such role". `cohost` → "the Co-host role can't be edited". Role must rank below the actor ("you can only edit roles below your own"). Built-in (`viewer`): only `permissions` ("only the Viewer role's permissions can be changed"). New position below the actor. Only **added** permissions must be grantable. | `roles`, `viewers` |
+| `roles.create` | `name` cleanName 1–32; `colour` omitted → null, else colour; `permissions` (default `[]`); `position` optional 1–899 | `roles.manage` | At most 20 custom roles ("at most 20 roles", `bad_request`). Default position: one above the highest custom role below the actor, capped at actor rank − 1 and 899. The position (given or default) is rounded to an integer first; it must then be ≥ 1 and below the actor's rank ("a role must rank below your own") (`kino/theatre/src/screen.ts:605-606`). Permissions must be grantable. New id `r<n>`. | `roles` |
+| `roles.update` | `id`; optional `name`, `colour` (null clears), `permissions`, `position` 1–899 | `roles.manage` | `not_found` "no such role". `cohost` → "the Co-host role can't be edited". Role must rank below the actor ("you can only edit roles below your own"). Built-in (`viewer`): only `permissions` ("only the Viewer role's permissions can be changed"). A new position is rounded, then must be below the actor ("a role must rank below your own"), and is stored rounded (`screen.ts:630-631`, `:641`). Only **added** permissions must be grantable. | `roles`, `viewers` |
 | `roles.delete` | `id` | `roles.manage` | Built-in → "built-in roles can't be deleted". Below the actor ("you can only delete roles below your own"). Removed from every member. | `roles`, `viewers` |
 | `roles.assign` | `viewer`, `role`, `assigned`: boolean | `roles.assign` | Built-in role → `bad_request` "co-hosts are set by the host; everyone has the Viewer role". Role below actor ("you can only assign roles below your own"). Target outranked. | `viewers`; `chat` "<name> is now <role>" / "<name> is no longer <role>" if it changed |
 | `viewer.overrides` | `viewer`, `allow` (default `[]`), `deny` (default `[]`) | `roles.manage` | Target outranked. Newly added allows must be grantable; denies are unrestricted. Replaces both lists. | `viewers` |
 | `viewer.mute` | `viewer`, `muted`: boolean | `viewers.mute` | Target outranked. Chat mute only. | `viewers` |
-| `viewer.kick` | `viewer` | `viewers.kick` | Target outranked. Their sockets get `error kicked` "you were removed from the screen" + close `4001`; no grace. They may rejoin (no password needed). | `viewers`; `chat` "<name> was removed by <actor>" |
+| `viewer.kick` | `viewer` | `viewers.kick` | Target outranked. Their sockets get `error kicked` "you were removed from the screen" + close `4001`; no grace. They may rejoin (no password needed). | `viewers`; `chat` "<name> was removed by <actor>" only if the target was connected or in reconnect grace (`kino/theatre/src/screen.ts:704-712`, `:1114-1127`) |
 | `viewer.ban` | `viewer` | `viewers.ban` | Target outranked. Key added to the ban list for the screen's lifetime; removed from co-hosts; sockets get `error banned` "you are banned from this screen" + close `4001`. Works on members who are offline. | `cohosts` (if they were one), `viewers`; `chat` "<name> was banned by <actor>" |
 | `cohosts.set` | `viewers`: array of ≤ 25 viewer ids (deduplicated), priority order | owner only | Each must be a member. Owner in the list → `bad_request` "the host can't be a co-host". Replaces the list. | `chat` per added/removed ("… is now a co-host" / "… is no longer a co-host"), `viewers`, `cohosts` |
 | `host.transfer` | `viewer` | owner only | Target is already owner: nothing. Target must be connected (`bad_request` "the new host must be present"). Old owner becomes co-host #1. | `chat` "<name> is now the host", `viewers`, `cohosts` |
 | `screen.close` | `{}` | owner only | Closes the screen: everyone gets `error closed` "the host closed the screen" + close `4001`; lobby row and all storage deleted. | — |
 
-Both clients send the whole co-host list for every change (add at the end, remove, swap neighbours) (`win/src/Kino.Core/ScreenSession.cs:421-436`, `web/src/core/session.ts:540-553`).
+Both clients send the whole co-host list for every change (add at the end, remove, swap neighbours) (`win/src/Kino.Core/ScreenSession.cs:422-437`, `web/src/core/session.ts:540-553`).
 
 ### 7.9 Screen settings, invite and subtitles
 
-**`settings.update`** (needs `screen.settings`, `kino/theatre/src/screen.ts:778-805`). All fields optional; only those present change.
+**`settings.update`** (needs `screen.settings`, `kino/theatre/src/screen.ts:781-808`). All fields optional; only those present change.
 
 | Field | Rule |
 |---|---|
@@ -570,7 +570,7 @@ Broadcasts: `screen` (always, even for `{}`), `viewers` if `showDevices` was sen
 | `anchor` | `Anchor` | |
 | `serverTime` | number | Theatre ms when sent. Unused by both clients. |
 
-Client parsing: Windows maps unknown types to `Unknown` and drops them, and skips frames that fail JSON parsing; web keeps only the 15 known types and ignores everything else (`win/src/Kino.Core/Protocol/Messages.cs:146-173`, `web/src/core/protocol.ts:152-181`). Web treats most `welcome` fields as optional (defaults `[]`/`null`) for older theatres; Windows does the same with record defaults.
+Client parsing: Windows maps unknown types to `Unknown` and drops them, and skips (and logs as `ignored a malformed message (<exception type>)`) any frame that fails to parse: bad JSON, no `type`, or a field of the wrong kind. An exception thrown while handling a parsed message is logged as `handling <message type> failed: …` and the connection carries on (`win/src/Kino.Core/Net/ScreenConnection.cs:85-97`); web keeps only the 15 known types and ignores everything else (`win/src/Kino.Core/Protocol/Messages.cs:146-173`, `web/src/core/protocol.ts:152-181`). Web treats most `welcome` fields as optional (defaults `[]`/`null`) for older theatres; Windows does the same with record defaults.
 
 System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n> left", "<n> was removed by <m>", "<n> was banned by <m>", "<n> is now a co-host", "<n> is no longer a co-host", "<n> is now the host", "<n> is now <role>", "<n> is no longer <role>", "<n> is standing in for the host", "The host is back", "Now playing: <item>", "<n> shared subtitles: <file> (for <item>)", "Waiting for <a, b>…", "<n> resumed without waiting", "Everyone is ready", "Ready check: X of Y ready". An unknown member name is shown as "Someone".
 
@@ -593,7 +593,7 @@ System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n>
 
 `{ id, kind: "local"|"url"|"youtube", name, duration: number|null, url? }`. `url` is present for `url` and `youtube` (canonical watch URL), absent for `local`.
 
-### 9.3 ViewerInfo (`kino/theatre/src/screen.ts:1202-1238`)
+### 9.3 ViewerInfo (`kino/theatre/src/screen.ts:1209-1245`)
 
 | Field | Type | Notes |
 |---|---|---|
@@ -652,15 +652,15 @@ Theatre codes (`kino/theatre/src/protocol.ts:169-179`) plus `internal` (HTTP onl
 | `wrong_password` | Yes | "wrong password" | "Wrong password." (password box cleared and refocused) | Password dialog reopens with "Wrong password." |
 | `full` | Yes | "screen is full" | Join: "That screen is full." Lobby row already full: "“<name>” is full." Session end: "The screen is full." | "This screen is full." |
 | `banned` | Yes | "you are banned from this screen" | Join: "You are banned from that screen." While in the screen: "You are banned from this screen." Reconnect rejected: "You're banned from this screen." | Join: "You can't join this screen." While in the screen: "You are banned from this screen." |
-| `rate_limited` | Password limit and flood close: yes. Others: no | "too many wrong passwords; try again in a minute", "too many messages; slow down", "too many messages", "slow down a little"; HTTP 429: "too many screens created from here recently; try again in a few minutes" | HTTP 429: "Too many attempts. Wait a minute and try again." WS: theatre message | Theatre message; in the chat panel within 3 s of a chat action: "Slow down a little." |
+| `rate_limited` | Password limit and flood close: yes. Others: no | "too many wrong passwords; try again in a minute", "too many messages; slow down", "too many messages", "slow down a little"; HTTP 429: "too many screens created from here recently; try again in a few minutes" | HTTP 429: "Too many attempts. Wait a few minutes and try again." WS: theatre message | Theatre message; in the chat panel within 3 s of a chat action: "Slow down a little." |
 | `kicked` | Yes | "you were removed from the screen" | "You were removed from the screen." | "You were removed from the screen." |
 | `closed` | Yes | "screen closed", "the host has left, so the screen closed", "the host closed the screen" | In session: the theatre message, capitalised, with a full stop. Join: "That screen has closed." | In session: the theatre message, capitalised, with a full stop. Otherwise "The screen has closed." |
-| `internal` | (HTTP) | 500 "internal error", 503 "could not allocate a screen code" | "Theatre returned <status>: <raw body>" | The message |
+| `internal` | (HTTP) | 500 "internal error", 503 "could not allocate a screen code" | The message as a sentence: "Internal error.", "Could not allocate a screen code." | The message |
 
 How texts are chosen:
 
-- **Windows** (`win/src/Kino.App/MainWindow.Lobby.cs:461-471`, `MainWindow.xaml.cs:196-209`, `win/src/Kino.Core/SessionEnd.cs`): join/create failures go through `FriendlyError`; network errors and timeouts give "Couldn't reach the theatre. Check your connection and try again."; anything else shows the exception message. In a session, an `error` with `kicked`/`banned`/`closed` is kept and shown in the lobby when the socket closes (capitalised + "."); other errors are shown at once. Session-end reasons without such a message go through `SessionEnd.Describe` (also "The connection to the screen dropped and couldn't be restored within a minute.", and "You left the screen (<reason>)." for anything else).
-- **Web** (`web/src/ui/common.tsx:44-69`, `App.tsx:122-147, 205-214`, `ScreenView.tsx:131`, `Chat.tsx:39-46`): `describeError(code, fallback)` everywhere; in a session the final `kicked`/`banned`/`closed` message is kept (`finalMessage`) and shown capitalised + "." on leaving; other session-end reasons go through `describeError(reason, reason)`, so unmapped reasons appear raw (e.g. "couldn't reconnect (…)").
+- **Windows** (`win/src/Kino.App/MainWindow.Lobby.cs:480-501`, `MainWindow.xaml.cs:198-211`, `win/src/Kino.Core/SessionEnd.cs`): join/create failures go through `FriendlyError`; network errors and timeouts give "Couldn't reach the theatre. Check your connection and try again."; any other theatre error with a code shows the theatre's message as a sentence (`Sentence`: trimmed, first letter upper-cased, a full stop added unless it ends in `.`, `!`, `?` or `)`; e.g. "Private screens need a password (1-128 characters)."); anything else shows the exception message. In a session, an `error` with `kicked`/`banned`/`closed` is kept and shown in the lobby when the socket closes (capitalised + "."); other errors are shown at once. Session-end reasons without such a message go through `SessionEnd.Describe` (also "The connection to the screen dropped and couldn't be restored within a minute.", and "You left the screen (<reason>)." for anything else).
+- **Web** (`web/src/ui/common.tsx:44-71`, `App.tsx:122-147, 205-214`, `ScreenView.tsx:147`, `Chat.tsx:39-46`): `describeError(code, fallback)` everywhere; in a session the final `kicked`/`banned`/`closed` message is kept (`finalMessage`) and shown capitalised + "." on leaving; other session-end reasons go through `describeError(reason, reason)`, so unmapped reasons appear raw (e.g. "rate_limited"). A reason that starts with "couldn't reconnect" becomes "The connection to the screen dropped and couldn't be restored within a minute." (the same sentence as Windows; `web/src/ui/common.tsx:46`).
 
 ---
 
@@ -672,7 +672,7 @@ How texts are chosen:
 |---|---|---|---|---|
 | WebSocket message bucket | Capacity 40, refill 8 per second | Per connection, in memory (reset when the screen object is evicted or wakes from hibernation) | Message dropped, `rate_limited` "too many messages; slow down" | `kino/theatre/src/ratelimit.ts:4`, `screen.ts:218-223` |
 | Flood close | Each dropped message adds a strike; each accepted one removes 0.1; at 25 strikes | Per connection | `rate_limited` "too many messages", close `4001` (a joined viewer then gets the 60 s grace) | `ratelimit.ts:6, 21-31` |
-| Chat text + GIF | 5 per 5 s (sliding window) | Per connection (survives hibernation; reset on reconnect) | `rate_limited` "slow down a little" | `kino/theatre/src/chat.ts:7`, `screen.ts:1016-1027` |
+| Chat text + GIF | 5 per 5 s (sliding window) | Per connection (survives hibernation; reset on reconnect) | `rate_limited` "slow down a little" | `kino/theatre/src/chat.ts:7`, `screen.ts:1019-1030` |
 | Reactions | 10 per 5 s | Per connection | `rate_limited` "slow down a little" | `chat.ts:9` |
 | Wrong passwords | 5 per key and 30 per screen within 60 s | Per screen | `rate_limited` "too many wrong passwords; try again in a minute", close `4001` | `screen.ts:44-46, 383-393` |
 | Screen creation | 30 per address per 10 min | Per theatre | HTTP `429 rate_limited` | `ratelimit.ts:8`, `lobby.ts:43-49` |
@@ -715,7 +715,7 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 | Newer clients | The theatre has **no upper bound**: a client claiming a higher version is accepted. A client must check `/info.protocol >= its version` itself; today both do so only when choosing a theatre to create on. | `kino/theatre/src/screen.ts:310`, `win/src/Kino.Core/Net/TheatreNetwork.cs:10` |
 | Additive changes | New optional fields or new message types do not bump the version. Clients **must** ignore unknown types and fields. | `kino/protocol/README.md` |
 | Breaking changes | Bump the version (and `minProtocol` when old clients must be refused). | same |
-| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, lists → empty, counters → 0, the old `known` map → `members`). | `kino/theatre/src/screen.ts:1308-1334` |
+| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, lists → empty, counters → 0, the old `known` map → `members`). | `kino/theatre/src/screen.ts:1315-1341` |
 | Deprecated | `reanchor` (ignored since 2026-12-01) and `buffering` (use `status`). Still accepted. | `screen.ts:416-418, 532-536` |
 | Directory | Only `version: 1` is understood. | §4 |
 | Contract tests | Every file in `kino/protocol/examples/client` must parse with the theatre's validator. | `kino/theatre/test/unit.test.ts:79` |
@@ -810,20 +810,23 @@ A viewer without `playback.toggle` who sends `play` receives only `{"type":"erro
 
 | Area | Windows | Web | Which to follow |
 |---|---|---|---|
-| Clock sync after reconnect | 3 samples (`ScreenSession.cs:264`) | 8 samples (`session.ts:302`) | Web matches [[docs]] §14.3 ("on join or reconnect: 8"). Use 8. |
-| Overlapping ping bursts | Possible | Guarded (`session.ts:438-446`) | Guard. |
+| Overlapping ping bursts | Possible | Guarded (`session.ts:450-458`) | Guard. |
 | Detecting a closed screen while reconnecting | HTTP 404 on the upgrade | `GET /resolve` after each failed attempt | Android/Linux can usually see the upgrade status; otherwise resolve. |
 | Messages before `welcome` | Processed, then replaced by the snapshot | Ignored | Either. |
-| Private screen you are already a member of | Always asks for the password | Remembers up to 100 screen ids in `localStorage["kino.member"]` and joins without asking; asks if that fails (`App.tsx:26-40, 127, 139`) | Web avoids a needless prompt; note that a failed password-less try counts as a wrong attempt. |
 | Code input | No format check | Rejects non-codes locally | Check locally. |
-| HTTP error bodies | Not parsed: "Theatre returned 400: {…}" | Parsed into code and message | Parse. |
 | Probe time budget | One 3 s budget for both `/info` calls | 3 s per call | Either. |
 | Directory fetch timeout | 10 s | 4 s | Short (≤ 4 s). |
 | Override theatre id | `custom` | `local` | Testing only. |
-| Session-end texts | Friendly texts for every reason (`SessionEnd.cs`) | Raw for unmapped reasons | Windows. |
+| Session-end texts | Friendly texts for every reason (`SessionEnd.cs`) | Raw for unmapped reasons (e.g. `rate_limited`); "couldn't reconnect (…)" gets the Windows sentence (`common.tsx:46`) | Windows. |
 | `not_found` in a session | Theatre message | "That screen doesn't exist (any more)." | Windows. |
 | Keep-alive | 30 s protocol keep-alive | None | Optional. |
 | `seek.to` | Sent as is | Clamped to ≥ 0 | Clamp (the theatre rejects negatives). |
+
+Fixed on 2026-12-03 (no longer differences):
+
+- Clock sync after reconnect: Windows now runs the full 8-sample burst too (`win/src/Kino.Core/ScreenSession.cs:264`, `web/src/core/session.ts:311`).
+- Private screen you are already a member of: Windows now remembers up to 100 joined or created screen ids, newest first (`LocalPrefs.JoinedScreens`, `win/src/Kino.Core/Media/LocalPrefs.cs:85-102`, saved in `win/src/Kino.App/MainWindow.xaml.cs:169-170`), joins them without the password and asks for it only if that is refused with `wrong_password` (`MainWindow.Lobby.cs:350-353`), as the web does with `localStorage["kino.member"]`.
+- HTTP error bodies: Windows now parses them into code and message (§5.1).
 
 ---
 
@@ -837,15 +840,18 @@ Code is the truth in every case below.
 4. [[docs]] §11 and §22 give "5 wrong attempts per token per minute". The code also caps all wrong attempts on a screen at 30 per minute, and a `hello` without a password counts as a wrong attempt.
 5. [[docs]] §14.5 uses a `toggle{}` command. There is none: `play` and `pause` are separate (as §19.3 itself says).
 6. [[docs]] §19.3 lists `skip`, `playlist.*`, `item.ended`, `ready.*`, `chat.send`, `react`, `settings.update`, `leave`, `playlist`, `subs`, `chat`, `react` as "planned". All are implemented. The planned names differ from the real ones: `subs.share` is the HTTP `POST /screens/<code>/subs`, `ready.state` is `ready`, and `system` is a `chat` message with `kind: "system"`. §19.3 also omits `status`, `hold`, `hold.release`, `item.duration`, `code.regenerate`, `subs.unshare`, `chat.gif`.
-7. [[docs]] §14.3 says re-sync happens "right away if a message's RTT jumps by more than 50%". Neither client does this; re-sync is only periodic (2 min), after a tick gap, and after a reconnect.
-8. [[docs]] §14.3 says a burst of 8 on reconnect; Windows uses 3 (§15).
-9. [[docs]] §11 gives the web invite link as `https://<domain>/join/<theatreId>/<code>`. Both clients generate `https://kino-directory.srie.workers.dev/join#<theatreId>/<code>` (fragment, not path).
-10. `kino/protocol/README.md` §4.3 lists `Item.kind` as `"local"|"url"`; `"youtube"` is also used.
-11. `kino/protocol/README.md` §5 "Host away" says the acting host "re-anchors". Re-anchoring is ignored since 2026-12-01; the acting host only gains permissions.
-12. `kino/protocol/examples/server/error.json` uses the message "you don't have permission to control playback"; the theatre actually sends "you don't have permission: playback.toggle".
-13. `kino/protocol/README.md` §2's `/info` row omits `deployedAt` (it is mentioned in §4.4).
-14. [[docs]] §17.2 gives the share line as "{name} shared subtitles: {file}"; the theatre appends " (for <item name>)".
-15. [[docs]] §14.4 lists anchor changes as play, pause, seek, item change and buffering hold. The theatre also changes it when an item ends without a next item (pause at the end).
+7. [[docs]] §11 gives the web invite link as `https://<domain>/join/<theatreId>/<code>`. Both clients generate `https://kino-directory.srie.workers.dev/join#<theatreId>/<code>` (fragment, not path).
+8. `kino/protocol/README.md` §4.3 lists `Item.kind` as `"local"|"url"`; `"youtube"` is also used.
+9. `kino/protocol/README.md` §5 "Host away" says the acting host "re-anchors". Re-anchoring is ignored since 2026-12-01; the acting host only gains permissions.
+10. `kino/protocol/examples/server/error.json` uses the message "you don't have permission to control playback"; the theatre actually sends "you don't have permission: playback.toggle".
+11. `kino/protocol/README.md` §2's `/info` row omits `deployedAt` (it is mentioned in §4.4).
+12. [[docs]] §17.2 gives the share line as "{name} shared subtitles: {file}"; the theatre appends " (for <item name>)".
+13. [[docs]] §14.4 lists anchor changes as play, pause, seek, item change and buffering hold. The theatre also changes it when an item ends without a next item (pause at the end).
+
+Fixed on 2026-12-03:
+
+- §14.3 RTT jump: both clients now follow the rule as the spec gives it (C-11.4; [[Reference-Sync]] §3.5).
+- §14.3 burst on reconnect: Windows now runs 8 samples, as the spec and the web do.
 
 ---
 
@@ -853,16 +859,19 @@ Code is the truth in every case below.
 
 Found by reading the code; none were run.
 
-1. **Create-time password is not trimmed, join-time password is.** `POST /screens` hashes `body.password` as sent (`kino/theatre/src/index.ts:114`, `screen.ts:156`), but `hello.password` and `settings.update.password` go through `str()`, which trims (`protocol.ts:229-233, 339, 463`). A password with leading or trailing spaces can never be entered. A whitespace-only password is accepted at creation, but every `hello` with it fails `bad_request` "password must be 1-128 characters". Neither client trims.
-2. **A public screen created with a `password` field still requires it.** `init` hashes any provided password regardless of visibility (`kino/theatre/src/screen.ts:156`), `onHello` checks `passwordHash` regardless of visibility (`:321`), while `/resolve` reports `requiresPassword: false` (`index.ts:64`). Latent: both clients omit the password for public screens.
-3. **`settings.update` applies fields before it can fail.** `name`, `maxViewers`, `showDevices`, `autoAdvance` and `bufferingPolicy` are written to memory before the "private screens need a password" check throws (`kino/theatre/src/screen.ts:781-790`). They are not broadcast, but the next save persists them.
-4. **Kicking an offline member still posts "<name> was removed by <actor>"** although nothing happens to them (`kino/theatre/src/screen.ts:702-708`).
-5. **Regenerating the code strands viewers who are reconnecting.** They retry with the old code, get `404` (or `resolve` → 404) and are told the screen has closed (`kino/theatre/src/screen.ts:807-818`; `win/src/Kino.Core/ScreenSession.cs:271-275`; `web/src/core/session.ts:311-317`).
-6. **Web shows "That screen doesn't exist (any more)." for every `not_found`**, including in-session "no such item", "no such viewer", "no such role", "no such subtitles" (`web/src/ui/common.tsx:52-53`, `ScreenView.tsx:131`).
-7. **Windows shows raw JSON for HTTP errors** ("Theatre returned 400: {\"error\":…}") because `EnsureOk` does not parse the body (`win/src/Kino.Core/Net/TheatreApi.cs:76-81`, `MainWindow.Lobby.cs:470`). Its 429 text "Wait a minute" also understates the 10-minute creation window (`MainWindow.Lobby.cs:468`).
-8. **Windows receive loop can die silently.** `ServerMessage.Parse` throws `KeyNotFoundException` (no `type`) or `InvalidOperationException` (non-string `type`), but `ReceiveLoop` only catches `JsonException`, so `Closed` is never raised (`win/src/Kino.Core/Protocol/Messages.cs:150`, `Net/ScreenConnection.cs:86-87`). Latent: the theatre always sends a string `type`.
-9. **Web session-end texts for unmapped reasons are raw**: "couldn't reconnect (…)" and, after a flood close, "rate_limited" (`web/src/ui/App.tsx:212`, `common.tsx:66-67`). Windows maps the first and shows "You left the screen (rate_limited)." for the second (`win/src/Kino.Core/SessionEnd.cs:12-21`).
-10. **The 16 KiB message limit counts UTF-16 units, not bytes** (`kino/theatre/src/protocol.ts:317`): a message of 16,384 non-ASCII characters can be up to about 48 KiB of UTF-8.
-11. **The flood bucket resets when the screen object hibernates or is evicted** (it lives in a `WeakMap`, `kino/theatre/src/screen.ts:135`), so a slow flood spread across hibernation gaps is never closed. Minor.
+1. **A public screen created with a `password` field still requires it.** `init` hashes any provided password regardless of visibility (`kino/theatre/src/screen.ts:156`), `onHello` checks `passwordHash` regardless of visibility (`:321`), while `/resolve` reports `requiresPassword: false` (`index.ts:64`). Latent: both clients omit the password for public screens.
+2. **`settings.update` applies fields before it can fail.** `name`, `maxViewers`, `showDevices`, `autoAdvance` and `bufferingPolicy` are written to memory before the "private screens need a password" check throws (`kino/theatre/src/screen.ts:784-793`). They are not broadcast, but the next save persists them.
+3. **Regenerating the code strands viewers who are reconnecting.** They retry with the old code, get `404` (or `resolve` → 404) and are told the screen has closed (`kino/theatre/src/screen.ts:810-821`; `win/src/Kino.Core/ScreenSession.cs:271-276`; `web/src/core/session.ts:311-317`).
+4. **Web shows "That screen doesn't exist (any more)." for every `not_found`**, including in-session "no such item", "no such viewer", "no such role", "no such subtitles" (`web/src/ui/common.tsx:54-55`, `ScreenView.tsx:147`).
+5. **Web session-end texts for unmapped reasons are raw**, e.g. "rate_limited" after a flood close (`web/src/ui/App.tsx:212`, `common.tsx:44-71`). Windows shows "You left the screen (rate_limited)." (`win/src/Kino.Core/SessionEnd.cs:12-21`). Since 2026-12-03 the web maps "couldn't reconnect (…)" to the Windows sentence.
+6. **The 16 KiB message limit counts UTF-16 units, not bytes** (`kino/theatre/src/protocol.ts:317`): a message of 16,384 non-ASCII characters can be up to about 48 KiB of UTF-8.
+7. **The flood bucket resets when the screen object hibernates or is evicted** (it lives in a `WeakMap`, `kino/theatre/src/screen.ts:135`), so a slow flood spread across hibernation gaps is never closed. Minor.
+
+Fixed on 2026-12-03:
+
+- Create-time password: `POST /screens` now trims it, as `hello` and `settings.update` do (`kino/theatre/src/index.ts:114-118`).
+- Kicking someone who isn't there: the "<name> was removed by <actor>" line is posted only when the target was connected or in reconnect grace (`kino/theatre/src/screen.ts:708-710`).
+- Windows raw JSON for HTTP errors: the body is parsed and the theatre's message shown as a sentence; the 429 text is now "Too many attempts. Wait a few minutes and try again." (`win/src/Kino.Core/Net/TheatreApi.cs:76-92`, `MainWindow.Lobby.cs:487`, `:489`).
+- Windows receive loop: malformed frames are skipped and handler exceptions are logged, so the loop no longer dies (`win/src/Kino.Core/Net/ScreenConnection.cs:85-97`).
 
 **Could not determine from code:** whether calls from the Screen DO to the Lobby DO let another WebSocket message be processed in between (a Cloudflare input-gate detail), and what HTTP status and body a theatre returns once its free daily quota is exhausted (Cloudflare's own response, not the Worker's).

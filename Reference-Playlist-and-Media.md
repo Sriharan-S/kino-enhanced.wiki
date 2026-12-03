@@ -40,7 +40,7 @@ A playlist item on the wire (`kino/theatre/src/protocol.ts:39-46`, `kino-enhance
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | Assigned by the theatre: `i` followed by a counter (`i1`, `i2`, …), matching `^i[0-9]{1,9}$` (`kino/theatre/src/screen.ts:1159-1164`, `protocol.ts:281-284`). Unique within one screen only. |
+| `id` | string | Assigned by the theatre: `i` followed by a counter (`i1`, `i2`, …), matching `^i[0-9]{1,9}$` (`kino/theatre/src/screen.ts:1166-1171`, `protocol.ts:281-284`). Unique within one screen only. |
 | `kind` | `"local"` \| `"url"` \| `"youtube"` | See below. |
 | `name` | string | Shown in the playlist and the title bar. 1–260 characters after cleaning. |
 | `duration` | number \| null | Seconds. The adder's file length (the reference for the mismatch check). `null` if unknown. Range 0–10,000,000. |
@@ -77,11 +77,11 @@ The client-side item record on Windows exposes `IsLocal` (`kind == "local"`) and
 | Your playback status (in sync, no file, mismatch, …) | Yes | Reported to the theatre; see [[Reference-People-and-Roles]] |
 | The link's length, measured by the host's player | Yes, host only | `item.duration` ([§13](#13-link-items)) |
 
-Windows: `LocalFile(Path, Duration)` keeps the path in memory; `Name` is `Path.GetFileName(Path)` (`kino-enhanced-windows/src/Kino.Core/Media/MediaMatch.cs:8-11`). Web: `LocalFile { key, name, duration, file? }` where `key = "${name}|${size}|${lastModified}"` (`kino-enhanced-web/src/core/media.ts:6-11`, `kino-enhanced-web/src/player/controller.ts:12`). The `key` never leaves the page.
+Windows: `LocalFile(Path, Duration)` keeps the path in memory; `Name` is `Path.GetFileName(Path)` (`kino-enhanced-windows/src/Kino.Core/Media/MediaMatch.cs:8-11`). Web: `LocalFile { key, name, duration, file? }` where `key = "${name}|${size}|${lastModified}"` (`kino-enhanced-web/src/core/media.ts:6-11`, `kino-enhanced-web/src/player/controller.ts:22`). The `key` never leaves the page.
 
 ## 3. Theatre playlist operations
 
-The Screen Durable Object owns the playlist (an array, at most **200** items, `kino/theatre/src/playlist.ts:4`). After every change it broadcasts the full list as `{type:"playlist", data: Item[]}`. A change of the current item broadcasts `{type:"item", data: Item|null}`, a system chat line `Now playing: <name>`, then the new `anchor` (`kino/theatre/src/screen.ts:1134-1148`). The `welcome` snapshot carries `playlist`, `item`, `anchor` and the screen's `autoAdvance` flag.
+The Screen Durable Object owns the playlist (an array, at most **200** items, `kino/theatre/src/playlist.ts:4`). After every change it broadcasts the full list as `{type:"playlist", data: Item[]}`. A change of the current item broadcasts `{type:"item", data: Item|null}`, a system chat line `Now playing: <name>`, then the new `anchor` (`kino/theatre/src/screen.ts:1141-1155`). The `welcome` snapshot carries `playlist`, `item`, `anchor` and the screen's `autoAdvance` flag.
 
 | Client → theatre | Data | Permission | Effect | Source |
 |---|---|---|---|---|
@@ -98,14 +98,14 @@ Errors (all `ProtocolError`, shown by the client as an action error):
 
 | Text | When |
 |---|---|
-| `you don't have permission: <permission>` | Missing permission (`screen.ts:835-839`) |
-| `playlists hold at most 200 items` | The add would exceed 200 (`screen.ts:1159-1164`) |
+| `you don't have permission: <permission>` | Missing permission (`screen.ts:838-842`) |
+| `playlists hold at most 200 items` | The add would exceed 200 (`screen.ts:1166-1171`) |
 | `items must be 1-200 items` | Bad `playlist.add` array (`protocol.ts:354-355`) |
 | `no such item` | Unknown id for remove, move, play, duration |
 | `this is the last item` / `this is the first item` | `skip` with no neighbour |
 | `only the host can set an item's length` | `item.duration` from anyone else |
 
-Clients send at most 100 items per `playlist.add` (Windows `MainWindow.Playlist.cs:173-174`, Web `controller.ts:369-370`).
+Clients send at most 100 items per `playlist.add` (Windows `MainWindow.Playlist.cs:176-177`, Web `controller.ts:379-380`).
 
 Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have every permission; the built-in Viewer role has only `chat.send`, `chat.gif`, `chat.react`. So by default only the host and co-hosts can add, remove, reorder or skip. See [[Reference-People-and-Roles]].
 
@@ -116,15 +116,15 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 **Windows** (`kino-enhanced-windows/src/Kino.App/MainWindow.Playlist.cs`)
 
 - **Add files…** (`OnAddFilesClick`, :189-196): system multi-file picker, start location Videos library, filter `*` (any file). All picked files go to `OfferFilesAsync(paths, addToPlaylist: true)`.
-- `OfferFilesAsync` (:147-178), step by step:
+- `OfferFilesAsync` (:148-183), step by step:
   1. Sort the paths by file name with the natural comparer ([§4.5](#45-natural-sort)).
   2. For each file, show the status `Reading {i} of {n}: {name}` (several files) or `Reading {name}…` (one file), and probe its length ([§4.3](#43-probing-lengths)). A file already probed in this app run (same path, case-insensitive) is reused (`ProbeAsync`, :133-141). Every probed file is kept as a match candidate for the rest of the run.
   3. Clear the status. Stop if the screen changed meanwhile.
-  4. If adding is wanted and the viewer has `playlist.add`: run auto-matching over the whole playlist with all candidates ([§5](#5-matching-items-to-your-own-files)). Every file that is now mapped to an item already on the playlist is **not added again** (de-duplication). The rest ("fresh" files) are sent in chunks of 100 as `local` items with `name` = file name and `duration` = probed length. With `openNow` and exactly one fresh file, a `load` is sent instead.
+  4. If adding is wanted and the viewer has `playlist.add`: run auto-matching over the whole playlist with all candidates ([§5](#5-matching-items-to-your-own-files)). A file that is now mapped to a local item **with the same name** (`MediaMatch.NameMatches`, [§5.1](#51-comparison-rules)) is already on the playlist and is **not added again** (de-duplication, `MediaMatch.AlreadyOnPlaylist`, `kino-enhanced-windows/src/Kino.Core/Media/MediaMatch.cs:112-122`; called at :166). A file mapped to an item only by length is added. The rest ("fresh" files) are sent in chunks of 100 as `local` items with `name` = file name and `duration` = probed length. With `openNow` and exactly one fresh file, a `load` is sent instead.
   5. Re-match and re-render.
 - No extension filter is applied to picked files: a non-media file is probed (length `null`) and added. Only folder and drop paths are filtered by extension.
 
-**Web** (`kino-enhanced-web/src/player/controller.ts:321-373`, `kino-enhanced-web/src/ui/ScreenView.tsx:414-421`)
+**Web** (`kino-enhanced-web/src/player/controller.ts:331-383`, `kino-enhanced-web/src/ui/ScreenView.tsx:435-442`)
 
 - Picker: a hidden `<input type="file">`, `accept="video/*,audio/*,.mkv,.mov,.avi,.ts,.m2ts,.flac,.opus"`, multiple or single.
 - `offerFiles(files, addToPlaylist, openNow)`:
@@ -132,8 +132,8 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
   2. No media: show the error `Those aren't video or audio files.` and stop.
   3. Sort by natural order. For each file not read before (same `key`), set the notice `Reading {i} of {n}: {name}` / `Reading {name}…`, then read its length **and** its format in parallel ([§12.2](#122-web-format-check-formatsts)).
   4. Clear the notice. If any offered file has a format problem, set the format warning: one file → the problem text; several → `{k} of these files may not play in this browser. {first file name}: {problem}`.
-  5. If adding is wanted and the viewer has `playlist.add`: auto-match, drop files already mapped to an item (de-duplication), then:
-     - `openNow`, exactly one file offered, and it is already on the playlist → **play that item** (`playlist.play`) if the viewer has `playback.skip` and it isn't current; nothing is added.
+  5. If adding is wanted and the viewer has `playlist.add`: auto-match, then drop files mapped to a local item with the same name (de-duplication, `alreadyOnPlaylist`, `kino-enhanced-web/src/core/media.ts:41-54`; called at `controller.ts:371`). A file mapped only by length is added. Then:
+     - `openNow`, exactly one file offered, and it is already on the playlist (same name) → **play that item** (`playlist.play`) if the viewer has `playback.skip` and it isn't current; nothing is added.
      - `openNow` and exactly one fresh file → `load`.
      - otherwise → `playlist.add` in chunks of 100.
   6. Re-match.
@@ -144,15 +144,15 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 | | Windows | Web |
 |---|---|---|
 | Button | **Add folder…** | **＋ Folder** (tooltip `Adds the folder's videos (not its subfolders)`) |
-| Picker | `FolderPicker`, Videos library (`MainWindow.Playlist.cs:216-228`) | `<input webkitdirectory>` (`ScreenView.tsx:424-434`) |
-| Files taken | Top level only, extension in the media list | Top level only (relative path has at most 2 segments), media extension, natural order (`media.ts:177-181`); plus top-level `.srt/.vtt/.ass/.ssa` files for subtitles |
+| Picker | `FolderPicker`, Videos library (`MainWindow.Playlist.cs:221-233`) | `<input webkitdirectory>` (`ScreenView.tsx:445-455`) |
+| Files taken | Top level only, extension in the media list | Top level only (relative path has at most 2 segments), media extension, natural order (`media.ts:192-196`); plus top-level `.srt/.vtt/.ass/.ssa` files for subtitles |
 | Empty | Status `No media files in that folder.` | Error `Those aren't video or audio files.` (from `offerFiles`) |
 
 ### 4.3 Probing lengths
 
 | | Windows `MediaProbe` | Web `probeDuration` |
 |---|---|---|
-| How | A headless libmpv instance: `vo=null`, `ao=null`, `idle=yes`, `pause=yes`, `load-scripts=no`, `ytdl=no`, `audio-display=no`, `sub-auto=no`, `audio-file-auto=no`, `cover-art-auto=no`, `input-default-bindings=no`, `terminal=no` (`kino-enhanced-windows/src/Kino.Player/MediaProbe.cs:19-24`). `loadfile <path> replace`, wait for `FILE_LOADED`, read `duration`, then `stop` and drain events. | A throwaway `<video preload="metadata" muted>` on an object URL; `loadedmetadata` gives `duration` (`kino-enhanced-web/src/core/media.ts:128-152`). |
+| How | A headless libmpv instance: `vo=null`, `ao=null`, `idle=yes`, `pause=yes`, `load-scripts=no`, `ytdl=no`, `audio-display=no`, `sub-auto=no`, `audio-file-auto=no`, `cover-art-auto=no`, `input-default-bindings=no`, `terminal=no` (`kino-enhanced-windows/src/Kino.Player/MediaProbe.cs:19-24`). `loadfile <path> replace`, wait for `FILE_LOADED`, read `duration`, then `stop` and drain events. | A throwaway `<video preload="metadata" muted>` on an object URL; `loadedmetadata` gives `duration` (`kino-enhanced-web/src/core/media.ts:143-167`). |
 | Timeout | 10 s per file (`MediaProbe.cs:11`) | 15 s per file |
 | Rounding | 3 decimals | to the millisecond |
 | Unknown | `null` if not finite, ≤ 0, `END_FILE` first, or timeout | `null` if not finite, ≤ 0, error, or timeout |
@@ -160,7 +160,7 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 
 ### 4.4 Links and YouTube
 
-**Windows** (`MainWindow.Playlist.cs:232-266`). **Add link…** (visible with `playlist.add_external`) shows an inline row under the list: a text box (placeholder `https://…/video.mp4`), **Add link** (accent) and **Cancel**. Enter in the box also adds.
+**Windows** (`MainWindow.Playlist.cs:237-271`). **Add link…** (visible with `playlist.add_external`) shows an inline row under the list: a text box (placeholder `https://…/video.mp4`), **Add link** (accent) and **Cancel**. Enter in the box also adds.
 
 1. Trim the text. It must parse as an absolute URI with scheme `http` or `https`; otherwise show the status `Enter a full https link: a YouTube video or a video file.` and keep the row open.
 2. Hide the row.
@@ -169,7 +169,7 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 
 There is no "Open now" for links on Windows, and items are always added at the end.
 
-**Web** (`ScreenView.tsx:1582-1630`, `:437-444`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
+**Web** (`ScreenView.tsx:1614-1664`, `:458-465`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
 
 | Element | Text |
 |---|---|
@@ -184,18 +184,20 @@ The buttons are enabled when the viewer may add links and the text is a YouTube 
 
 1. YouTube → `{kind:"youtube", name:"YouTube video <id>", url: watch URL}`. Otherwise `name` = last non-empty path segment, URL-decoded, cut to 200 characters, else the host name.
 2. Close the dialog. For a `url` item, probe its length first (up to 10 s, [§13](#13-link-items)). For YouTube, look up the title (up to 5 s).
-3. If **Open now** was pressed **or there is no current item** → `load`; else `playlist.add` at the end.
+3. If **Open now** was clicked **or there is no current item** → `load`; else `playlist.add` at the end.
+
+Enter in the input submits the form, which acts as **Add**. **Open now** is a plain button (`type="button"`) and acts only when clicked (`ScreenView.tsx:1624-1660`).
 
 ### 4.5 Natural sort
 
 Used for the order of picked files, folder contents and drops. Only the files of one batch are sorted. The theatre always appends a batch at `at` (default the end) and never re-sorts the playlist.
 
-- **Windows** `MediaMatch.NaturalCompare` (`MediaMatch.cs:124-150`): walk both strings. When both current characters are ASCII digits, take the whole digit runs, drop leading zeros, compare by length then ordinally (so `2` < `10`, and `02` equals `2` here); continue if equal. Otherwise compare one character with the current culture, ignoring case. At the end, the string with fewer characters left comes first. `null` sorts first.
-- **Web** `naturalCompare` = `new Intl.Collator(undefined, {numeric: true, sensitivity: "base"}).compare` (`media.ts:73`). This also ignores accents, and punctuation follows the locale's collation rules, so ties and some orders can differ from Windows.
+- **Windows** `MediaMatch.NaturalCompare` (`MediaMatch.cs:136-162`): walk both strings. When both current characters are ASCII digits, take the whole digit runs, drop leading zeros, compare by length then ordinally (so `2` < `10`, and `02` equals `2` here); continue if equal. Otherwise compare one character with the current culture, ignoring case. At the end, the string with fewer characters left comes first. `null` sorts first.
+- **Web** `naturalCompare` = `new Intl.Collator(undefined, {numeric: true, sensitivity: "base"}).compare` (`media.ts:88`). This also ignores accents, and punctuation follows the locale's collation rules, so ties and some orders can differ from Windows.
 
 ## 5. Matching items to your own files
 
-Every viewer, the adder included, maps each `local` item to one of their own **candidate** files. Candidates are every file the viewer has offered: added, opened, dropped, "matched" or picked for an item. Matching runs again after every playlist change and every new candidate (`Remap`, `MainWindow.Playlist.cs:55-63`; `remap`, `controller.ts:165-174`).
+Every viewer, the adder included, maps each `local` item to one of their own **candidate** files. Candidates are every file the viewer has offered: added, opened, dropped, "matched" or picked for an item. Matching runs again after every playlist change and every new candidate (`Remap`, `MainWindow.Playlist.cs:55-63`; `remap`, `controller.ts:175-184`).
 
 ### 5.1 Comparison rules
 
@@ -222,7 +224,7 @@ A mismatch only warns. It never blocks playback.
 
 ### 5.2 Auto-matching algorithm
 
-`AutoMap(items, candidates, existing)` (`MediaMatch.cs:77-110`, `media.ts:41-70`):
+`AutoMap(items, candidates, existing)` (`MediaMatch.cs:77-110`, `media.ts:56-85`):
 
 1. Take the `local` items, in playlist order.
 2. For each item with an entry in `existing` (the viewer's manual picks), keep that file and mark it used.
@@ -242,15 +244,15 @@ Manual picks for items that left the playlist are forgotten before each run. Win
 | Pick a file for an item | Row menu **Choose my file…** (unmapped) or **Choose a different file…** (mapped); single-file picker, filter `*` | Row button **Choose copy…** (unmapped; tooltip `Choose your copy of this file`) or **Change copy…** (mapped; tooltip `Use a different file on this device for this item`); also **Choose file…** on the "Choose your copy" overlay and **Choose another copy…** on the "Can't play here" overlay |
 | What it does | `UseFileForAsync` (:366-373): probe, store as manual pick, re-match. If the pick is a `Mismatch`, status: `⚠ {file} isn't the same length as the host's file. It will play anyway, but may drift out of step.` | `pickFor` (:432-443): read (notice `Reading {name}…`), store as manual pick, re-match. No message at once; the mismatch banner shows if it is the current item. |
 | Undo a manual pick | Row menu **Use the automatic match** (shown only when a manual pick exists) | Not available |
-| Match without adding | **Match my files…** (always visible; tooltip `Pick a folder with your copies; Kino matches them to the playlist`): folder picker; afterwards status `Matched {m} of {l} items.` | **Match my files…** (multi-file picker) and **Match a folder…** (folder picker), for everyone. Afterwards notice `Matched {m} of {l} items.`, or `There are no files on the playlist to match yet.` when the playlist has no local items; the notice clears after 6 s if unchanged (`controller.ts:388-401`) |
+| Match without adding | **Match my files…** (always visible; tooltip `Pick a folder with your copies; Kino matches them to the playlist`): folder picker; afterwards status `Matched {m} of {l} items.` | **Match my files…** (multi-file picker) and **Match a folder…** (folder picker), for everyone. Afterwards notice `Matched {m} of {l} items.`, or `There are no files on the playlist to match yet.` when the playlist has no local items; the notice clears after 6 s if unchanged (`controller.ts:398-411`) |
 
 `m` counts local items with a file, `l` counts local items.
 
 ### 5.4 Mismatch indicators and texts
 
-The current item's state is also reported to the theatre as `fileMismatch` (Windows `s.FileMismatch`, Web `s.fileMismatch`) when the current item is local, mapped, and `Compare` gives `Mismatch` (`MainWindow.Playlist.cs:60`, `controller.ts:169-171`).
+The current item's state is also reported to the theatre as `fileMismatch` (Windows `s.FileMismatch`, Web `s.fileMismatch`) when the current item is local, mapped, and `Compare` gives `Mismatch` (`MainWindow.Playlist.cs:60`, `controller.ts:179-181`).
 
-| Kind | Windows row detail (`PlaylistRow.cs:21-46`) | Web row detail (`ScreenView.tsx:1439-1453`) |
+| Kind | Windows row detail (`PlaylistRow.cs:21-46`) | Web row detail (`ScreenView.tsx:1471-1485`) |
 |---|---|---|
 | No file | `{len} · Pick your file` (caution colour) | `{len} · no file` |
 | Match | `{len} · ✓ {file name}` | `{len} · your copy ✓` |
@@ -261,8 +263,8 @@ The current item's state is also reported to the theatre as `fileMismatch` (Wind
 
 Current item with a mismatch:
 
-- Windows: the line `⚠ Your file's length differs from the host's` in the sync-details overlay (`MainWindow.Playlist.cs:392-393`).
-- Web: a bottom banner `⚠ Your file's length differs from the host's; it may not line up.`, hidden while an error is shown (`ScreenView.tsx:609-613`).
+- Windows: the line `⚠ Your file's length differs from the host's` in the sync overlay, shown with the sync details on or off (`MainWindow.Playlist.cs:397-398`).
+- Web: a bottom banner `⚠ Your file's length differs from the host's; it may not line up.`, hidden while an error is shown, at the bottom of the `.bottom-banners` column (`ScreenView.tsx:631-635`).
 
 ## 6. The playlist tab
 
@@ -274,7 +276,7 @@ Layout of the Playlist section, top to bottom (`MainWindow.xaml:240-280`):
 
 | Row | Content |
 |---|---|
-| Header | `Playlist (empty)`, or `Playlist ({n})`, or `Playlist ({n}) · {w} need attention` where `w` counts rows with a warning (unmapped local items and mismatches) (`MainWindow.Playlist.cs:282-285`) |
+| Header | `Playlist (empty)`, or `Playlist ({n})`, or `Playlist ({n}) · {w} need attention` where `w` counts rows with a warning (unmapped local items and mismatches) (`MainWindow.Playlist.cs:287-290`) |
 | List | One row per item, no selection; a click opens the row menu. Drag to reorder when allowed. |
 | Add-link row | Hidden until **Add link…**: text box `https://…/video.mp4`, **Add link**, **Cancel** |
 | Status | Small text, hidden when empty; holds the last status message until replaced |
@@ -286,7 +288,7 @@ Row layout (`PlaylistRow.cs:14-50`, `MainWindow.xaml:252-258`):
 - Line 1: `▶ ` if current, then `{position}. {name}` (1-based). Semi-bold when current. Trimmed with an ellipsis.
 - Line 2 (size 12, 75% opacity, wraps): the detail text from [§5.4](#54-mismatch-indicators-and-texts), or `{len} · YouTube: everyone streams it` / `{len} · Link: everyone streams it`. Caution brush when the row warns.
 
-Row menu (`MainWindow.Playlist.cs:320-353`), in this order, each only when its condition holds:
+Row menu (`MainWindow.Playlist.cs:325-358`), in this order, each only when its condition holds:
 
 | Item | Condition | Action |
 |---|---|---|
@@ -303,9 +305,9 @@ Without `playlist.add` the Add buttons are hidden, not disabled. The top bar's *
 
 ### 6.2 Web
 
-The side panel has tabs **Viewers ({n}) | Playlist ({n}) | Chat** (`ScreenView.tsx:692-694`). The bottom bar's playlist button (icon `playlist`, tooltip and label `Open playlist`) leaves fullscreen first, then opens the tab (`ScreenView.tsx:205-209`, `:952-954`).
+The side panel has tabs **Viewers ({n}) | Playlist ({n}) | Chat** (`ScreenView.tsx:724-726`). The bottom bar's playlist button (icon `playlist`, tooltip and label `Open playlist`) leaves fullscreen first, then opens the tab (`ScreenView.tsx:221-225`, `:984-986`).
 
-Layout of the tab (`ScreenView.tsx:1362-1495`):
+Layout of the tab (`ScreenView.tsx:1394-1527`):
 
 | Row | Content |
 |---|---|
@@ -334,7 +336,7 @@ Rows are `draggable` with `playlist.reorder` ([§8.1](#81-reorder)).
 
 Sources: `kino-enhanced-windows/src/Kino.App/MainWindow.Drop.cs`, `kino-enhanced-windows/src/Kino.Core/Media/DropPlan.cs`.
 
-Files dragged from Explorer can be dropped anywhere in the window. Over the native video window, an OLE drop target takes the drag (`kino-enhanced-windows/src/Kino.Player/FileDropTarget.cs`) and a hint pill is shown centred near the top of the video area, 24 px below the top bar (`MainWindow.Drop.cs:88-100`). Everywhere else XAML takes it and the drag caption says the same words. The hint hides 200 ms after leaving, so moving between drop targets doesn't flicker (:112-123).
+Files dragged from Explorer can be dropped anywhere in the window. Over the native video window, an OLE drop target takes the drag (`kino-enhanced-windows/src/Kino.Player/FileDropTarget.cs`) and a hint pill is shown centred near the top of the video area, 24 px below the top bar (`MainWindow.Drop.cs:92-104`). Everywhere else XAML takes it and the drag caption says the same words. The hint hides 200 ms after leaving, so moving between drop targets doesn't flicker (:112-123).
 
 Media in a drop (`DropPlan.MediaPaths`, `kino-enhanced-windows/src/Kino.Core/Media/DropPlan.cs:42-57`): every dropped path whose extension is in the media list, plus the top-level media files of every dropped folder; duplicates removed (case-insensitive); sorted by file name, naturally.
 
@@ -348,33 +350,36 @@ Decision (`DropPlan.For`, `DropPlan.cs:29-36`), first rule that applies:
 | 4 | may `playlist.add` | Add (files already on the playlist are only matched) | `Add to the playlist` / `Add {n} files to the playlist` |
 | 5 | otherwise | Match only | `Match with the playlist` / `Match {n} files with the playlist` |
 
-After the drop (`MainWindow.Drop.cs:57-84`), with the state at drop time:
+After the drop (`MainWindow.Drop.cs:57-88`), with the state at drop time:
 
 | Action | Toast |
 |---|---|
 | None | `Nothing to add: drop video or audio files (or a folder of them).` |
 | UseAsCopy | `Using {file} as your copy of {item}.` (plus the mismatch status from [§5.3](#53-manual-overrides) if it applies) |
-| Add | `Added {file}.` / `Added {n} files.` (also when some were only matched) |
+| Add | All added: `Added {file}.` (one file) / `Added {n} files.`. Some only matched (already on the playlist): `Added {n} file; {k} already on the playlist.` (`files` when *n* > 1). None added: `Already on the playlist: matched as your copy.` (one file) / `Already on the playlist: matched as your copies.` (`MainWindow.Drop.cs:74-80`; the count comes from `OfferFilesAsync`, `MainWindow.Playlist.cs:148-183`) |
 | Match | `Matched {m} of {l} items.` |
 
 Dropping on the YouTube view can't replace the player page: its navigation guard cancels it ([§14.4](#144-the-player-page-and-the-windows-webview2)).
 
 ### 7.2 Web
 
-Sources: `kino-enhanced-web/src/ui/ScreenView.tsx:404-412`, `:461-466`, `:1636-1657`.
+Sources: `kino-enhanced-web/src/ui/ScreenView.tsx:422-433`, `:476-486`, `:637-650`, `:1670-1691`.
 
-Only the stage (video area and its bars) accepts drops. While anything is dragged over it, a full overlay shows one of:
+The whole screen (`.screen`: the stage with its bars, and the side panel) accepts drops of files. A drag without files
+(a playlist row being reordered, text) is ignored. While files are dragged over it, a full overlay on the video shows
+one of (*n* = `dataTransfer.items.length`, so a folder counts as one):
 
-- `Drop to use as your copy` (the current item is local and has no file here),
-- `Drop to add to the playlist` (may add),
-- `Drop to match files`.
+- `Drop to use as your copy` (the current item needs your copy here and *n* is 1),
+- `Drop to add {n} to the playlist` (may add, *n* > 1) or `Drop to add to the playlist` (may add),
+- `Drop to match with the playlist`.
 
-The text doesn't depend on how many files are dragged. On drop:
+The overlay hides when the drag leaves `.screen`. On drop:
 
 1. Ignore a playlist row being reordered (drag type `application/x-kino-item`).
 2. Collect files: if no folder was dropped, all dropped files; otherwise the loose files plus each folder's top-level media files.
 3. None → nothing happens.
-4. The current item is local, needs a file here, and exactly one file was dropped → `pickFor(current item, file)`. No media-type check is made here.
+4. The current item is local, needs a file here, exactly one file was dropped, and it is a video or audio file by
+   extension (`isMediaFile`) → `pickFor(current item, file)`. A lone subtitle (or any other file) goes to step 5.
 5. Otherwise → `offerFiles(files, addToPlaylist: may add, openNow: there is no current item)`.
 
 ## 8. Reorder, remove, play, previous and next
@@ -383,7 +388,7 @@ The text doesn't depend on how many files are dragged. On drop:
 
 | | Windows | Web |
 |---|---|---|
-| Drag | `ListView` with `CanDragItems`/`CanReorderItems`/`AllowDrop` set to `playlist.reorder`. After the drop the row's new index is sent as `playlist.move {id, to}`; if unchanged, the list is redrawn (`MainWindow.Playlist.cs:298-312`). | Rows `draggable` with `playlist.reorder`. A row under the pointer is marked `drop-here`. Dropping on row `i` sends `playlist.move {id, to: i}` (`ScreenView.tsx:1408-1431`). |
+| Drag | `ListView` with `CanDragItems`/`CanReorderItems`/`AllowDrop` set to `playlist.reorder`. After the drop the row's new index is sent as `playlist.move {id, to}`; if unchanged, the list is redrawn (`MainWindow.Playlist.cs:303-317`). | Rows `draggable` with `playlist.reorder`. A row under the pointer is marked `drop-here`. Dropping on row `i` sends `playlist.move {id, to: i}` (`ScreenView.tsx:1440-1463`). |
 | Buttons | Row menu **Move up** / **Move down** | Row buttons **↑** / **↓** |
 
 The theatre's broadcast list is the truth; both clients redraw from it.
@@ -398,7 +403,7 @@ Windows **Play now** (row menu); Web **▶** (row). Both need `playback.skip` an
 
 ### 8.4 Previous and next
 
-Bottom bar buttons with icons `Previous` / `Next`, tooltips `Previous item (P)` / `Next item (N)` (Windows `MainWindow.xaml:627-634`; Web `ScreenView.tsx:867-884`). Shortcuts N and P, and the system media keys, follow the same enabled state (`MainWindow.Chrome.cs:546-547`).
+Bottom bar buttons with icons `Previous` / `Next`, tooltips `Previous item (P)` / `Next item (N)` (Windows `MainWindow.xaml:627-634`; Web `ScreenView.tsx:899-916`). Shortcuts N and P, and the system media keys, follow the same enabled state (`MainWindow.Chrome.cs:552-553`).
 
 | Button | Enabled when |
 |---|---|
@@ -413,7 +418,7 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 
 ### 9.1 Load procedure
 
-`EnsureCurrentLoaded` (Windows `MainWindow.Playlist.cs:66-105`; Web `controller.ts:176-267`), run after every re-match and item change:
+`EnsureCurrentLoaded` (Windows `MainWindow.Playlist.cs:66-105`; Web `controller.ts:186-277`), run after every re-match and item change:
 
 1. No current item → `LoadedItemId = null`.
 2. YouTube item → switch to the YouTube player and YouTube sync settings ([§14](#14-youtube-items)).
@@ -423,11 +428,11 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 6. Already loading this item and source → wait.
 7. Already loaded this source and the player has media → `LoadedItemId = item.id` at once (this is how a file opened before joining is kept, [§15](#15-playing-alone-outside-a-screen)).
 8. Otherwise: remember item and source as loading, `LoadedItemId = null`, pause, load the source (Windows `loadfile <src> replace`; Web set `video.src` to a fresh object URL or the link and call `load()`).
-9. On load complete (Windows `FILE_LOADED`; Web `loadedmetadata`): if the current item is still the one loading, set `LoadedItemId`; for a `url` item with unknown length, the timeline authority (host or acting host) sends `item.duration` with the player's length, rounded to 3 decimals. If the current item changed meanwhile, start again at step 1 (`MainWindow.Playlist.cs:108-129`, `controller.ts:269-286`).
+9. On load complete (Windows `FILE_LOADED`; Web `loadedmetadata`): if the current item is still the one loading, set `LoadedItemId`; for a `url` item with unknown length, the timeline authority (host or acting host) sends `item.duration` with the player's length, rounded to 3 decimals. If the current item changed meanwhile, start again at step 1 (`MainWindow.Playlist.cs:108-129`, `controller.ts:279-296`).
 
 ### 9.2 What the video area says
 
-**Windows.** The hint below is the first line of the sync-details overlay (`MainWindow.Playlist.cs:386-395`, `MainWindow.xaml.cs:328`). That overlay shows only while **Show sync details over the video** is on; its default is on until `ReleaseDefaults.Production` is set to `true` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11-14`). The overlay's title line is `{Host|Viewer} · {zone}`; the hint goes above the drift line.
+**Windows.** The hint below is shown in the sync overlay (`MainWindow.Playlist.cs:391-400`, `MainWindow.xaml.cs:332-336`). The overlay opens whenever there is a hint, whether or not **Show sync details over the video** is on (`MainWindow.xaml.cs:454-458`). With the sync details on, the title line `{Host|Viewer} · {zone in words}` shows and the hint goes above the drift line; with them off, the hint shows alone. The sync details default to on until `ReleaseDefaults.Production` is set to `true` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11-14`).
 
 | State | Text |
 |---|---|
@@ -436,7 +441,7 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 | Waiting (your copy ended first) | `Your copy has ended. Waiting for the others…` |
 | Playing a mismatched copy | `⚠ Your file's length differs from the host's` |
 
-**Web.** Overlays in the video box, first match wins (`ScreenView.tsx:520-588`):
+**Web.** Overlays in the video box, first match wins (`ScreenView.tsx:540-608`):
 
 | Condition | Heading | Body | Buttons |
 |---|---|---|---|
@@ -446,7 +451,7 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 | Current item is local and has no file here | `Choose your copy` | **{name}** ` · {m:ss}` (if known), `Kino never sends video. Pick your own copy of this file, or drop it here.`, `Browsers forget the files you chose when the page reloads, so choose it again after a reload.` | **Choose file…** |
 | The browser blocked playback | `▶ Click to start` | `Your browser needs a click before it plays sound.` | the whole overlay is clickable |
 
-Bottom banners (several can show): the controller notice ([§4.1](#41-files)); the resume offer ([§11](#11-resume-positions)); the format warning with **✕** ([§12.2](#122-web-format-check-formatsts)); the mismatch banner. The bottom bar's sync readout shows `No file` in the NoFile zone (also while loading) and `Waiting for others` in the Waiting zone (`ScreenView.tsx:1304-1330`).
+Bottom banners (several can show; they stack top to bottom in one centred column, `.bottom-banners`, `ScreenView.tsx:610-636`): the controller notice ([§4.1](#41-files)); the resume offer ([§11](#11-resume-positions)); the format warning with **✕** ([§12.2](#122-web-format-check-formatsts)); the mismatch banner. The bottom bar's sync readout shows `No file` in the NoFile zone (also while loading) and `Waiting for others` in the Waiting zone (`ScreenView.tsx:1336-1362`).
 
 ## 10. End of an item and auto-advance
 
@@ -454,7 +459,7 @@ Bottom banners (several can show): the controller notice ([§4.1](#41-files)); t
 
 The theatre ends the item itself. `endsAt(anchor, item)` (`kino/theatre/src/playlist.ts:50-62`) is `anchor.at + (max(0, duration − position) × 1000) / rate` when the item is current, playing, not YouTube, has a known duration and `rate > 0`; otherwise there is no end. The end time is one of the alarm deadlines (`screen.ts:299-300`). The alarm treats the item as ended at `now ≥ end − 50 ms` (`screen.ts:278-279`).
 
-`itemEnded()` (`screen.ts:1151-1157`):
+`itemEnded()` (`screen.ts:1158-1164`):
 
 1. If auto-advance is on (default `true`) and there is a next item → make it current at 0, **playing** with a scheduled start.
 2. Otherwise → pause at `item.duration` (or the expected position if unknown).
@@ -467,9 +472,9 @@ A viewer whose copy is **shorter** reaches its end first. When the expected posi
 
 `endsAt` ignores YouTube items: ads and buffering make their end unpredictable. Instead every viewer reports the end:
 
-- Client: when the YouTube player's state becomes `ENDED` (0) for the current item, send `item.ended {id}`. Windows sends it on every `ENDED` state (`MainWindow.YouTube.cs:95-99`); Web sends it once per item (`controller.ts:122-127`).
-- Web also sends `item.ended` when the YouTube item can't play here (invalid link, IFrame API error, API script blocked), so it never holds the screen up (`controller.ts:130-141`, :189-198). Windows does not.
-- Theatre (`screen.ts:430-436`, `:869-875`): ignore it unless it names the current item and that item is YouTube. Add the sender's key to `ended`. When every **connected** viewer is in `ended`, call `itemEnded()`. This check also runs when someone disconnects (`screen.ts:1188`). `ended` is cleared whenever the current item changes.
+- Client: when the YouTube player's state becomes `ENDED` (0) for the current item, send `item.ended {id}`. Both send it at most once per item: Windows through `ReportYouTubeEndedOnceAsync` (`MainWindow.YouTube.cs:96-100`, `:115-123`), Web through its own guard (`controller.ts:132-137`).
+- Both also send `item.ended` when the YouTube item can't play here, so such a viewer never holds the screen up. Web: invalid link, IFrame API error, API script blocked (`controller.ts:140-151`, `:199-208`). Windows: invalid link, a YouTube player error, or no WebView2 Runtime; it also clears the loaded-item id, so the others see `no file` for this viewer (`MainWindow.YouTube.cs:73-78`, `:106-113`).
+- Theatre (`screen.ts:430-436`, `:872-878`): ignore it unless it names the current item and that item is YouTube. Add the sender's key to `ended`. When every **connected** viewer is in `ended`, call `itemEnded()`. This check also runs when someone disconnects (`screen.ts:1195`). `ended` is cleared whenever the current item changes.
 - Anyone with `playback.skip` can move on at any time.
 
 ## 11. Resume positions
@@ -498,18 +503,18 @@ Each client remembers where each file or link was left, on this device only.
 **When it is saved.**
 
 - Windows (`RememberPosition`, `MainWindow.Player.cs:201-208`): every 5 s, whenever a file or link is loaded in libmpv (`_viewKey` set) and libmpv is not paused, alone or in a screen. YouTube positions are not saved.
-- Web (`useResume`, `ScreenView.tsx:1201-1236`): every 5 s while the screen's anchor is playing and the current item is loaded here; length = the player's length, else the item's. YouTube items are saved too.
+- Web (`useResume`, `ScreenView.tsx:1233-1268`): every 5 s while the screen's anchor is playing and the current item is loaded here; length = the player's length, else the item's. YouTube items are saved too.
 
 **When it is used.**
 
 - Windows, alone: when the file finishes loading, seek to the stored position and toast `Resumed at {m:ss} · Home restarts` (`MainWindow.Player.cs:46-56`). Home seeks to 0. In a screen it is never applied or offered.
-- Web, in a screen: never applied by itself. A bottom banner is offered when there is a stored position for the current item's key, the viewer has `playback.seek`, they haven't dismissed it for this key, the timeline's expected position is under 10 s, and no error is shown. Text: `You were at {m:ss} last time.` · **Resume from {m:ss}** (primary) · **✕** (`aria-label` `Dismiss`) (`ScreenView.tsx:590-600`). The condition is re-checked every second, so the offer disappears once the item passes 10 s. **Resume from** sends `seek` for everyone and hides the offer for this key.
+- Web, in a screen: never applied by itself. A bottom banner is offered when there is a stored position for the current item's key, the viewer has `playback.seek`, they haven't dismissed it for this key, the timeline's expected position is under 10 s, and no error is shown. Text: `You were at {m:ss} last time.` · **Resume from {m:ss}** (primary) · **✕** (`aria-label` `Dismiss`), in the `.bottom-banners` column (`ScreenView.tsx:612-622`). The condition is re-checked every second, so the offer disappears once the item passes 10 s. **Resume from** sends `seek` for everyone and hides the offer for this key.
 
 ## 12. Supported files, format checks and playback errors
 
 ### 12.1 Media extensions
 
-The same 25 extensions on both clients (`MediaMatch.cs:30-34`, `media.ts:75-79`), compared case-insensitively:
+The same 25 extensions on both clients (`MediaMatch.cs:30-34`, `media.ts:90-94`), compared case-insensitively:
 
 `.mkv .mp4 .m4v .avi .mov .webm .wmv .flv .ts .m2ts .mts .mpg .mpeg .ogv .3gp .vob .divx .rmvb .mp3 .flac .m4a .aac .ogg .opus .wav`
 
@@ -517,7 +522,7 @@ They decide what a folder and a drop contribute. On Windows libmpv plays far mor
 
 ### 12.2 Web format check (`formats.ts`)
 
-When a file is read (added, matched, dropped or picked), its header is inspected next to the length probe (`controller.ts:404-411`). `probeMedia` reads slices of the file, never the whole file (`kino-enhanced-web/src/core/formats.ts:39-51`):
+When a file is read (added, matched, dropped or picked), its header is inspected next to the length probe (`controller.ts:414-421`). `probeMedia` reads slices of the file, never the whole file (`kino-enhanced-web/src/core/formats.ts:39-51`):
 
 1. Read the first 4,096 bytes. Fewer than 12 → `unknown`.
 2. Bytes 4–7 are `ftyp`, `moov`, `mdat`, `free`, `wide` or `skip` → MP4 family. `ftyp` with brand `qt  ` → `mov`, else `mp4`. Walk top-level boxes (64-bit sizes and size 0 = to end handled; at most 10,000 boxes) until `moov`; skip if `moov` is larger than 16 MiB. In each `trak`: the `hdlr` handler (`vide`/`soun`) and the first sample entry's fourcc in `mdia/minf/stbl/stsd`. For `mp4a`, the `esds` object type refines it: `0x6B`/`0x69` → MP3, `0xA5` → AC-3, `0xA6` → E-AC-3, `0xA9` → DTS.
@@ -581,9 +586,9 @@ An unknown fourcc or CodecID gets `mime: undefined` and is given the benefit of 
 
 "Fails" means `mime === null`, or a known MIME type the browser doesn't support. A read error gives no problem.
 
-The warning (`⚠ {text}`, bottom banner with **✕**) shows for the batch just offered, or else for the current item's mapped file. **✕** remembers the dismissal per file key for the rest of the screen view (`controller.ts:413-429`). It is hidden while an error is shown.
+The warning (`⚠ {text}`, bottom banner with **✕**) shows for the batch just offered, or else for the current item's mapped file. **✕** remembers the dismissal per file key for the rest of the screen view (`controller.ts:423-439`). It is hidden while an error is shown.
 
-### 12.3 Web playback errors (`controller.ts:14-59`, `:288-315`)
+### 12.3 Web playback errors (`controller.ts:24-69`, `:298-325`)
 
 When the `<video>` reports an error (it must have a `src`), the message depends on the item and `MediaError.code`:
 
@@ -616,10 +621,10 @@ A toast is sticky (stays until dismissed or the item changes) when its text star
 - **Adding**: [§4.4](#44-links-and-youtube). Links need `playlist.add_external`.
 - **Playback**: every viewer streams the URL directly. Windows hands it to libmpv (`loadfile`), so CORS does not apply. Web sets it as the `<video>` `src`; cross-origin playback needs no CORS headers, but the page can't read the response.
 - **Length**:
-  - Web, when adding: `probeLinkDuration(url)` loads metadata in a throwaway `<video>` for at most 10 s; the result (or `null`) is sent as `duration` (`media.ts:134`).
+  - Web, when adding: `probeLinkDuration(url)` loads metadata in a throwaway `<video>` for at most 10 s; the result (or `null`) is sent as `duration` (`media.ts:149`).
   - Windows, when adding: none; `duration` is `null`.
-  - Afterwards: when the timeline authority's player has loaded a `url` item whose `duration` is still `null`, it sends `item.duration` with the player's length (Windows `MainWindow.Playlist.cs:123-125`; Web `controller.ts:280-283`). The theatre accepts only the first value, re-broadcasts the playlist and the item, and schedules the end. Until then the item can't end by itself, so auto-advance stops there.
-- **Why it failed (Web)**: `probeLink(url)` sends `HEAD`, `mode: "cors"`, no referrer, 5 s timeout (`controller.ts:37-59`):
+  - Afterwards: when the timeline authority's player has loaded a `url` item whose `duration` is still `null`, it sends `item.duration` with the player's length (Windows `MainWindow.Playlist.cs:123-125`; Web `controller.ts:290-293`). The theatre accepts only the first value, re-broadcasts the playlist and the item, and schedules the end. Until then the item can't end by itself, so auto-advance stops there.
+- **Why it failed (Web)**: `probeLink(url)` sends `HEAD`, `mode: "cors"`, no referrer, 5 s timeout (`controller.ts:47-69`):
 
 | Answer | Message |
 |---|---|
@@ -635,7 +640,7 @@ A toast is sticky (stays until dismissed or the item changes) when its text star
 
 ### 14.1 Video id parsing
 
-Same rules in the theatre (`kino/theatre/src/protocol.ts:287-294`), Windows (`kino-enhanced-windows/src/Kino.Core/Media/YouTube.cs:10-28`) and Web (`media.ts:89-97`). The clients trim first; the theatre's string reader trims too.
+Same rules in the theatre (`kino/theatre/src/protocol.ts:287-294`), Windows (`kino-enhanced-windows/src/Kino.Core/Media/YouTube.cs:10-28`) and Web (`media.ts:104-112`). The clients trim first; the theatre's string reader trims too.
 
 1. A bare id: exactly 11 characters from `[A-Za-z0-9_-]`.
 2. Or the whole text matches:
@@ -652,7 +657,7 @@ The stored URL is always `https://www.youtube.com/watch?v=<id>`.
 
 `GET https://www.youtube.com/oembed?format=json&url=<encoded watch URL>`, no API key.
 
-| | Windows (`MainWindow.YouTube.cs:102-113`) | Web (`ScreenView.tsx:1660-1672`) |
+| | Windows (`MainWindow.YouTube.cs:126-137`) | Web (`ScreenView.tsx:1694-1706`) |
 |---|---|---|
 | Timeout | 10 s (shared `HttpClient`) | 5 s |
 | Result | `title`, cut to 200 characters | `title` trimmed, cut to 200 characters |
@@ -680,7 +685,7 @@ Both clients drive the official IFrame Player API with YouTube's own controls hi
 **Native controls toggle.** Each viewer can show YouTube's own controls on their device; its gear sets quality and captions. Kino keeps that player on the shared timeline.
 
 - Windows: the audio track menu shows only a toggle item `Show YouTube's controls (quality, captions)` during YouTube items (`MainWindow.Chrome.cs:210-224`). With it on, the WebView2 takes the mouse.
-- Web: the audio track button is replaced by a gear button (icon `settings`, tooltip `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-label` `YouTube's controls`, `aria-pressed`) (`ScreenView.tsx:914-923`). With it on, the frame takes the mouse.
+- Web: the audio track button is replaced by a gear button (icon `settings`, tooltip `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-label` `YouTube's controls`, `aria-pressed`) (`ScreenView.tsx:946-955`). With it on, the frame takes the mouse.
 - Turning it on or off destroys and rebuilds the player at the same video and time, playing or cued as before (Web `youtube.ts:189-210`; Windows page `yt.html:45-60`).
 
 Otherwise the YouTube area never takes the mouse or focus, so clicks reach the video area (play/pause, double-click fullscreen) and keys stay Kino's shortcuts.
@@ -696,9 +701,9 @@ Otherwise the YouTube area never takes the mouse or focus, so clicks reach the v
 | API script failed to load | — | `The YouTube player couldn't be loaded (blocked on this network?).` |
 | Stored URL has no valid id | toast `This YouTube link isn't valid.` | error `This YouTube link isn't valid.` |
 
-Windows shows these as sticky toasts. Web shows them in the "Can't play here" overlay and reports the item as ended ([§10.2](#102-youtube)).
+Windows shows these as sticky toasts; Web shows them in the "Can't play here" overlay. Both report the item as ended ([§10.2](#102-youtube)).
 
-**Autoplay (Web).** After `playVideo()`, if the player is neither `PLAYING` nor `BUFFERING` 2,500 ms later and Kino still wants it to play, the "▶ Click to start" overlay is shown. A click calls `playVideo()` from the gesture (`youtube.ts:239-252`, `ScreenView.tsx:446-450`). Windows starts WebView2 with `--autoplay-policy=no-user-gesture-required`, so it never needs a click.
+**Autoplay (Web).** After `playVideo()`, if the player is neither `PLAYING` nor `BUFFERING` 2,500 ms later and Kino still wants it to play, the "▶ Click to start" overlay is shown. A click calls `playVideo()` from the gesture (`youtube.ts:239-252`, `ScreenView.tsx:467-471`). Windows starts WebView2 with `--autoplay-policy=no-user-gesture-required`, so it never needs a click.
 
 ### 14.4 The player page and the Windows WebView2
 
@@ -747,23 +752,23 @@ Web uses the IFrame API directly in the page (`https://www.youtube.com/iframe_ap
 
 **Windows only.** The Web client plays media only inside a screen.
 
-Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file picker, any type) (`MainWindow.xaml:77-80`, `MainWindow.xaml.cs:381-389`), a drop ("Play {name} here", [§7.1](#71-windows)), or a file or URL on the command line.
+Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file picker, any type) (`MainWindow.xaml:77-80`, `MainWindow.xaml.cs:389-397`), a drop ("Play {name} here", [§7.1](#71-windows)), or a file or URL on the command line.
 
-`OpenMedia(pathOrUrl)` (`MainWindow.xaml.cs:395-413`):
+`OpenMedia(pathOrUrl)` (`MainWindow.xaml.cs:403-421`):
 
 - **Not in a screen**: remember it as the loaded source, title = file name (or the full URL), load it, leave the lobby, **unpause** at once. Play/pause and seeks act on the local player only. When the file is ready its picture settings and resume position apply ([§11](#11-resume-positions)). Home restarts it.
 - **In a screen**: show the video page, then
-  - a local path → `OfferFilesAsync([path], addToPlaylist: true, openNow: true)`: with `playlist.add` and the file not yet on the playlist → `load` (Open now); already on the playlist → only matched; without permission → only matched;
+  - a local path → `OfferFilesAsync([path], addToPlaylist: true, openNow: true)`: with `playlist.add` and the file not yet on the playlist → `load` (Open now); already on the playlist (mapped to an item with the same name) → only matched; without permission → only matched;
   - a URL → with `playlist.add_external`, `playlist.add` as a `url` item whose name is the whole URL; without permission, nothing happens.
 
-**Open before joining** (`MainWindow.xaml.cs:225-228`). When a screen is created or joined while a local file is loaded alone, the file is offered with `openNow: true`, and `addToPlaylist` only if the screen's playlist is empty. So in a new, empty screen someone who may add makes it the first item; otherwise it is only matched. Because the file is already in libmpv, `EnsureCurrentLoaded` adopts it without reloading ([§9.1](#91-load-procedure) step 7). A link played alone is not carried into the screen.
+**Open before joining** (`MainWindow.xaml.cs:227-230`). When a screen is created or joined while a local file is loaded alone, the file is offered with `openNow: true`, and `addToPlaylist` only if the screen's playlist is empty. So in a new, empty screen someone who may add makes it the first item; otherwise it is only matched. Because the file is already in libmpv, `EnsureCurrentLoaded` adopts it without reloading ([§9.1](#91-load-procedure) step 7). A link played alone is not carried into the screen.
 
 ## 16. Windows and Web side by side
 
 | Topic | Windows | Web |
 |---|---|---|
 | Add buttons without permission | hidden | disabled |
-| Open now for files | top bar **Open a file** (and drops); file already on the playlist → only matched | **Open now…** in the playlist tab; file already on the playlist → that item plays (`playlist.play`) |
+| Open now for files | top bar **Open a file** (and drops); file already on the playlist (same name) → only matched | **Open now…** in the playlist tab; file already on the playlist (same name) → that item plays (`playlist.play`) |
 | Open now for links | no | **Open now** in the link dialog; also used when nothing is current |
 | Bare YouTube id in the link box | refused (must be an absolute http(s) URL) | accepted |
 | Link length when adding | not probed | probed for up to 10 s |
@@ -775,48 +780,56 @@ Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file pick
 | Undo manual pick | **Use the automatic match** | none |
 | Row actions | click → menu | inline buttons |
 | Auto-advance control | Screen settings switch | Playlist tab checkbox |
-| "Pick your file" prompt | overlay line, only with sync details on | full overlay "Choose your copy" |
-| Drop caption | counts files, follows `DropPlan` exactly | three fixed phrases; only the stage accepts drops |
+| "Pick your file" prompt | a line in the sync overlay (shown with the sync details off too) | full overlay "Choose your copy" |
+| Drop caption | counts files, follows `DropPlan` exactly | counts dragged items (a folder counts as one); the whole screen accepts drops |
 | Resume key | lower-cased full path / URL | `name|round(duration)` / URL |
 | Resume in a screen | saved, never offered | saved, offered as "Resume from m:ss" |
 | Resume alone | applied with a toast | no solo playback |
 | Position under 10 s | deletes the entry | ignored (old entry kept) |
 | YouTube positions | not saved | saved |
-| YouTube end report | every `ENDED` state | once per item; also on errors |
 | YouTube error texts | see [§14.3](#143-player-and-sync) | see [§14.3](#143-player-and-sync) |
 | Natural sort | custom digit-run comparer | `Intl.Collator` numeric, base sensitivity |
+
+Fixed on 2026-12-03 (no longer differences): the YouTube end report is sent once per item on both, also on errors;
+de-duplication on adding uses the same same-name rule on both.
 
 ## 17. Differences from the spec
 
 Compared with [[docs]] §13–§15 and §19.3, §22:
 
 1. **§13.3 default order.** Natural A–Z order applies within one added batch only. The theatre appends each batch (or inserts at `at`) and never re-sorts.
-2. **§13.4 step 4.** Unmapped items show "Pick your file" on Windows (row detail, and the overlay line only while sync details are on). Web says `no file` in the row and shows a "Choose your copy" overlay.
+2. **§13.4 step 4.** Unmapped items show "Pick your file" on Windows (row detail, and a line in the sync overlay, with or without the sync details). Web says `no file` in the row and shows a "Choose your copy" overlay.
 3. **§13.5 indicators.** The spec shows ✅ for Match and LikelyMatch. Code: Windows `✓ {file}` / `✓ same length, different name: {file}`; Web `your copy ✓` / `matched: {file}`. The spec doesn't say what happens when a length is unknown; code decides by name alone (equal → Match, else Mismatch).
 4. **§13.6** links to "§14.11" for YouTube rules; the rules are §14.13.
 5. **§13.7 "used … when the host restarts an item".** Not implemented as such. Web offers "Resume from" whenever the timeline is under 10 s, which includes a restart; Windows never offers it in a screen. Windows also saves positions in a screen at any time libmpv isn't paused, not only "while playing" the screen. Under 10 s, Windows forgets the entry; Web keeps the older one. The keys differ between clients.
 6. **§14.12 "no client has to report the end".** True for files and links with a known length. A link added without a length needs the host's `item.duration` first. YouTube items need `item.ended` from every connected viewer (§14.13 says this).
 7. **§14.13 skip ahead.** Anyone with `playback.skip` can skip, not only the host.
 8. **§15.5 "a clear message that names the codec".** Windows names the codec only when libmpv logs `Failed to initialize a decoder for codec '…'`; other failures say `Can't play this file: …` or `A codec in this file couldn't be opened.`
-9. **§13.3 drag in, "the window says which will happen".** Windows does. Web's caption ignores the file count: with the current item needing a copy it says "use as your copy" even when several files are dragged, which then get added or matched.
-10. **§19.3** lists `skip`, `playlist.*`, `item.ended` and the `playlist` message as "planned"; they are implemented. `item.duration` is not listed at all.
-11. **§22** has no entry for the playlist limit (200 items), item name length (1–260), URL length (2,048), or the resume constants.
-12. **§13.1** lists `.mkv` and `.avi` as URL examples; Web can't play AVI at all and MKV only in Chromium.
+9. **§19.3** lists `skip`, `playlist.*`, `item.ended` and the `playlist` message as "planned"; they are implemented. `item.duration` is not listed at all.
+10. **§22** has no entry for the playlist limit (200 items), item name length (1–260), URL length (2,048), or the resume constants.
+11. **§13.1** lists `.mkv` and `.avi` as URL examples; Web can't play AVI at all and MKV only in Chromium.
+
+Fixed on 2026-12-03:
+
+- §13.3 drag in, "the window says which will happen": the web caption now counts the dragged items ([§7.2](#72-web)).
 
 ## 18. Possible bugs and open questions
 
 Things that look wrong, or that the code alone doesn't settle:
 
-1. **Windows YouTube failures hold the screen.** A Windows viewer whose YouTube item fails (IFrame error, invalid link, missing WebView2 Runtime) never sends `item.ended`, so the screen waits at the end until someone skips (`kino-enhanced-windows/src/Kino.App/MainWindow.YouTube.cs:24`, `:73-78`; `YouTubePlayer.cs:104-111`). Web reports the end in these cases (`kino-enhanced-web/src/player/controller.ts:130-141`).
-2. **De-duplication can swallow a new file.** Adding skips every file that auto-matching maps to an existing item, and a same-length different-name match (score 2) counts. With a 22-minute episode the tolerance is 6.6 s. If an earlier episode on the playlist has no file on this device (another person added it, or the Web page was reloaded), a new episode of about the same length is mapped to it and silently not added (`MainWindow.Playlist.cs:162-165`, `controller.ts:360-362`).
-3. **The "Pick your file" prompt disappears in production on Windows.** It lives only in the sync-details overlay, which is off by default once `ReleaseDefaults.Production` is `true` (`MainWindow.Playlist.cs:386-390`, `kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11-14`). Only the row text and the header count remain.
-4. **Web drops outside the stage.** Only the stage handles `dragover`/`drop` (`ScreenView.tsx:461-466`). No handler was found for the side panel, so a file dropped on the playlist tab probably gets the browser's default action (opening the file and leaving the screen). Not tested.
-5. **Web drop of one non-media file as a copy.** When the current item needs a copy, a single dropped file of any type becomes that copy without a media check (`ScreenView.tsx:410`).
-6. **Web link dialog and Enter.** The first submit button in the form is **Open now**, so pressing Enter in the URL field most likely acts as Open now rather than Add (`ScreenView.tsx:1617-1625`). Not confirmed in a browser.
-7. **YouTube `ended` survives seeks.** The theatre clears `ended` only when the current item changes. If a viewer finishes, the host seeks back, and the others later finish, the screen advances while that viewer is mid-video (`kino/theatre/src/screen.ts:430-436`). Web also never re-sends `item.ended` for the same item id (`controller.ts:124`).
-8. **Windows link from the command line in a screen** is added with the whole URL as its name, without YouTube detection or the 260-character limit (`MainWindow.xaml.cs:401`). A long URL is rejected by the theatre; a YouTube URL becomes a plain link.
-9. **Windows "Added N files." toast** after a drop counts all dropped media, including files that were only matched (`MainWindow.Drop.cs:75`).
-10. **Windows "open before joining"** adds the file whenever the joiner may add and the playlist is empty, not only for the host of a new screen as the comment says (`MainWindow.xaml.cs:225-228`).
-11. **Web folder drops vs folder picks.** A picked folder also contributes its top-level subtitle files; a dropped folder contributes only media (`ScreenView.tsx:424-434` vs `:1636-1657`).
-12. **Open question:** whether libmpv's `ytdl` hook is active in the main Windows player (it isn't disabled there, only in the probe). If a `youtube-dl`/`yt-dlp` binary were present, a YouTube URL added as a plain link might play in libmpv. The code doesn't settle this.
-13. **Open question:** which item order Web uses when a drop mixes loose files and folders. Each folder's files are sorted, then `offerFiles` sorts all media again by name, so the final order is natural by file name across folders.
+1. **YouTube `ended` survives seeks.** The theatre clears `ended` only when the current item changes. If a viewer finishes, the host seeks back, and the others later finish, the screen advances while that viewer is mid-video (`kino/theatre/src/screen.ts:430-436`). Neither client re-sends `item.ended` for the same item id (`controller.ts:134`, `MainWindow.YouTube.cs:120-121`).
+2. **Windows link from the command line in a screen** is added with the whole URL as its name, without YouTube detection or the 260-character limit (`MainWindow.xaml.cs:409`). A long URL is rejected by the theatre; a YouTube URL becomes a plain link.
+3. **Windows "open before joining"** adds the file whenever the joiner may add and the playlist is empty, not only for the host of a new screen as the comment says (`MainWindow.xaml.cs:227-230`).
+4. **Web folder drops vs folder picks.** A picked folder also contributes its top-level subtitle files; a dropped folder contributes only media (`ScreenView.tsx:445-455` vs `:1670-1691`).
+5. **Open question:** whether libmpv's `ytdl` hook is active in the main Windows player (it isn't disabled there, only in the probe). If a `youtube-dl`/`yt-dlp` binary were present, a YouTube URL added as a plain link might play in libmpv. The code doesn't settle this.
+6. **Open question:** which item order Web uses when a drop mixes loose files and folders. Each folder's files are sorted, then `offerFiles` sorts all media again by name, so the final order is natural by file name across folders.
+
+Fixed on 2026-12-03:
+
+- Windows YouTube failures held the screen: Windows now sends `item.ended` once on an error, an invalid link or a missing WebView2 Runtime ([§10.2](#102-youtube)).
+- De-duplication could swallow a new file: only a file mapped to an item with the same name is skipped now; a length-only match is added ([§4.1](#41-files)).
+- Windows "Pick your file" prompt gone in production: the hint shows with the sync details off ([§9.2](#92-what-the-video-area-says)).
+- Web drops outside the stage: the whole `.screen` takes drops ([§7.2](#72-web)).
+- Web drop of one non-media file as a copy: only a video or audio file becomes your copy ([§7.2](#72-web)).
+- Web link dialog and Enter: Enter adds; **Open now** acts only on click ([§4.4](#44-links-and-youtube)).
+- Windows "Added N files." toast counted matched files: the toast now counts added and already-listed files apart ([§7.1](#71-windows)).

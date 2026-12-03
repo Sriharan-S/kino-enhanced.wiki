@@ -86,7 +86,11 @@ The order the web port followed, which worked:
 - **Sleep keeps the connection alive sometimes:** a tick more than 3 s late must run a full clock burst even if the
   socket never dropped.
 - **A missing runtime must not crash the app** (WebView2 on some Windows 10 PCs): check, explain, and keep local files
-  working.
+  working. A YouTube item that can't play on this device (no runtime, a player error, a bad link) must still send
+  `item.ended` once, or the whole screen waits at its end ([[Reference-Playlist-and-Media]]).
+- **One bad message must not end the connection:** skip a frame that doesn't parse (no `type`, a field of the wrong
+  kind) and contain an exception thrown while handling one; otherwise the session looks connected but hears nothing
+  ([[Reference-Protocol]]).
 - **Audio processing can't be undone on the web:** once a `<video>` goes through Web Audio it stays there; plan any
   volume boost around it.
 

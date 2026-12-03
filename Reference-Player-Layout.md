@@ -63,7 +63,7 @@ theme.
 (`kino-enhanced-web/src/ui/styles.css:327-331`). `.stage` is a grid of three rows (`auto 1fr auto`): `.topbar`,
 `.video-box`, `.controls`, on black (`styles.css:335-342`). The side panel (`aside.side`) is always shown. At a
 viewport width of 820 px or less the side panel moves under the stage: rows `minmax(260px, 62vh) 1fr`, the side panel
-at least 320 px tall, the volume slider 64 px wide (`styles.css:703-718`). The class `.screen.no-side`
+at least 320 px tall, the volume slider 64 px wide (`styles.css:727-742`). The class `.screen.no-side`
 (`styles.css:332`) exists but nothing uses it.
 
 The web has no solo mode: the player screen exists only inside a screen. Windows can also play a file alone (outside a
@@ -174,7 +174,7 @@ Grid with two columns (`*`, `Auto`), padding 16,6,12,6, column spacing 12, backg
 2. A row (spacing 8):
    - `SessionText`, 12, secondary colour. `"Not in a screen"` outside a screen; `"Reconnecting… (playback
      continues)"` while reconnecting; empty (collapsed) otherwise (`MainWindow.Chrome.cs:85-89`,
-     `MainWindow.xaml.cs:187-192`, `:260`).
+     `MainWindow.xaml.cs:189-194`, `:262`).
    - `SessionInfo` (only in a screen), spacing 8, in this order:
      1. `ViewersCountButton`: hyperlink button, 12, padding 0. Text `"{n} viewer"` / `"{n} viewers"`, where n is
         every viewer in the list, connected or not (`MainWindow.Chrome.cs:113-114`). Tooltip `"Show viewers"`. Click
@@ -192,7 +192,7 @@ Grid with two columns (`*`, `Auto`), padding 16,6,12,6, column spacing 12, backg
 | # | Element | Content | Accessible name | Tooltip | Visible / enabled |
 |---|---|---|---|---|---|
 | 1 | `ScreenSettingsButton` | icon `Settings` + text `Screen settings` (spacing 8) | `Screen settings` | `Invite and screen settings` | Visible in a screen when the viewer has `screen.settings` or `screen.invite` (`MainWindow.Chrome.cs:125-126`). Opens the screen page (section 17). |
-| 2 | `OpenButton` | icon `OpenFile` | `Open a file` | `Open a file` | Always (hidden in fullscreen). File picker, any type, starting in Videos. Solo: plays it. In a screen: offers it for matching and adds it if allowed (`MainWindow.xaml.cs:381-413`). |
+| 2 | `OpenButton` | icon `OpenFile` | `Open a file` | `Open a file` | Always (hidden in fullscreen). File picker, any type, starting in Videos. Solo: plays it. In a screen: offers it for matching and adds it if allowed (`MainWindow.xaml.cs:389-421`). |
 | 3 | `LobbyButton` | icon `Lobby` + text `Lobby`, or `Back to video` while a page covers the stage | (from content) | none | Always (hidden in fullscreen). Toggles between the video and the lobby without leaving the screen (`MainWindow.Lobby.cs:59`, `:79`). |
 | 4 | `LeaveButton` | icon `Leave` + text `Leave` | `Leave screen` | `Leave the screen` | In a screen only (hidden in fullscreen). Leaves and shows the lobby. |
 
@@ -201,7 +201,7 @@ Items 2 to 4 are in `AppButtons`, which is collapsed in fullscreen (`MainWindow.
 `AllowFocusOnInteraction="False"` so a click does not take keyboard focus (`MainWindow.xaml:20-28`). Disabled icon
 buttons stay flat (`ButtonBackgroundDisabled` and `ButtonBorderBrushDisabled` are transparent, `MainWindow.xaml:35-39`).
 
-### Web (`kino-enhanced-web/src/ui/ScreenView.tsx:468-505`)
+### Web (`kino-enhanced-web/src/ui/ScreenView.tsx:488-525`)
 
 Flex row, gap 8, padding 8 px 12 px, background `--panel`, 1 px bottom border `--line` (`styles.css:343-351`).
 
@@ -237,10 +237,10 @@ The web has no Open-a-file or Lobby button in the top bar.
 
 | | Windows | Web |
 |---|---|---|
-| Element | `VideoArea` border, black, column 0 of `StageGrid` (`MainWindow.xaml:106-107`). A native child window (`KinoVideoHost`) is kept exactly over it; libmpv renders into it (`kino-enhanced-windows/src/Kino.Player/VideoHost.cs:5-13`, `MainWindow.xaml.cs:353-361`). | `.video-box` (relative, overflow hidden). The shared `<video>` and the YouTube box are prepended into it (`ScreenView.tsx:98-118`, `:507`). |
-| Picture placement | libmpv properties from Picture and sound (`video-zoom`, `video-pan-*`, `video-aspect-override`, `keepaspect`, `panscan`) (`kino-enhanced-windows/src/Kino.Player/MpvPlayer.cs:127-138`). | The `<video>` is absolutely sized and placed from the picture settings, `object-fit: fill`, re-placed on box resize and video resize (`ScreenView.tsx:1236-1262`). |
+| Element | `VideoArea` border, black, column 0 of `StageGrid` (`MainWindow.xaml:106-107`). A native child window (`KinoVideoHost`) is kept exactly over it; libmpv renders into it (`kino-enhanced-windows/src/Kino.Player/VideoHost.cs:5-13`, `MainWindow.xaml.cs:361-369`). | `.video-box` (relative, overflow hidden). The shared `<video>` and the YouTube box are prepended into it (`ScreenView.tsx:114-134`, `:527`). |
+| Picture placement | libmpv properties from Picture and sound (`video-zoom`, `video-pan-*`, `video-aspect-override`, `keepaspect`, `panscan`) (`kino-enhanced-windows/src/Kino.Player/MpvPlayer.cs:127-138`). | The `<video>` is absolutely sized and placed from the picture settings, `object-fit: fill`, re-placed on box resize and video resize (`ScreenView.tsx:1268-1294`). |
 | libmpv input | `input-default-bindings=no`, `input-vo-keyboard=no`, `osc=no`, `osd-level=0`: libmpv draws no UI and takes no keys (`MpvPlayer.cs:55-58`). Any child windows libmpv creates are disabled every 200 ms so the host keeps the mouse (`VideoHost.cs:97-108`). | n/a |
-| YouTube | `YouTubeView` (WebView2) in the same cell, visible only while a YouTube item is current; the native video window is hidden meanwhile. Never takes the mouse or focus unless YouTube's own controls are on (`MainWindow.xaml:111-112`, `kino-enhanced-windows/src/Kino.App/MainWindow.YouTube.cs:31-51`). | `.yt-box` absolute, inset 0, black; its iframe has `pointer-events: none` unless `.native` (YouTube's controls on) (`styles.css:1088-1108`). |
+| YouTube | `YouTubeView` (WebView2) in the same cell, visible only while a YouTube item is current; the native video window is hidden meanwhile. Never takes the mouse or focus unless YouTube's own controls are on (`MainWindow.xaml:111-112`, `kino-enhanced-windows/src/Kino.App/MainWindow.YouTube.cs:31-51`). | `.yt-box` absolute, inset 0, black; its iframe has `pointer-events: none` unless `.native` (YouTube's controls on) (`styles.css:1114-1134`). |
 
 ---
 
@@ -253,7 +253,7 @@ Three columns (`Auto`, `*`, `Auto`), column spacing 12, padding 6,0. The bar its
 | Column | Element | Details |
 |---|---|---|
 | 1 | `ElapsedText` | `hh:mm:ss`, Consolas 13, primary colour, name `Elapsed`. Updated on each libmpv position event (or every 500 ms for YouTube). |
-| 2 | `SeekSlider` + `ChapterTicks` | WinUI slider, 0 to max(1, duration), step 0.1, no thumb tooltip, `AllowFocusOnInteraction=False`, name `Seek`. A seek is sent only when a real press on it ends (`PointerCaptureLost` after `PointerPressed`), never from losing capture alone (`MainWindow.xaml.cs:434-440`). Disabled in a screen without `playback.seek` (`MainWindow.xaml.cs:245`). |
+| 2 | `SeekSlider` + `ChapterTicks` | WinUI slider, 0 to max(1, duration), step 0.1, no thumb tooltip, `AllowFocusOnInteraction=False`, name `Seek`. A seek is sent only when a real press on it ends (`PointerCaptureLost` after `PointerPressed`), never from losing capture alone (`MainWindow.xaml.cs:442-448`). Disabled in a screen without `playback.seek` (`MainWindow.xaml.cs:247`). |
 | 3 | `TotalText` | `hh:mm:ss` of the duration, Consolas 13, secondary colour, name `Duration`. |
 
 **Time format:** whole seconds rounded down, `hh:mm:ss` always with hours; negative or unknown is `00:00:00`
@@ -271,9 +271,9 @@ on the thumb position for that time, left edge clamped to ≥ 0, bottom edge 2 D
 the duration is unknown and while the fullscreen bars are hidden. Pointer-to-time mapping:
 `clamp((x − 9) / (width − 18), 0, 1) × duration` (`Shortcuts.cs:93-108`).
 
-### Web (`ScreenView.tsx:794-838`)
+### Web (`ScreenView.tsx:826-870`)
 
-Flex row, gap 10 (`styles.css:552-556`). Elapsed `.time.mono` (0.85rem, muted, tabular numbers, label `Elapsed`), the
+Flex row, gap 10 (`styles.css:576-580`). Elapsed `.time.mono` (0.85rem, muted, tabular numbers, label `Elapsed`), the
 seek range in `.seek-wrap` (flex 1), duration `.time.mono.muted` (label `Duration`).
 
 - Seek: `<input type=range>` 0 to duration, step 0.1, `accent-color: --accent`. Disabled without `playback.seek`, with no
@@ -284,8 +284,8 @@ seek range in `.seek-wrap` (flex 1), duration `.time.mono.muted` (label `Duratio
 - Hover preview `.seek-preview`: 6 px above the bar (`bottom: calc(100% + 6px)`), centred on the thumb
   (`translateX(-50%)`), padding 2 px 6 px, radius 6, background `rgb(10 12 24 / 0.9)`, white, 0.8rem, z-index 8,
   no pointer events. Same priority as Windows (drag, then hover, then focus). Time only, no chapter. Not clamped at
-  the edges (`styles.css:569-581`). Thumb inset 16 px:
-  `clamp((x − 8) / (width − 16), 0, 1) × duration` (`kino-enhanced-web/src/core/media.ts:155-171`).
+  the edges (`styles.css:593-605`). Thumb inset 16 px:
+  `clamp((x − 8) / (width − 16), 0, 1) × duration` (`kino-enhanced-web/src/core/media.ts:170-186`).
 
 ---
 
@@ -293,7 +293,7 @@ seek range in `.seek-wrap` (flex 1), duration `.time.mono.muted` (label `Duratio
 
 Second row of the bottom bar. Windows: two columns (`*`, `Auto`), column spacing 8, each side a stack with spacing 2
 (`MainWindow.xaml:609-757`). Web: one flex row, gap 2, wraps when narrow, with a flexible spacer between the left and
-right groups (`styles.css:546-551`). Icon buttons are 20 × 20 icons. Windows: `PlayerButton` style (38 × 38 minimum,
+right groups (`styles.css:570-575`). Icon buttons are 20 × 20 icons. Windows: `PlayerButton` style (38 × 38 minimum,
 padding 9). Web: `.btn.icon.ghost` (padding 6 px 9 px, minimum width 36 px, transparent; on hover `--panel-2`
 background and `--line` border; disabled at 45% opacity) (`styles.css:107-122`).
 
@@ -301,10 +301,10 @@ background and `--line` border; disabled at 45% opacity) (`styles.css:107-122`).
 
 | # | Button | Icon | Windows name / tooltip | Web aria-label / title | Enabled (Windows) | Enabled (Web) |
 |---|---|---|---|---|---|---|
-| 1 | Play / pause | `Play` or `Pause` (shows what a click does) | `Play` / `Pause`; `Play (Space or K)` / `Pause (Space or K)` | same | Solo: always. In a screen: `playback.toggle` (`MainWindow.xaml.cs:244`). | `playback.toggle` and an item exists. |
+| 1 | Play / pause | `Play` or `Pause` (shows what a click does) | `Play` / `Pause`; `Play (Space or K)` / `Pause (Space or K)` | same | Solo: always. In a screen: `playback.toggle` (`MainWindow.xaml.cs:246`). | `playback.toggle` and an item exists. |
 | 2 | Back 10 s | `Back10` | `Back 10 seconds`; `Back 10 s (J)` | same | Solo: always. In a screen: `playback.seek` (`MainWindow.Chrome.cs:127`). | `playback.seek` and an item exists. |
 | 3 | Forward 10 s | `Forward10` | `Forward 10 seconds`; `Forward 10 s (L)` | same | as Back | as Back |
-| 4 | Previous item | `Previous` | `Previous item`; `Previous item (P)` | same | In a screen, `playback.skip` and the current item is not first (`kino-enhanced-windows/src/Kino.App/MainWindow.Playlist.cs:289-292`). Disabled solo. | `playback.skip` and index > 0. |
+| 4 | Previous item | `Previous` | `Previous item`; `Previous item (P)` | same | In a screen, `playback.skip` and the current item is not first (`kino-enhanced-windows/src/Kino.App/MainWindow.Playlist.cs:294-297`). Disabled solo. | `playback.skip` and index > 0. |
 | 5 | Next item | `Next` | `Next item`; `Next item (N)` | same | `playback.skip`, current item found and not last. | `playback.skip`, index ≥ 0 and not last. |
 | 6 | Mute | `VolumeHigh`, `VolumeLow` or `VolumeMuted` | `Mute` / `Unmute`; `Mute (M)` / `Unmute (M)` | same | Always. Left margin 8. | Always. Left margin 8 (`.gap-left`). |
 | 7 | Volume slider | (none) | name `Volume` | label `Volume` | Always. | Always. |
@@ -313,23 +313,23 @@ background and `--line` border; disabled at 45% opacity) (`styles.css:107-122`).
 The play icon and labels follow the screen's anchor in a screen (the local player may lag it) and the local player
 solo (`MainWindow.Chrome.cs:182-195`). Back and forward seek from the active player's position; for 2 s after a press
 the next press builds on its target, so quick presses add up (`kino-enhanced-windows/src/Kino.App/MainWindow.Player.cs:180-197`,
-`ScreenView.tsx:224-239`). Previous and next send `skip`.
+`ScreenView.tsx:240-255`). Previous and next send `skip`.
 
 ### Right group, in order
 
 | # | Button | Icon | Windows name / tooltip | Web aria-label / title | Behaviour and condition |
 |---|---|---|---|---|---|
-| 1 | Audio track | `AudioTrack` | `Audio track` / `Audio track` | `Audio track` / `Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)` | Windows: opens the audio menu (section 9), always enabled. Web: always disabled for files and links. During a YouTube item the web replaces it with a `settings`-icon toggle, aria-label `YouTube's controls`, title `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-pressed` (`ScreenView.tsx:914-933`). |
-| 2 | Subtitles | `Subtitles` | `Subtitles` / `Subtitles: source, timing, look` | `Subtitles` / `Subtitles: source, timing, look`, or `Subtitles: not for this item` | Windows: flyout, always enabled. Web: toggles the subtitles panel; disabled with no item or a YouTube item; class `on` while subtitles show. Contents: [[Reference-Subtitles-View-and-Storage]]. |
+| 1 | Audio track | `AudioTrack` | `Audio track` / `Audio track` | `Audio track` / `Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)` | Windows: opens the audio menu (section 9), always enabled. Web: always disabled for files and links. During a YouTube item the web replaces it with a `settings`-icon toggle, aria-label `YouTube's controls`, title `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-pressed`, class `on` (accent colour) while YouTube's controls are on (`ScreenView.tsx:946-965`). |
+| 2 | Subtitles | `Subtitles` | `Subtitles` / `Subtitles: source, timing, look` | `Subtitles` / `Subtitles: source, timing, look`, or `Subtitles: not for this item` | Windows: flyout, always enabled. Web: toggles the subtitles panel; disabled with no item or a YouTube item; class `on` (accent colour, `.controls .btn.icon.on`) while subtitles show. Contents: [[Reference-Subtitles-View-and-Storage]]. |
 | 3 | Chat | `Chat` + unread badge | `Chat` or `Chat, {n} unread` / `Chat` | `Open chat` or `Open chat, {n} unread` / `Open chat` | Windows: enabled in a screen only; opens or closes the side panel on Chat. Web: leaves fullscreen if needed, selects the Chat tab, clears unread. |
 | 4 | Playlist | `Playlist` | `Playlist` / `Playlist` | `Open playlist` / `Open playlist` | Windows: enabled in a screen only; opens or closes the side panel on Playlist. Web: leaves fullscreen if needed, selects Playlist. |
 | 5 | Picture and sound | `PictureAndSound` | `Picture and sound` / `Picture and sound: zoom, aspect, fit, sync offset` | `Picture and sound` / `Picture and sound: zoom, aspect, fit and personal sync offset`, `aria-expanded` | Section 8. Web: class `on` (accent colour) when the offset is not 0 or the picture is not default, and the offset shows after the icon as ` +120` / ` -80`. |
-| 6 | Fullscreen | `FullScreen` or `ExitFullScreen` | `Fullscreen` / `Fullscreen (F)`; in fullscreen `Exit fullscreen` / `Exit fullscreen (F or Esc)` (`MainWindow.Chrome.cs:408-410`) | always `Fullscreen` / `Fullscreen (F)`; only the icon changes (`ScreenView.tsx:956-958`) | Toggles fullscreen. |
+| 6 | Fullscreen | `FullScreen` or `ExitFullScreen` | `Fullscreen` / `Fullscreen (F)`; in fullscreen `Exit fullscreen` / `Exit fullscreen (F or Esc)` (`MainWindow.Chrome.cs:408-410`) | always `Fullscreen` / `Fullscreen (F)`; only the icon changes (`ScreenView.tsx:988-990`) | Toggles fullscreen. |
 
 **Unread badge.** Windows: a WinUI `InfoBadge` with the count, top right of the chat icon (margin 0,−7,−9,0),
 collapsed at 0 (`MainWindow.xaml:706-707`). The Chat tab reads `Chat ({n})`. Web: `.dot-count` at the button's top
 right, 16 px tall, minimum width 16, `--accent` background, white, 0.65rem; shows `99+` above 99
-(`styles.css:594-605`). The Chat tab shows the same count as a pill (section 10). What counts as unread:
+(`styles.css:618-629`). The Chat tab shows the same count as a pill (section 10). What counts as unread:
 [[Reference-Chat-and-Notices]].
 
 ---
@@ -338,11 +338,11 @@ right, 16 px tall, minimum width 16, `--accent` background, white, 0.65rem; show
 
 | | Windows | Web |
 |---|---|---|
-| Slider | 100 wide, 0 to 200, default 100, thumb tooltip on, `AllowFocusOnInteraction=False` (`MainWindow.xaml:639-641`). | 90 px (64 px at ≤ 820 px), 0 to 1, step 0.05 (`ScreenView.tsx:893-905`). Shows 0 while muted. |
+| Slider | 100 wide, 0 to 200, default 100, thumb tooltip on, `AllowFocusOnInteraction=False` (`MainWindow.xaml:639-641`). | 90 px (64 px at ≤ 820 px), 0 to 1, step 0.05 (`ScreenView.tsx:925-937`). Shows 0 while muted. |
 | Boost | Above 100 needs a one-time yes. Dragging past 100 snaps back to 100 and opens `BoostFlyout` on the slider: title `Boost volume above 100%?` (BodyStrong), text `Going above 100% can distort the sound and, at high levels, damage your hearing or speakers. Turn your system volume down first.`, buttons `Allow up to 200%` (accent) and `Not now`, max width 300, spacing 10. Accept saves the choice and sets 120 (`MainWindow.xaml:642-654`, `MainWindow.Player.cs:136-162`). YouTube gets min(100, value). | None; maximum 100%. |
 | Mute | A separate flag; the slider keeps its value. | `video.muted`. Dragging to 0 mutes; dragging above 0 unmutes. |
 | Icon | `VolumeMuted` if muted or value ≤ 0; `VolumeLow` below 50; else `VolumeHigh` (`MainWindow.Chrome.cs:197-204`). | `volumeMuted` if muted or 0; `volumeLow` below 0.5; else `volumeHigh`. |
-| ↑ / ↓ | ±5, top 100 (200 once boost is accepted), bottom 0. Does not change mute (`MainWindow.Chrome.cs:539-542`). | ±0.05, 0 to 1. ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:368-375`). |
+| ↑ / ↓ | ±5, top 100 (200 once boost is accepted), bottom 0. Does not change mute (`MainWindow.Chrome.cs:545-548`). | ±0.05, 0 to 1. ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:386-393`). |
 | Saved | Volume in local prefs; mute not saved. | Volume saved; mute not saved. |
 
 ---
@@ -369,10 +369,10 @@ spacing 8, top to bottom:
 
 The personal offset is part of the per-file view settings on Windows.
 
-### Web popover (`ScreenView.tsx:973-1045`, `:1118-1195`)
+### Web popover (`ScreenView.tsx:1005-1077`, `:1150-1227`)
 
 `.offset-pop.card`, `role="dialog"`, label `Picture and sound`: absolute, right edge on the button's right, bottom edge
-8 px above the button, width 320, padding 12, gap 8, shadow, z-index 20 (`styles.css:916-959`). It opens and closes
+8 px above the button, width 320, padding 12, gap 8, shadow, z-index 20 (`styles.css:940-985`). It opens and closes
 only with its button (no outside click, no Esc). Top to bottom:
 
 1. Picture panel, only when there is an item and it is not YouTube:
@@ -416,11 +416,11 @@ rebuilt each time it opens.
 | Position | Right column of the stage, beside the video, never over it (`MainWindow.xaml:98-103`, `:114-281`). | Right column of `.screen`, beside the whole stage (top bar to bottom bar); under it at ≤ 820 px. |
 | Width | 290 DIP when open, 0 when closed (`kino-enhanced-windows/src/Kino.App/MainWindow.Viewers.cs:10`). | 340 px. |
 | Look | Padding 12,4,12,8, row spacing 6, `LayerFillColorDefaultBrush`. | `--panel`, 1 px left border `--line`. |
-| Tabs | `SelectorBar`: `Viewers`, `Playlist`, `Chat` (the last reads `Chat ({n})` with unread). Viewers is selected at start. | Buttons in `.tabs` (flex, equal width, padding 10, muted; active: text colour and 2 px `--accent` underline): `Viewers ({connected})`, `Playlist ({items})`, `Chat` plus an unread pill (18 px, `--accent` background, `99+` cap) (`ScreenView.tsx:688-704`, `styles.css:632-648`, `:722-732`). |
+| Tabs | `SelectorBar`: `Viewers`, `Playlist`, `Chat` (the last reads `Chat ({n})` with unread). Viewers is selected at start. | Buttons in `.tabs` (flex, equal width, padding 10, muted; active: text colour and 2 px `--accent` underline): `Viewers ({connected})`, `Playlist ({items})`, `Chat` plus an unread pill (18 px, `--accent` background, `99+` cap) (`ScreenView.tsx:720-736`, `styles.css:656-672`, `:746-756`). |
 | Initially | Closed. | Open, on Viewers. |
 | Open / close | The viewers count, Chat and Playlist buttons call `OpenSideTab`: if the panel is open on that tab it closes; otherwise it opens on that tab (`MainWindow.Chrome.cs:150-162`). A chat pop-up opens it on Chat without toggling. Selecting Chat clears unread and focuses the message box. | Always open; the buttons only select a tab. |
-| Fullscreen | Entering fullscreen closes it and remembers the width; leaving restores it (`MainWindow.Chrome.cs:381-382`, `:403`). The Chat and Playlist buttons and the viewers link still open it while fullscreen: the video narrows and the bars follow the video's width. | Not visible (it is outside the fullscreen element). The Chat and Playlist buttons leave fullscreen first (`ScreenView.tsx:205-209`). |
-| Leaving a screen | Closes (`MainWindow.xaml.cs:261`). | The whole view unmounts. |
+| Fullscreen | Entering fullscreen closes it and remembers the width; leaving restores it (`MainWindow.Chrome.cs:381-382`, `:403`). The Chat and Playlist buttons and the viewers link still open it while fullscreen: the video narrows and the bars follow the video's width. | Not visible (it is outside the fullscreen element). The Chat and Playlist buttons leave fullscreen first (`ScreenView.tsx:221-225`). |
+| Leaving a screen | Closes (`MainWindow.xaml.cs:263`). | The whole view unmounts. |
 
 Tab contents: [[Reference-People-and-Roles]] (Viewers), [[Reference-Playlist-and-Media]] (Playlist),
 [[Reference-Chat-and-Notices]] (Chat).
@@ -437,16 +437,16 @@ Both clients: the top bar sits above the video and the bottom bar below it; both
 
 | | Windows | Web |
 |---|---|---|
-| What goes fullscreen | The window (`AppWindowPresenterKind.FullScreen`) (`MainWindow.Chrome.cs:372-413`). | The `.stage` element (`requestFullscreen`), so the side panel and anything outside the stage are not shown (`ScreenView.tsx:241-244`). |
+| What goes fullscreen | The window (`AppWindowPresenterKind.FullScreen`) (`MainWindow.Chrome.cs:372-413`). | The `.stage` element (`requestFullscreen`), so the side panel and anything outside the stage are not shown (`ScreenView.tsx:257-260`). |
 | Ways in | Fullscreen button, F, F11, double-click on the video. | Fullscreen button, F, double-click on the picture. |
-| Ways out | Same, plus Esc. Opening the lobby, roles or screen-settings page also leaves fullscreen (`MainWindow.Lobby.cs:45`). | Same, plus Esc (the browser handles it). Chat and Playlist buttons leave fullscreen. |
+| Ways out | Same, plus Esc. Opening the lobby, roles or screen-settings page also leaves fullscreen (`MainWindow.Lobby.cs:45`). | Same, plus Esc (the browser handles it). Chat and Playlist buttons leave fullscreen. Opening a dialog (Screen settings, Invite, Roles, Add a link) leaves fullscreen too, because dialogs are drawn outside `.stage` (`ScreenView.tsx:84-89`). |
 | On entry | Side panel closed; if a page covers the stage, back to the video; both bars removed from `Root` and put in `TopBarPopup` / `BottomBarPopup`; `AppButtons` collapsed; bars get the gradient; bars shown and the hide countdown starts. | `.stage` becomes `display: block`, the video box fills it, the bars become absolute (top 0 / bottom 0, z-index 4), no borders, text `#e8eaf6`. |
 | On exit | Bars back in rows 0 and 2 with `#FF161616`, `AppButtons` visible, side width restored, minimum size re-applied, pointer shown. | CSS returns to the windowed layout. |
 | Keyboard focus | After the switch, focus goes to the play button unless something in the bars or side panel has it (`MainWindow.Chrome.cs:332-337`). | Unchanged. |
 
 ### Gradient shade
 
-| | Windows (`MainWindow.Chrome.cs:416-423`) | Web (`styles.css:501-510`) |
+| | Windows (`MainWindow.Chrome.cs:416-423`) | Web (`styles.css:517-526`) |
 |---|---|---|
 | Top bar | Black at alpha 200 (`#C8000000`) at the top edge, alpha 120 (`#78000000`) at 60%, transparent at the bottom of the bar. | `linear-gradient(rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.45) 60%, rgb(0 0 0 / 0))`, plus 28 px extra bottom padding. |
 | Bottom bar | The same, mirrored: darkest at the bottom edge. | `linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.45) 40%, rgb(0 0 0 / 0.8))`, plus 28 px extra top padding. |
@@ -455,14 +455,14 @@ Both clients: the top bar sits above the video and the bottom bar below it; both
 
 | Rule | Windows | Web |
 |---|---|---|
-| Delay | 3000 ms without input (`HideControlsAfterMs`, `MainWindow.Chrome.cs:29`). | 3000 ms (`HIDE_CONTROLS_MS`, `ScreenView.tsx:53`). |
-| How it is checked | A 200 ms timer reads the cursor position; any movement counts as input (`MainWindow.Chrome.cs:488-502`). A failed cursor read (locked or disconnected desktop) counts as no movement. | A timer set by each input; when it fires and the bars must stay, it checks again every 1000 ms (`ScreenView.tsx:305-320`). |
-| Hide only if | Fullscreen, controls shown, 3 s since the last input, playing, no flyout open (Picture and sound, Subtitles, Audio, Boost), the video page is shown, and the pointer is not over either bar. | Fullscreen on the stage, playing, the pointer's last position was not on `.topbar` or `.controls`, and the Picture and sound popover is not open. |
+| Delay | 3000 ms without input (`HideControlsAfterMs`, `MainWindow.Chrome.cs:29`). | 3000 ms (`HIDE_CONTROLS_MS`, `ScreenView.tsx:62`). |
+| How it is checked | A 200 ms timer reads the cursor position; any movement counts as input (`MainWindow.Chrome.cs:488-508`). A failed cursor read (locked or disconnected desktop) counts as no movement. | A timer set by each input; when it fires and the bars must stay, it checks again every 1000 ms (`ScreenView.tsx:323-338`). |
+| Hide only if | Fullscreen, controls shown, 3 s since the last input, playing, no flyout open (Picture and sound, Subtitles, Audio, Boost), the video page is shown, and the pointer is not over either bar. | Fullscreen on the stage, playing, the pointer's last position was not on `.topbar` or `.controls`, and neither the Picture and sound popover (`.offset-pop`) nor the Subtitles panel (`.subs-pop`) is open (`ScreenView.tsx:333`). |
 | Fade out | Opacity to 0 over 200 ms (100 ms with Windows animations off); then the popups close. | `opacity: 0; pointer-events: none`, 200 ms ease (100 ms with reduced motion). |
 | Fade in | Opacity to 1 over 100 ms. | 200 ms ease (100 ms with reduced motion). |
-| Pointer | Hidden over the video window while the bars are hidden (`VideoHost.CursorHidden`, takes effect immediately) (`VideoHost.cs:77-86`). | `cursor: none !important` on the stage and every descendant while idle (`styles.css:528-531`). |
-| Brought back by | Any cursor movement, a click on the video, any key that is not typed into a text field, a flyout opening or closing (`MainWindow.Chrome.cs:442-457`, `:530`). | `pointermove` or `pointerdown` on the stage, any key outside text entry, entering or leaving fullscreen, and the screen pausing (anyone pauses, or the item ends) (`ScreenView.tsx:321-341`, `:352`). |
-| A tap while hidden | Shows the bars and is also a click (play/pause after 300 ms). | Only brings the bars back; it does not play or pause (`ScreenView.tsx:262-265`, `:331`). |
+| Pointer | Hidden over the video window while the bars are hidden (`VideoHost.CursorHidden`, takes effect immediately) (`VideoHost.cs:77-86`). | `cursor: none !important` on the stage and every descendant while idle (`styles.css:552-555`). |
+| Brought back by | Any cursor movement, a click on the video, any key that is not typed into a text field, a flyout opening or closing (`MainWindow.Chrome.cs:442-457`, `:536`), and the screen pausing: the 200 ms timer shows the hidden bars whenever nothing is playing on the video page, so they come back and stay while paused (`MainWindow.Chrome.cs:492-497`). | `pointermove` or `pointerdown` on the stage, any key outside text entry, entering or leaving fullscreen, and the screen pausing (anyone pauses, or the item ends) (`ScreenView.tsx:339-359`, `:370`). |
+| A tap while hidden | Shows the bars and is also a click (play/pause after 300 ms). | Only brings the bars back; it does not play or pause (`ScreenView.tsx:278-281`, `:349`). |
 | Seek preview | Closed when the bars hide. | Part of the bar; hidden with it. |
 
 ---
@@ -471,9 +471,9 @@ Both clients: the top bar sits above the video and the bottom bar below it; both
 
 | | Windows | Web |
 |---|---|---|
-| Single click | After 300 ms with no second click, play/pause (for everyone, with `playback.toggle`; solo, the local player). Also takes keyboard focus out of a text field to the play button (`MainWindow.Chrome.cs:302-315`). | After 250 ms with no second click, play/pause, if there is an item and `playback.toggle` (`ScreenView.tsx:248-277`). |
-| Double click | Cancels the pending click and toggles fullscreen; does not play or pause (`MainWindow.Chrome.cs:317-321`). | Same (`ScreenView.tsx:507`). |
-| Where it counts | Left button on the native video window (`WM_LBUTTONUP`, `WM_LBUTTONDBLCLK`; the release ending a double-click is swallowed) (`VideoHost.cs:126-143`). For YouTube, `Tapped` / `DoubleTapped` on `VideoArea` under the view. | The `<video>` element, or inside `.yt-box` / `.video-box` but not on a banner, overlay, toast stack or button (`ScreenView.tsx:250-258`). |
+| Single click | After 300 ms with no second click, play/pause (for everyone, with `playback.toggle`; solo, the local player). Also takes keyboard focus out of a text field to the play button (`MainWindow.Chrome.cs:302-315`). | After 250 ms with no second click, play/pause, if there is an item and `playback.toggle` (`ScreenView.tsx:264-293`). |
+| Double click | Cancels the pending click and toggles fullscreen; does not play or pause (`MainWindow.Chrome.cs:317-321`). | Same (`ScreenView.tsx:527`). |
+| Where it counts | Left button on the native video window (`WM_LBUTTONUP`, `WM_LBUTTONDBLCLK`; the release ending a double-click is swallowed) (`VideoHost.cs:126-143`). For YouTube, `Tapped` / `DoubleTapped` on `VideoArea` under the view. | The `<video>` element, or inside `.yt-box` / `.video-box` but not on a banner, overlay, toast stack or button (`ScreenView.tsx:266-274`). |
 | With YouTube's controls on | The view takes the mouse, so Kino's click and double-click do not fire over it. | The iframe takes the mouse; same effect. |
 
 ---
@@ -502,17 +502,17 @@ Letters are case-insensitive. A held toggle key is swallowed (no action, default
 
 - Any of Ctrl, Alt or Windows (web: Ctrl, Alt, Meta) is down. Shift is not checked.
 - Focus is in text entry or a drop-down. Windows: `TextBox`, `PasswordBox`, `NumberBox`, `AutoSuggestBox`,
-  `RichEditBox`, `ComboBox`, `ComboBoxItem` (`MainWindow.Chrome.cs:568-569`). Web: `textarea`, `select`,
+  `RichEditBox`, `ComboBox`, `ComboBoxItem` (`MainWindow.Chrome.cs:574-575`). Web: `textarea`, `select`,
   `contenteditable`, and any `input` except range, checkbox, radio, button, submit, reset, colour and file
   (`shortcuts.ts:66-82`).
 - A focused button, switch or tab keeps Space and Enter. Windows: `ButtonBase`, `ToggleSwitch`. Web: checkbox and
   button-like inputs, `button`, `a[href]`, `summary`, roles `button`, `menuitem`, `menuitemcheckbox`, `tab`, `switch`.
 - A focused list, menu, radio group or a slider other than the seek bar keeps ←, →, ↑, ↓, Home, Space and Enter.
   Windows: `ListViewBase`, `SelectorItem`, `SelectorBarItem` (the side tabs), `RadioButton`, `MenuFlyoutItemBase`,
-  any `Slider` but the seek bar (`MainWindow.Chrome.cs:552-557`). Web: radio inputs, range inputs other than the seek
+  any `Slider` but the seek bar (`MainWindow.Chrome.cs:558-563`). Web: radio inputs, range inputs other than the seek
   bar, roles `listbox`, `option`, `menu`, `radiogroup`, `slider`.
 - The seek bar counts as "nothing in particular": arrows on a focused seek bar are the 5 s shortcuts, not slider steps.
-- **Web only:** no shortcut while any `.dialog` is open (`ScreenView.tsx:349`).
+- **Web only:** no shortcut while any `.dialog` is open (`ScreenView.tsx:367`).
 - **Windows only:** keys are read on the way down (`PreviewKeyDown`) on `Root`, `TopBar` and `TransportBar` (the bars
   are outside `Root` in fullscreen) (`MainWindow.Chrome.cs:74-75`). Flyout contents are outside these trees, so keys
   typed inside a flyout are not shortcuts.
@@ -538,20 +538,20 @@ fullscreen bar while it shows, and 0 otherwise.
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
 | Toasts | Bottom centre, lifted above the chat pop-ups when they would overlap. | Bottom right, in `.corner-stack` above the chat pop-ups. | [[Reference-Chat-and-Notices]] |
 | Chat pop-ups | Bottom right: 16 from the right and the bottom (+ bottom inset). | Bottom right, under the toasts in `.corner-stack`, 12 px from the right and bottom. Pushed up 96 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
-| Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across. Not moved for fullscreen bars or pop-ups. | [[Reference-Chat-and-Notices]] |
-| Bottom banners (web) | n/a | Centred `.banner.bottom`: notice and mismatch at 12 px, format warning at 60 px, resume offer at 108 px from the bottom. Pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
-| Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
+| Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across; 108 px above it while fullscreen bars show. Not moved for pop-ups. | [[Reference-Chat-and-Notices]] |
+| Bottom banners (web) | n/a | One centred column `.bottom-banners`, 12 px from the bottom, gap 6 px, so several stack instead of overlapping. Top to bottom (DOM order): controller notice, resume offer, format warning, length mismatch. Hidden when empty. The whole column is pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
+| Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay, shown even with the sync details off) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
 | Subtitles | Drawn by libmpv inside the video. | `.subs-layer` 5% from the sides, 7% from the bottom; 7% + 90 px while fullscreen bars show. | [[Reference-Subtitles-View-and-Storage]] |
 | Seek preview | Above the seek bar (section 5). | Above the seek bar (section 5). | this page |
 
 Windows recomputes every position in `LayoutOverlays` when the video area resizes, the bars show or hide, a pop-up
-changes size, or a toast or notice opens (`MainWindow.xaml.cs:353-371`). Positions jump; they are not animated. The
-web moves banners, the corner stack and subtitles with fixed offsets and a 200 ms `translate` transition
-(`styles.css:516-527`, `:1121-1123`).
+changes size, or a toast or notice opens (`MainWindow.xaml.cs:361-379`). Positions jump; they are not animated. The
+web moves banners, the bottom-banner column, the corner stack and subtitles with fixed offsets and a 200 ms `translate` transition, and floating reactions with a 200 ms transition on `bottom`
+(`styles.css:532-544`, `:1147-1149`).
 
 ### 14.2 Shared styling details
 
-**Windows notice** (`MainWindow.xaml:529-541`, `kino-enhanced-windows/src/Kino.App/MainWindow.Notices.cs:34-71`):
+**Windows notice** (`MainWindow.xaml:529-541`, `kino-enhanced-windows/src/Kino.App/MainWindow.Notices.cs:41-82`):
 border `#E0202020`, corner radius 10, padding 16,10, minimum width 280. Stack, spacing 8: `NoticeText` (white, 15,
 wraps at 360), `NoticeDetail` (`#CCFFFFFF`, 12), then a button row (spacing 8): `✅ Ready`, `❌ Not yet`,
 `Resume anyway`. The hold has priority over the ready check. Texts:
@@ -561,9 +561,9 @@ wraps at 360), `NoticeDetail` (`#CCFFFFFF`, 12), then a button row (spacing 8): 
   `{ready} of {present} ready · {s} s`. The two answer buttons hide after you answer.
 - Ready check finished, for 5 s: `✅ Everyone is ready` or `Ready check: {ready} of {present} ready`.
 
-**Web banner** (`styles.css:433-452`): centred, max width `100% − 24px`, padding 8 px 14 px, radius 10, `--panel`
+**Web banner** (`styles.css:433-468`): centred, max width `100% − 24px`, padding 8 px 14 px, radius 10, `--panel`
 background, 1 px `--line` border, shadow, flex gap 10, z-index 5. Hold: `⏸ Waiting for {names}` and a small
-`Resume anyway` button with `playback.toggle` (`ScreenView.tsx:508-517`). Ready check
+`Resume anyway` button with `playback.toggle` (`ScreenView.tsx:528-537`). Ready check
 (`kino-enhanced-web/src/ui/Ready.tsx:17-78`): `{by} asks: ready?` (by in bold) and muted `{n} of {m} ready · {s} s`,
 then buttons `Ready` and `Not yet`; the chosen one is primary and `aria-pressed`; both stay so the answer can change.
 Result for 5 s: `Everyone is ready` or `Ready check: {n} of {m} ready`.
@@ -575,9 +575,9 @@ min(380, max(200, video width − 32)), left = max(16, (width − stack width)/2
 most 3 (the oldest goes). The same text again replaces the old one. If the chat pop-ups are shown and the toast
 stack's right edge is past `popsLeft − 8`, the stack is lifted by the pop-ups' height + 8 (`MainWindow.Toasts.cs:85-94`).
 
-**Web toasts** (`ScreenView.tsx:120-124`, `styles.css:464-480`): in `.corner-stack` (absolute, right 12, bottom 12,
+**Web toasts** (`ScreenView.tsx:136-140`, `styles.css:480-496`): in `.corner-stack` (absolute, right 12, bottom 12,
 z-index 7, grid aligned right, gap 6, max width min(340 px, 100% − 24 px)), above the chat pop-ups. Each: padding 8 px
-12 px, radius 8, `--panel`, `--line` border, shadow, 0.9rem, max width 320. 5 s each; at most 4 at once.
+12 px, radius 8, `--panel`, `--line` border, shadow, 0.9rem, max width 320. 5 s each; at most 3 at once.
 
 **Windows chat pop-ups** (`kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:239-359`): a right-aligned stack,
 spacing 6, measured at width 360; newest at the bottom; at most 3; 6 s (a GIF 8 s). Text card: border `#D8181A26`,
@@ -587,7 +587,7 @@ name on a `#8C000000` tag (radius 6, padding 6,1, margin 6) at bottom left, a `�
 a button with tooltip `Open chat`: it clears the pop-ups and opens the side panel on Chat. Mute tooltip:
 `Mute pop-ups from {name} (their messages stay in the chat)`.
 
-**Web chat pop-ups** (`ScreenView.tsx:1051-1089`, `styles.css:1205-1300`): `.chat-pops` grid aligned right, gap 6;
+**Web chat pop-ups** (`ScreenView.tsx:1083-1121`, `styles.css:1231-1326`): `.chat-pops` grid aligned right, gap 6;
 text card padding 6 6 6 10, background `rgb(10 12 24 / 0.82)`, text `#e8eaf6`, card radius 12, 3-line clamp; GIF
 alone (max 200 × 150, radius 10), name tag at bottom left (`rgb(0 0 0 / 0.55)`, radius 6); the `mute` icon button
 (16 px) shows on GIFs only on hover or focus. Entry animation `pop-in` 160 ms (from opacity 0, 8 px right); none with
@@ -596,39 +596,45 @@ reduced motion. Same tooltips as Windows; a GIF from a link that is not allowed 
 **Floating reactions.** Windows (`MainWindow.Chat.cs:147-217`): each is its own 120 × 120 windowed popup that ignores
 the mouse; emoji 38, name under it (12, white on `#8C000000`, radius 6, padding 6,1, ellipsis). Opacity 0 → 1 by
 0.3 s, 1 until 2.4 s, 0 at 3 s; rises 40 DIP with quadratic ease-out over 3 s when Windows animations are on. Web
-(`styles.css:848-902`): `.reactions-layer` (inset 0, no pointer events, z-index 4); emoji 2.4rem, name 0.75rem white
+(`styles.css:872-926`): `.reactions-layer` (inset 0, no pointer events, z-index 4); emoji 2.4rem, name 0.75rem white
 on `rgb(0 0 0 / 0.55)`; `float-up` 3 s ease-out: opacity 0 → 1 at 10%, 1 until 80%, then 0 while rising 55% of its own
-height; fade only with reduced motion. Both: at most 6 at once; hidden senders skipped.
+height; fade only with reduced motion. In fullscreen while the bars show, `.float-reaction` sits at `bottom: 108px` instead of 12 px, with a 200 ms `ease` transition (`styles.css:545-551`). Both: at most 6 at once; hidden senders skipped.
 
-**Windows drop hint** (`MainWindow.xaml:556-562`, `kino-enhanced-windows/src/Kino.App/MainWindow.Drop.cs:88-123`): border
+**Windows drop hint** (`MainWindow.xaml:556-562`, `kino-enhanced-windows/src/Kino.App/MainWindow.Drop.cs:92-127`): border
 `#E8202020`, radius 12, padding 24,14, 2 px accent border; text white, 18, SemiBold, centred, wraps at 420. Captions
 from `DropPlan` (`kino-enhanced-windows/src/Kino.Core/Media/DropPlan.cs:29-36`): `No video or audio files here` (hint
 at 70% opacity), `Play {file} here`, `Use as your copy of {item}`, `Add to the playlist` / `Add {n} files to the
 playlist`, `Match with the playlist` / `Match {n} files with the playlist`. It hides 200 ms after the drag leaves (so
 moving between drop targets doesn't flicker). Outside the video, the drag's own caption shows the same text.
 
-**Web drop overlay** (`ScreenView.tsx:614-618`, `styles.css:428-432`): full area, 3 px dashed `--accent` border,
-`rgb(10 14 40 / 0.8)`, no pointer events; heading `Drop to use as your copy`, `Drop to add to the playlist` or
-`Drop to match files`. Shown while anything is dragged over the stage (bars included).
+**Web drop overlay** (`ScreenView.tsx:476-486`, `:637-650`, `styles.css:428-432`): full area of the video, 3 px dashed
+`--accent` border, `rgb(10 14 40 / 0.8)`, no pointer events; heading `Drop to use as your copy` (the current item needs
+your copy and one thing is dragged), else with add permission `Drop to add {n} to the playlist` (several) or `Drop to
+add to the playlist`, else `Drop to match with the playlist`. The count is `dataTransfer.items.length`, so a folder
+counts as one. Shown while files are dragged anywhere over `.screen` (the stage, its bars and the side panel); drags
+without files (a playlist row, text) are ignored.
 
 ### 14.3 Sync overlay (Windows) and sync readout (Web)
 
-**Windows** (`MainWindow.xaml:565-573`, `MainWindow.xaml.cs:320-330`): border `#B0202020`, radius 8, padding 12,8.
-Title (white, SemiBold) and text (`#DDFFFFFF`, Consolas). Shown only while `Show sync details over the video` is on
-and the video page shows.
+**Windows** (`MainWindow.xaml:565-573`, `MainWindow.xaml.cs:322-338`): border `#B0202020`, radius 8, padding 12,8.
+Title (white, SemiBold) and text (`#DDFFFFFF`, Consolas). Shown on the video page while `Show sync details over the
+video` is on, and also, in a screen, whenever there is a hint line for the viewer (`UpdateOverlayPopup`,
+`MainWindow.xaml.cs:454-458`). With the sync details off, only the hint line shows: the title is collapsed and the
+numbers line is left out (`MainWindow.xaml.cs:332-336`).
 
 | State | Title | Text |
 |---|---|---|
 | Not in a screen | `Kino` | `Open a file or join a screen` |
 | Item changed | `Now playing: {item}` | (unchanged until the next status) |
 | Reconnecting | `Reconnecting…` | (unchanged) |
-| Each sync status | `Host · {zone}` or `Viewer · {zone}` (the zone's enum name, for example `InSync`, `Correcting`, `NoFile`; a correcting drift under the catching threshold reads `InSync`) | Optional hint line, then `drift +0.000 s · 1.0000× · rtt 42 ms` |
+| Each sync status | `Host · {zone}` or `Viewer · {zone}`, the zone in words (`ZoneText`, `MainWindow.xaml.cs:461-474`): `In sync`, `Catching up`, `Jumping`, `Buffering`, `Leading`, `Paused`, `Starting`, `Settling`, `Waiting for others`, `No file`, else `Idle`. A correcting drift under the catching threshold reads `In sync` | Optional hint line, then `drift +0.000 s · 1.0000× · rtt 42 ms`. With the sync details off: the hint line only |
 
-Hint lines (`MainWindow.Playlist.cs:386-395`): `Pick your file for “{item}” (Playlist tab), or drop it here` (no file
+Hint lines (`MainWindow.Playlist.cs:391-400`): `Pick your file for “{item}” (Playlist tab), or drop it here` (no file
 matched), `Loading “{item}”…`, `Your copy has ended. Waiting for the others…`, `⚠ Your file's length differs from the
-host's`. On Windows this overlay is the only place the "pick your file" hint appears over the video.
+host's`. On Windows this overlay is the only place the "pick your file" hint appears over the video; it shows whether
+or not the sync details are on.
 
-**Web** (`ScreenView.tsx:906-912`, `:1304-1330`): `.sync-readout`, 0.8rem, muted, tabular numbers, in the bottom bar.
+**Web** (`ScreenView.tsx:938-944`, `:1336-1362`): `.sync-readout`, 0.8rem, muted, tabular numbers, in the bottom bar.
 Text by zone: `● In sync`, `◐ Catching up`, `↷ Jumping`, `… Buffering`, `● Leading` (host), `Paused`, `Starting…`,
 `Settling`, `Waiting for others`, `No file`. With details on, ` · {±n} ms` is added for in sync, correcting, host and
 settling, and ` · {rate}%` when the rate is not 1. With details off, the readout is hidden while in sync or leading.
@@ -636,7 +642,7 @@ settling, and ` · {rate}%` when the rate is not 1. With details off, the readou
 ### 14.4 Web centre overlays
 
 `.overlay` (`styles.css:412-427`): absolute, inset 0, centred box (max width 460), padding 16, text `#e8eaf6`,
-background `rgb(5 6 14 / 0.72)`. One at a time, first match wins (`ScreenView.tsx:520-587`):
+background `rgb(5 6 14 / 0.72)`. One at a time, first match wins (`ScreenView.tsx:540-607`):
 
 1. No item, may add: `Pick something to watch`, `Open a video file from this device (or drop it here), or paste a link.
    Everyone plays their own copy.`, buttons `Open files…` (primary, with `playlist.add`) and `Add a link…` (with
@@ -671,7 +677,7 @@ cannot draw over it (`VideoHost.cs:5-13`). Rules that follow:
 - Every overlay over the video is a `Popup` with `ShouldConstrainToRootBounds="False"`, which WinUI renders in its own
   window above the video. The same holds for the flyouts on the bar buttons and the fullscreen bars.
 - Positions are computed by hand from `VideoArea`'s position in the window; the native window is sized in physical
-  pixels (DIP × `RasterizationScale`, rounded) and kept on top of its siblings (`MainWindow.xaml.cs:356-361`,
+  pixels (DIP × `RasterizationScale`, rounded) and kept on top of its siblings (`MainWindow.xaml.cs:364-369`,
   `VideoHost.cs:89-91`).
 - Margins from the video's edges: 16 for the sync overlay, toasts and chat pop-ups; 24 from the top for the notice and
   the drop hint; 12 from the bottom for reactions. In fullscreen, the visible bars' heights are added
@@ -718,9 +724,9 @@ z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.cs
 | | Windows | Web |
 |---|---|---|
 | Version | `VersionText` at the bottom of the lobby's right column: `Kino {version}`, or `Kino {version} · {new} available` (12, 55% opacity, top margin 8) (`MainWindow.xaml:410`, `kino-enhanced-windows/src/Kino.App/MainWindow.Updates.cs:11-22`). | In About. |
-| About | No About dialog. | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:216-218`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
+| About | No About dialog. | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:220-222`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
 | Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
-| Notice | `UpdateBar` InfoBar at the top of the lobby's right column: title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:280-296`, `styles.css:1184-1195`). Not inside the fullscreen stage, so not visible in fullscreen. |
+| Notice | `UpdateBar` InfoBar at the top of the lobby's right column: title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:280-296`, `styles.css:1210-1221`). Not inside the fullscreen stage, so not visible in fullscreen. |
 
 ---
 
@@ -752,10 +758,10 @@ diagnosis aids are on for testing.
 | | Windows | Web |
 |---|---|---|
 | Switch | `ReleaseDefaults.Production = false` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11`). | `PRODUCTION_DEFAULTS = false` (`kino-enhanced-web/src/core/release.ts:6`). |
-| Controls | `ShowSyncDetails = !Production`: the sync overlay over the video. | `syncDetailsShown(stored)`: the readout's drift and speed numbers. |
+| Controls | `ShowSyncDetails = !Production`: the sync overlay's title and numbers. Hints for the viewer (pick your file, loading, waiting for the others, a length mismatch) show either way. | `syncDetailsShown(stored)`: the readout's drift and speed numbers. |
 | Viewer's choice | `LocalPrefs.ShowSyncDetails` (null until chosen) overrides it (`kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:32-34`). | `localStorage["kino.syncDetails"]` = `"1"` or `"0"` overrides it (`release.ts:9-14`). |
 | Where the viewer chooses | `Show sync details over the video` in Picture and sound. | `Show sync details (drift and speed)` in Picture and sound. |
-| With Production on | No sync overlay at all until turned on. | Readout shows only when not in sync or leading, without numbers. |
+| With Production on | The sync overlay shows only when there is a hint, with the hint alone, until turned on. | Readout shows only when not in sync or leading, without numbers. |
 
 Everything else (media, controls, interactions, the diagnostics log) is on regardless.
 
@@ -826,31 +832,31 @@ Text characters still used as icons: Windows `✅`, `❌` on the ready buttons a
 
 | Constant | Windows | Web | Source |
 |---|---|---|---|
-| Fullscreen bars hide after | 3000 ms | 3000 ms | `MainWindow.Chrome.cs:29`; `ScreenView.tsx:53` |
-| Chrome check interval | 200 ms | re-check every 1000 ms while busy | `MainWindow.Chrome.cs:53`; `ScreenView.tsx:317` |
-| Bars fade out / in | 200 (100 no animations) / 100 ms | 200 / 200 ms (100 reduced motion) | `MainWindow.Chrome.cs:456`, `:465`; `styles.css:499`, `:535` |
-| Click-to-play delay | 300 ms | 250 ms | `MainWindow.Chrome.cs:32`; `ScreenView.tsx:50` |
-| Held seek step | 250 ms | 250 ms | `MainWindow.Chrome.cs:562`; `ScreenView.tsx:56` |
-| Relative seeks add up within | 2000 ms | 2000 ms | `MainWindow.Player.cs:183`; `ScreenView.tsx:232` |
+| Fullscreen bars hide after | 3000 ms | 3000 ms | `MainWindow.Chrome.cs:29`; `ScreenView.tsx:62` |
+| Chrome check interval | 200 ms | re-check every 1000 ms while busy | `MainWindow.Chrome.cs:53`; `ScreenView.tsx:335` |
+| Bars fade out / in | 200 (100 no animations) / 100 ms | 200 / 200 ms (100 reduced motion) | `MainWindow.Chrome.cs:456`, `:465`; `styles.css:515`, `:559` |
+| Click-to-play delay | 300 ms | 250 ms | `MainWindow.Chrome.cs:32`; `ScreenView.tsx:59` |
+| Held seek step | 250 ms | 250 ms | `MainWindow.Chrome.cs:568`; `ScreenView.tsx:65` |
+| Relative seeks add up within | 2000 ms | 2000 ms | `MainWindow.Player.cs:183`; `ScreenView.tsx:248` |
 | Arrow seek / J-L seek | 5 s / 10 s | 5 s / 10 s | `Shortcuts.cs:63-66`; `shortcuts.ts` |
 | Volume step | 5 (of 0–200) | 0.05 (of 0–1) | `Shortcuts.cs:46`; `shortcuts.ts:22` |
 | Volume max | 200 (after the boost yes), libmpv `volume-max=200` | 1 | `MpvPlayer.cs:54` |
 | Boost accept sets | 120 | n/a | `MainWindow.Player.cs:159` |
 | Side panel width | 290 DIP | 340 px | `MainWindow.Viewers.cs:10`; `styles.css:329` |
-| Narrow layout below | n/a | 820 px | `styles.css:703` |
+| Narrow layout below | n/a | 820 px | `styles.css:727` |
 | Minimum window | 720 × 480 DIP | none | `MainWindow.Chrome.cs:349` |
 | Initial window | 1280 × 800 px | n/a | `MainWindow.xaml.cs:55` |
-| Seek thumb width (mapping) | 18 | 16 | `Shortcuts.cs:96`; `media.ts:155` |
-| Toasts: life / max | 6 s / 3 (sticky until dismissed) | 5 s / 4 | `MainWindow.Toasts.cs:15`; `ScreenView.tsx:122-123` |
-| Toast width | min(380, max(200, w − 32)) | max 320 | `MainWindow.Toasts.cs:16`, `:87`; `styles.css:479` |
-| Chat pop-ups: max / life | 3 / 6 s (GIF 8 s) | 3 / 6 s (GIF 8 s) | `MainWindow.Chat.cs:233`, `:323`; `ScreenView.tsx:47`, `:148` |
-| GIF pop-up box | 180 × 130 | 200 × 150 | `MainWindow.Chat.cs:337`; `styles.css:1250-1251` |
-| Reactions: max / life / rise | 6 / 3 s / 40 DIP | 6 / 3 s / 55% of own height | `MainWindow.Chat.cs:147-148`; `kino-enhanced-web/src/core/chat.ts:7-8`, `styles.css:885` |
-| Ready-check result shown | 5 s | 5 s | `MainWindow.Notices.cs:21`; `Ready.tsx:7` |
-| Drop hint hide delay | 200 ms | n/a | `MainWindow.Drop.cs:117` |
+| Seek thumb width (mapping) | 18 | 16 | `Shortcuts.cs:96`; `media.ts:170` |
+| Toasts: life / max | 6 s / 3 (sticky until dismissed) | 5 s / 3 | `MainWindow.Toasts.cs:15`; `ScreenView.tsx:138-139` |
+| Toast width | min(380, max(200, w − 32)) | max 320 | `MainWindow.Toasts.cs:16`, `:87`; `styles.css:495` |
+| Chat pop-ups: max / life | 3 / 6 s (GIF 8 s) | 3 / 6 s (GIF 8 s) | `MainWindow.Chat.cs:233`, `:323`; `ScreenView.tsx:56`, `:164` |
+| GIF pop-up box | 180 × 130 | 200 × 150 | `MainWindow.Chat.cs:337`; `styles.css:1276-1277` |
+| Reactions: max / life / rise | 6 / 3 s / 40 DIP | 6 / 3 s / 55% of own height | `MainWindow.Chat.cs:147-148`; `kino-enhanced-web/src/core/chat.ts:7-8`, `styles.css:909` |
+| Ready-check result shown | 5 s | 5 s | `MainWindow.Notices.cs:27`; `Ready.tsx:7` |
+| Drop hint hide delay | 200 ms | n/a | `MainWindow.Drop.cs:121` |
 | YouTube position poll | 500 ms | (player) | `MainWindow.YouTube.cs:57` |
 | Ping good / fair limit | ≤ 100 / ≤ 250 ms | < 100 / ≤ 250 ms | `MainWindow.Chrome.cs:138-139`; `rbac.ts:101` |
-| Fullscreen overlay shift | measured bar heights | banners +56 px, bottom −96 px, subtitles +90 px | `MainWindow.Chrome.cs:438`; `styles.css:521-527`, `:1121-1123` |
+| Fullscreen overlay shift | measured bar heights | banners +56 px, bottom −96 px, subtitles +90 px | `MainWindow.Chrome.cs:438`; `styles.css:538-544`, `:1147-1149` |
 | Update check | once, 5 s after launch | every 10 min | `MainWindow.Updates.cs:15`; `version.ts:11` |
 
 ---
@@ -869,21 +875,22 @@ Text characters still used as icons: Windows `✅`, `❌` on the ready buttons a
 | Volume boost | Up to 200% after a one-time yes. | No. |
 | ↑ / ↓ and mute | Volume keys leave mute alone. | ↑ unmutes, ↓ to 0 mutes. |
 | Audio track menu | Yes. | Disabled button. |
-| Sync display | Overlay top left, all text; off hides it entirely. | Readout in the bottom bar; off hides the numbers. |
-| Toasts | Bottom centre, 6 s, max 3, sticky errors with Dismiss. | Bottom right above pop-ups, 5 s, max 4, none sticky. |
+| Sync display | Overlay top left, all text; off hides the title and numbers, and the overlay unless a hint shows. | Readout in the bottom bar; off hides the numbers. |
+| Toasts | Bottom centre, 6 s, max 3, sticky errors with Dismiss. | Bottom right above pop-ups, 5 s, max 3, none sticky. |
 | Ready check buttons | `✅ Ready` / `❌ Not yet`, hidden after answering. | `Ready` / `Not yet`, kept, answer can change. |
-| "Pick your file" | A line in the sync overlay. | A centre overlay with `Choose file…`. |
+| "Pick your file" | A line in the sync overlay (shown with the sync details off too). | A centre overlay with `Choose file…`. |
 | Fullscreen button label | Changes to `Exit fullscreen (F or Esc)`. | Stays `Fullscreen (F)`. |
 | F11, Esc | Shortcuts. | Browser's own. |
 | N / P | Only when the button is enabled. | Permission only. |
 | Tap while bars hidden | Shows bars and plays/pauses. | Only shows bars. |
-| Bars when paused by someone else while hidden | Stay hidden until input. | Come back. |
-| Bars while the subtitles control is open | Stay (flyout counted). | Can hide (only the Picture and sound popover is counted). |
 | Picture and sound popover closes | On outside click or Esc (flyout). | Only with its button. |
 | Personal offset storage | Per-file view settings. | One global value. |
 | System media controls | No seek actions, no artwork. | Seek actions and artwork. |
 | Update notice | In the lobby only. | Over every page. |
 | About | None. | Lobby footer dialog. |
+
+Fixed on 2026-12-03 (no longer differences): toasts are at most 3 on both; in fullscreen both bring the bars back when
+the screen pauses; the web bars also stay while the Subtitles panel is open.
 
 ---
 
@@ -891,34 +898,24 @@ Text characters still used as icons: Windows `✅`, `❌` on the ready buttons a
 
 Found while reading the code for this page. All verified by reading the code only, not by running either client.
 
-1. **Web dialogs opened in fullscreen are invisible.** The Screen settings dialog (and the link dialog from the
-   `Add a link…` overlay button) render outside `.stage`, the fullscreen element, so they do not show until fullscreen
-   ends; meanwhile every shortcut is off because a `.dialog` exists (`ScreenView.tsx:349`, `:495-500`, `:733-741`).
-2. **Windows: with production defaults on, the "pick your file" hint disappears.** The hint, "Loading…", "Your copy has
-   ended…" and the length-mismatch warning are only lines in the sync overlay, which `ReleaseDefaults.Production =
-   true` turns off (`MainWindow.Playlist.cs:386-395`, `MainWindow.xaml.cs:328`, `ReleaseDefaults.cs:14`).
-3. **Windows: the bars don't come back when the screen pauses** while they are hidden in fullscreen; nothing calls
-   `ShowControls` on pause (`MainWindow.Chrome.cs:488-502`). The web wakes them (`ScreenView.tsx:335-341`); the spec
-   says they stay while paused.
-4. **Windows: the pointer doesn't hide over YouTube in fullscreen.** Hiding is done by the native video window's
+1. **Windows: the pointer doesn't hide over YouTube in fullscreen.** Hiding is done by the native video window's
    `WM_SETCURSOR`, and that window is hidden during YouTube items (`VideoHost.cs:130-132`, `MainWindow.YouTube.cs:37`).
-5. **Web: the bars can hide while the subtitles panel is open**; the idle check only looks for `.offset-pop`
-   (`ScreenView.tsx:315`).
-6. **Web: two bottom banners share one spot.** The controller notice and the file-mismatch banner both use
-   `.banner.bottom` at 12 px and overlap when both show (`ScreenView.tsx:589`, `:609-613`).
-7. **Web: the `on` class has no style** on the Subtitles and YouTube-controls buttons; only `.offset .btn.on` is
-   styled (`ScreenView.tsx:916`, `:935`, `styles.css:919-921`).
-8. **Web: floating reactions are not moved clear of the fullscreen bottom bar or the chat pop-ups**; they sit at
-   bottom 12 px and the bar (same z-index, later in DOM) covers them (`styles.css:848-860`).
-9. **Windows: the sync overlay title shows raw enum names** (`InSync`, `NoFile`, `Correcting`)
-   (`MainWindow.xaml.cs:326`).
-10. **Windows: chat pop-ups still appear in fullscreen when the side panel is open on Chat**, because the check is
-    `ChatVisible && !_fullscreen` and the panel can be open in fullscreen (`MainWindow.Chat.cs:242`).
-11. **Comments say "bottom left" for chat pop-ups**; both clients place them bottom right (`MainWindow.Chat.cs:237`,
-    `ScreenView.tsx:144`).
-12. Small mismatches to decide on: ping "good" is ≤ 100 ms on Windows and < 100 ms on the web; the top-bar viewer count
-    includes disconnected viewers on Windows only; the side tabs (`SelectorBarItem`) keep the arrow keys on Windows,
-    while a web tab only keeps Space and Enter; the Windows ready buttons and GIF mute use emoji, against `C-23.4`.
+2. Small mismatches to decide on: ping "good" is ≤ 100 ms on Windows and < 100 ms on the web; the top-bar viewer count
+   includes disconnected viewers on Windows only; the side tabs (`SelectorBarItem`) keep the arrow keys on Windows,
+   while a web tab only keeps Space and Enter; the Windows ready buttons and GIF mute use emoji, against `C-23.4`.
+
+Fixed on 2026-12-03:
+
+- Web dialogs opened in fullscreen were invisible: opening one now leaves fullscreen (§11).
+- Windows "pick your file" hint gone with the sync details off: hints now show without them (§14.3, §20).
+- Windows bars didn't come back on pause: they now come back and stay while paused (§11).
+- Web bars could hide with the Subtitles panel open: `.subs-pop` now keeps them (§11).
+- Web bottom banners overlapped: they now stack in the `.bottom-banners` column (§14.1).
+- Web `on` class unstyled on the Subtitles and YouTube-controls buttons: `.controls .btn.icon.on` now uses `--accent` (`styles.css:943-947`).
+- Web floating reactions under the fullscreen bottom bar: lifted to 108 px while the bars show (§14.2).
+- Windows sync overlay title showed enum names: it now names the zone in words (§14.3).
+- Windows chat pop-ups in fullscreen with the side panel open on Chat: none show now (`MainWindow.Chat.cs:242`).
+- Comments saying "bottom left" for chat pop-ups: both now say bottom right.
 
 Could not be determined from the code:
 

@@ -44,8 +44,9 @@ clock sync and the sync engine (the same algorithm and tests as Windows); HTML5 
 lobby, create, join and invites; playlist and file matching; chat and reactions; screen settings and ready checks;
 viewers, co-hosts, roles and moderation; the player controls above; playlist parity; YouTube (through YouTube's
 official player); subtitles (SRT, WebVTT, ASS/SSA, drawn by Kino); picture settings (zoom with pan, aspect, fit,
-remembered as defaults or per file) and keeping the display awake while playing. Next: formats browsers can't play
-natively, then platform work (see the Web roadmap). Volume boost waits: once a video goes through the browser's audio
+remembered as defaults or per file); keeping the display awake while playing; a warning, when a file is offered,
+that names a container or codec this browser can't play. Next: platform work (see the Web roadmap); remuxing MKV for
+other browsers and decoding AC-3/DTS in the page are large and wait. Volume boost waits: once a video goes through the browser's audio
 processing it can't leave it, so a later link from a site without CORS would play silent.
 
 Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.

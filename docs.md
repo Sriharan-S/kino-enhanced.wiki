@@ -650,6 +650,12 @@ shortcut obeys the same permission as its button.
 - **Windows, Linux, Android:** effectively every common container and codec, through libmpv/FFmpeg, with hardware decoding where available.
 - **Web:** native browser formats, plus in-browser remuxing for unsupported containers (e.g. MKV → fragmented MP4), plus WebCodecs and WebAssembly decoding for unsupported audio (e.g. AC-3/DTS), pushed as far as browsers allow.
 - Formats that can't be played show a clear message that names the codec.
+- **Web, today:** when a file is added, matched or chosen, Kino reads its header (MP4, MOV, MKV and WebM track lists;
+  AVI, MPEG-TS, WMV and FLV by their first bytes) and asks the browser about each codec. A file it can't fully play gets
+  a warning at once that names the problem and what to do, for example "This file's audio is DTS, which this browser
+  can't decode, so it may play without sound. Use a copy with AAC or Opus audio, or Kino for Windows." The warning stays
+  until dismissed. Chrome and Edge open MKV themselves; remuxing for other browsers and decoding AC-3/DTS in the page
+  are still to come.
 
 ---
 

@@ -402,6 +402,12 @@ Only **file name** (without the path) and **duration** are shared. **Full paths 
 ### 13.7 Resume position
 Each client remembers the last position of each local file and URL, locally. It's used when watching outside a synced screen or when the host restarts an item.
 
+- Saved every 5 s while playing; a position under 10 s isn't kept, one within 15 s of the end means the file was
+  finished and is forgotten; at most 500 are kept (the oldest go first).
+- Inside a screen it is never applied by itself: the shared timeline decides. When an item starts that you watched
+  before and you may seek, Kino offers **Resume from m:ss** while the item is still near its start (web; Windows uses
+  it when watching alone).
+
 ---
 
 ## 14. Sync Engine
@@ -764,6 +770,16 @@ Play and pause are separate messages rather than a toggle, so two viewers pressi
 The authoritative spec and canonical examples are in [`protocol/`](https://github.com/Sriharan-S/kino-enhanced/tree/main/protocol) in `kino-enhanced`.
 
 ---
+
+## 19b. Versions and updates
+
+- **Windows:** the lobby shows the version; at launch the app checks GitHub for a newer stable release and offers it.
+- **Web:** it is deployed continuously. **About** (lobby footer) shows the version, the deployed commit, the licence,
+  credits, and what stays on the device and what is shared. When a newer build is deployed while Kino is open, a bar
+  offers **Reload**; it never reloads by itself, and in a screen the reload rejoins it. Each deployment that changes
+  behaviour gets an entry in the web repo's `CHANGELOG.md`.
+- **Two tabs:** one browser is one viewer. Joining a screen while another tab of the same browser is in one asks first;
+  `?profile=2` in the address makes a separate viewer.
 
 ## 20. Free-Tier Budget
 

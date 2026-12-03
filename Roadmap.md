@@ -53,6 +53,9 @@ processing it can't leave it, so a later link from a site without CORS would pla
 Tested: two browsers in one screen on Aurora stay within a few milliseconds through play, seek and pause.
 
 ## Next
+- **Design direction (owner, 2026-12-03):** the web follows Material 3 Expressive, like the website; Windows keeps native
+  WinUI 3 controls. The side panel (Viewers / Playlist / Chat) gets a planned relayout, collapsible on the web. At the
+  final production release only the media, controls and interactions are on by default (no connection overlay).
 - **Cross-platform test:** every platform in the same screen (Windows and Web first). Open: a reported jump to 0:00
   on the other platform's viewers (web host → Windows viewer, and the other way round); a diagnostics log from each
   device in such a screen is needed (see [[docs]] §18a).

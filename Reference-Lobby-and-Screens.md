@@ -233,44 +233,63 @@ While a file or link plays alone, the player's **Lobby** button shows the lobby 
 the lobby's **Back to video** returns to it ([[Reference-Playlist-and-Media#15-playing-alone-outside-a-screen]]).
 Source: `kino-enhanced-web/src/ui/Lobby.tsx:103-322`.
 
-Top to bottom:
+Material 3 Expressive with the original Kino's brand (redesigned 2026-12-04; `kino/design/`). The page is full width
+with a faint wash of the brand colours (`primary-container` and `secondary-container`) behind its top; the content
+keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
 
-1. Header: the Kino logo, `Kino`, the tag line `Watch together, in sync. Everyone plays their own copy.`, a spacer,
-   and the name button (`👤 <name>` or `Set your name`, tooltip `Change your name`).
-2. Message card (only when there is a message): the text, a spacer, and `Dismiss`. Join errors, end-of-session reasons
-   and the blocked-storage text appear here.
-3. Actions card: `＋ Create a screen` (primary; disabled until the theatre list is loaded), the word `or`, and a join
-   form: input (placeholder `CODE or link`, max 300 characters, accessible name `Screen code or invite link`) and
-   `Join` (disabled until the list is loaded and the input is non-blank). Enter submits.
-4. Watch-alone line, just under the actions card (0.85rem, `.alone-line`, flex, wraps, gap 6 px)
-   (`Lobby.tsx:157-187`, `styles.css:254-267`). Link-style buttons (accent colour, underlined):
-   - nothing open alone: `Watch alone:` (muted) **Open a file** `·` **Play a link** `(or drop a file here)` (muted).
-     **Open a file** is a single-file picker with the same `accept` list as a screen's **Open files…**
-     (`SoloView.tsx:36-42`). **Play a link** opens the dialog `Play a link` (`SoloView.tsx:583-609`): help
-     `A direct link to a video or audio file (MP4, WebM…). It plays only here, streamed from the source.`, input
-     (placeholder `https://…`, accessible name `Link`), **Cancel** and **Play** (primary; enabled only for a full
-     `http`/`https` link, `soloLink`, `core/solo.ts:31-41`). A YouTube link or id shows, in the error colour,
-     `YouTube videos play only in a screen. Create one; it can be just you.` and **Play** stays disabled. Enter plays.
+1. **Top app bar** (64 high): the logo (`/favicon.svg`, the original's cookie mark, 40 px, corner 12) and the wordmark
+   `Kino` (Title Large emphasized); a spacer; the **name chip** (person icon and the name, or `Set your name`; tooltip
+   `Change your name`); the **theme button** (icon `themeAuto`, `lightMode` or `darkMode`; title
+   `Theme: <Follow the system | Light | Dark>. Click to change.`, aria-label `Theme: …`). The theme cycles
+   Follow the system → Light → Dark, is stored as `localStorage["kino.theme"]` (`light` or `dark`; absent = system)
+   and is applied before the first paint as `data-theme` on `<html>` (`ui/theme.ts`, `main.tsx`). Dark is the
+   default when the system doesn't say.
+2. **Headline:** `Watch together, in sync.` (Display Small emphasized, filled with the brand gradient) and
+   `Everyone plays their own copy; Kino keeps you in step. Nothing is uploaded.` (Body Large).
+3. **Message card** (only when there is a message): `tertiary-container`, corner 16, an info icon, the text, a
+   spacer, and `Dismiss`. Join errors, end-of-session reasons and the blocked-storage text appear here.
+4. **Two action cards** side by side (one column under 600 px), `surface-container`, corner 28, padding 24:
+   - **Start a screen** (Title Large), `Pick a name; invite people with a code or a link.`, and **Create a screen**
+     (56 high, the brand gradient, white, `add` icon; disabled until the theatre list is loaded).
+   - **Join one**, `Type the 6-letter code, or paste an invite link.`, a form: the code field (filled text field,
+     56 high, monospace, upper case, 0.14 em letter spacing, placeholder `CODE or link`, max 300 characters,
+     accessible name `Screen code or invite link`) and **Join** (filled `primary`, 56 high; disabled until the
+     list is loaded and the field is non-blank). Enter submits.
+5. **Watch-alone row** (`.alone-line`, `surface-container-low`, corner 16, padding 12 16; a tertiary `movie` icon
+   first) (`Lobby.tsx`):
+   - nothing open alone: `Watch alone:` (muted) **Open a file** (outlined small button, `file` icon) `·` **Play a
+     link** (outlined small button, `link` icon) `(or drop a file here)` (muted). **Open a file** is a single-file
+     picker with the same `accept` list as a screen's **Open files…** (`SoloView.tsx`). **Play a link** opens the
+     dialog `Play a link`: help `A direct link to a video or audio file (MP4, WebM…). It plays only here, streamed
+     from the source.`, input (placeholder `https://…`, accessible name `Link`), **Cancel** and **Play** (primary;
+     enabled only for a full `http`/`https` link, `soloLink`, `core/solo.ts`). A YouTube link or id shows, in the
+     error colour, `YouTube videos play only in a screen. Create one; it can be just you.` and **Play** stays
+     disabled. Enter plays.
    - something open alone: `Playing alone:` (muted), the title in bold (at most 40 characters wide, ellipsis, tooltip
-     the full title), `·` **Back to video** `·` **Close**, and for a file `A screen you create now starts with it.`
-     (muted). **Close** stops it and empties the player.
-5. Filter row: search input (placeholder `Search screens, hosts or codes`); visibility select `All screens` /
-   `Public` / `Private`; theatre select `All theatres` plus each theatre; sort select `Most viewers` /
-   `Lowest ping` / `Name`; `↻` (tooltip `Refresh`).
-6. Theatre strip: per theatre in list order, a dot and the name, then ` · <problem>` or ` · <n> ms`. The dot is green
-   when known and usable, red when known and not, uncoloured before any result. The problem is the probe's
-   `probeProblem` text, else `unavailable (<lobby failure>)`. Tooltip: the problem.
-7. Screen list. States:
+     the full title), `·` **Back to video** (tonal small) `·` **Close** (text small), and for a file `A screen you
+     create now starts with it.` (muted). **Close** stops it and empties the player.
+6. **Screens** heading (Title Large emphasized) with a refresh icon button (title and name `Refresh`) at the right.
+7. **Filter row:** an M3 search bar (56 high, full rounding, `surface-container-high`, a search icon; placeholder
+   `Search screens, hosts or codes`), then three filter-chip selects (32 high, corner 8, outlined): `All screens` /
+   `Public` / `Private` (name `Which screens`), `All theatres` plus each theatre (name `Theatre`), `Most viewers`
+   / `Lowest ping` / `Name` (name `Sort by`).
+8. **Theatre chips:** per theatre in list order, a chip (32 high, corner 8, `surface-container-low`) with a dot and
+   the name, then ` · <problem>` or ` · <n> ms`. The dot is green (`success`) when known and usable, red
+   (`error`) when known and not, `outline` before any result. The problem is the probe's `probeProblem` text, else
+   `unavailable (<lobby failure>)`. Tooltip: the problem.
+9. **Screen list.** States, in a `surface-container-low` box with corner 28:
    - before the first lobby fetch returns: `Looking for screens…`;
    - nothing to show and any filter set: `No screens match.`;
    - nothing to show, no filter: `No public screens right now. Create one!`.
 
-   Each row is a button: first line `🔒 ` (private only) and the name; second line `Hosted by <host> · ` (when a host
-   is present), the theatre name, and ` · <n> ms` (when known); on the right `<viewers>/<max>`, or `Full`. Full rows
-   are disabled. Codes are not shown in rows.
-8. Footer: `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
-   `Download Kino for Windows` (to `https://kino-directory.srie.workers.dev/download`), `Source`, and an `About` button
-   (the About dialog, [§17](#17-update-checks-and-the-in-app-updater)).
+   Each row is a button (`surface-container`, corner 16, padding 16 20; on hover `surface-container-high` and corner
+   28, an Expressive shape change): first line a tertiary `lock` icon (private only, tooltip `Private screen`) and
+   the name (Title Medium); second line `Hosted by <host> · ` (when a host is present), the theatre name, and
+   ` · <n> ms` (when known); on the right a pill (`secondary-container`, a viewers icon) with `<viewers>/<max>`, or
+   `Full`. Full rows are disabled (60% opacity). Codes are not shown in rows.
+10. **Footer:** `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
+    `Download Kino for Windows` (to `https://kino-directory.srie.workers.dev/download`), `Source`, and an `About`
+    button (the About dialog, [§17](#17-update-checks-and-the-in-app-updater)).
 
 **Dropping files on the lobby** (`Lobby.tsx:67-90`): the whole window takes a drag that carries files; while it is
 over the page a full-page overlay (`.overlay.drop.page-drop`: fixed, z-index 40, dashed accent border) says
@@ -651,12 +670,12 @@ ignored (links then don't open the app).
 
 ### 12.1 Top bar line about the screen
 
-| | Windows (`MainWindow.xaml:44-95`, `MainWindow.Chrome.cs:100-128`) | Web (`ScreenView.tsx:499-534`) |
+| | Windows (`MainWindow.xaml:44-95`, `MainWindow.Chrome.cs:100-128`) | Web (`ScreenView.tsx:504-545`) |
 |---|---|---|
 | Title | Current item name, else `Kino` | Current item name, else `Nothing playing` |
-| Second line | Status text (when set: `Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`), then `<n> viewer(s)` link (opens the Viewers tab) ` | ` screen name (tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`) ` | ` `<rtt> ms` + band dot + theatre name (tooltip `Round trip to the theatre`) | `<n> viewer(s)` link ` | ` lock icon (private) + screen name (tooltip `Screen code <CODE>`) ` | ` ping with band + theatre name, then `Reconnecting…` (warning colour) while reconnecting |
+| Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot, screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
 | Viewer count | All listed viewers, **including** those in their reconnect grace | Connected viewers only |
-| Right side | `Screen settings` (shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video`, `Leave` (in a screen only) | `Screen settings` (same condition), `Leave` |
+| Right side | Screen settings (icon only; shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video`, `Leave` (in a screen only) | Screen settings (icon only, same condition), `Leave` (tonal) |
 
 ### 12.2 Leaving
 

@@ -675,7 +675,7 @@ YouTube video ids do appear.
 | Licence | Free software under the GNU GPL, version 3 or later (link to the repo's `LICENSE`). Source: kino-enhanced-web; theatres and docs: kino-enhanced. What's new (link to `CHANGELOG.md`) |
 | Stays on this device | The files you play (Kino never sends video), a random device key (screens get a different token made from it, so they can't link you), your name, the screens you've joined, and your settings: sync offset, picture, volume and subtitles. |
 | Shared with the theatre and your screen | Your name, the kind of device, your sync status and ping, chat and reactions, the names and lengths of files you add to the playlist, links you add, and subtitle files you choose to share. |
-| Credits | React (MIT licence) · Fluent System Icons by Microsoft (MIT licence) · YouTube videos play in YouTube's own player, under YouTube's terms · Theatres run on Cloudflare Workers |
+| Credits | React (MIT licence) · Material Symbols by Google (Apache licence 2.0) · Lexend by Bonnie Shaver-Troup and others (SIL Open Font Licence) · YouTube videos play in YouTube's own player, under YouTube's terms · Theatres run on Cloudflare Workers |
 | Button | Close |
 
 Lobby footer text: "Kino syncs playback only; video never leaves your device. Prefer an app? Download Kino for Windows ·

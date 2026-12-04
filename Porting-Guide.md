@@ -47,6 +47,7 @@ them against the platform's current documentation before relying on them.
 | System media controls | Media keys go through the screen | System Media Transport Controls | Media Session API | Media3 `MediaSession` | MPRIS over D-Bus |
 | Keep the display awake while playing | | libmpv's screensaver handling (unverified, WIN-12.11) | Screen Wake Lock API | `FLAG_KEEP_SCREEN_ON` | the ScreenSaver inhibit portal |
 | Invite links open the app | `kino://join/<theatre>/<code>` and `https://kino-directory.srie.workers.dev/join#<theatre>/<code>` | per-user `kino://` scheme registration; one instance | the web app reads `#<theatre>/<code>` | intent filter for `kino://` and an App Link for the join page | a `.desktop` file with `x-scheme-handler/kino` |
+| Updates | New versions reach people | in-app updater: GitHub release, SHA-256 checked, silent installer or portable file swap ([[Reference-Lobby-and-Screens]] §17) | a reload when `/version.json` changes | Play Store updates (the in-app update API for a prompt) | Flatpak or distro package updates |
 | Subtitles SRT, WebVTT, ASS/SSA | | libmpv | Kino's own parser and renderer | Media3 text renderers, or port the web parser | libmpv |
 | Formats | | everything libmpv plays | what the browser plays; a warning names what it can't | what the device's codecs play; name the codec when it fails | everything libmpv plays |
 
@@ -91,8 +92,9 @@ The order the web port followed, which worked:
 - **One bad message must not end the connection:** skip a frame that doesn't parse (no `type`, a field of the wrong
   kind) and contain an exception thrown while handling one; otherwise the session looks connected but hears nothing
   ([[Reference-Protocol]]).
-- **Audio processing can't be undone on the web:** once a `<video>` goes through Web Audio it stays there; plan any
-  volume boost around it.
+- **Volume boost is optional per platform:** Windows has it (up to 200% after a one-time yes); the web doesn't, by
+  decision (owner, 2026-12-04), because a browser can only boost sources that allow audio processing. A new client may
+  leave it out.
 
 ## Reference pages
 

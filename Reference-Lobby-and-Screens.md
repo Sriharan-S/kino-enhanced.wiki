@@ -28,7 +28,7 @@ cited as `repo/path:line`. The repos are `kino-enhanced-windows`, `kino-enhanced
 14. [How a session ends](#14-how-a-session-ends)
 15. [Network loss and automatic reconnect](#15-network-loss-and-automatic-reconnect)
 16. [Screen lifecycle on the theatre](#16-screen-lifecycle-on-the-theatre)
-17. [Update checks](#17-update-checks)
+17. [Update checks and the in-app updater](#17-update-checks-and-the-in-app-updater)
 18. [Constants](#18-constants)
 19. [Differences from the spec](#19-differences-from-the-spec)
 20. [Known bugs and inconsistencies](#20-known-bugs-and-inconsistencies)
@@ -213,7 +213,7 @@ Two columns: left (fills), right (320 px, scrolls).
 
 **Right column, top to bottom**
 
-1. Update bar (closed unless an update was found, [§17](#17-update-checks)).
+1. Update bar (closed unless an update was found, [§17](#17-update-checks-and-the-in-app-updater)).
 2. `Your name` box ([§2](#2-display-name)).
 3. `Join a screen` heading; a hidden line for the private-screen prompt; a code box (placeholder
    `Screen code or invite link, e.g. 7K3QXM`, max 300 characters); a hidden `Password` box; `Join` (accent) and a
@@ -256,7 +256,7 @@ Top to bottom:
    are disabled. Codes are not shown in rows.
 7. Footer: `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
    `Download Kino for Windows` (to `https://kino-directory.srie.workers.dev/download`), `Source`, and an `About` button
-   (the About dialog, [§17](#17-update-checks)).
+   (the About dialog, [§17](#17-update-checks-and-the-in-app-updater)).
 
 While a join or create runs, a modal card shows `Looking for <CODE>…`, `Joining <screen name>…` or
 `Creating your screen…` (`App.tsx:131`, `:160`, `:193`, `:327-333`).
@@ -881,14 +881,67 @@ removed (the code is free again); the alarm and all storage are deleted.
 
 ---
 
-## 17. Update checks
+## 17. Update checks and the in-app updater
 
 | | Windows | Web |
 |---|---|---|
 | What is checked | GitHub `releases/latest` of `Sriharan-S/kino-enhanced-windows` (drafts and pre-releases ignored; semantic-version comparison; a release beats its own pre-releases) (`kino-enhanced-windows/src/Kino.Core/Updates.cs`). | `/version.json` of the deployed site, `{ commit }`, compared with this build's commit. Never in a `dev` build (`kino-enhanced-web/src/core/version.ts`). |
-| When | Once per launch, 5 s after the window loads, if `checkForUpdates` is true in `<DataRoot>\settings.json` (default true; shared by all profiles) (`MainWindow.Updates.cs:11-22`). | Every 10 min while the page is visible, and each time it becomes visible again; stops after the first hit. |
-| Where it shows | The lobby's right column, top: an informational bar titled `Kino <new> is available`, message `You have <current>.`, button `Download` (opens the release page), closable. The version line under the create form becomes `Kino <current> · <new> available`. | A bar fixed at the top centre, in the lobby and in a screen: `A new version of Kino is out.` with `Reload` and `Later`. Reload leaves the screen first; the address then rejoins it. It never reloads by itself. |
-| Failure | Silent (no bar). | Silent. |
+| When | 5 s after the window loads, then every 6 h while Kino runs, if `checkForUpdates` is true in `<DataRoot>\settings.json` (default true; shared by all profiles). Also on demand: `Check for updates` beside the version line under the create form (`MainWindow.Updates.cs`). | Every 10 min while the page is visible, and each time it becomes visible again; stops after the first hit. |
+| Notice | The lobby's right column, top: an informational bar `Kino <new> is available`, message `You have <current>.`, button `Update` (opens the pop-up below), closable. The version line becomes `Kino <current> · <new> available`. | A bar fixed at the top centre, in the lobby and in a screen: `A new version of Kino is out.` with `Reload` and `Later`. Reload leaves the screen first; the address then rejoins it. It never reloads by itself. |
+| Pop-up | See [below](#windows-update-pop-up). Automatically only on the lobby page and outside a screen (never over a film), once per version per launch, and never for a version the user skipped. | None: the bar is the pop-up (a reload is the whole update). |
+| Failure | Automatic checks: silent. `Check for updates`: the bar says `Couldn't check for updates` / `Check your connection and try again.` (warning), or `Kino is up to date` / `You have the latest version, <v>.` (success). While checking, the link reads `Checking…` and is disabled. | Silent. |
+
+### Windows update pop-up
+
+A `ContentDialog` (it can only show on a page that hides the video window, so the lobby is shown first):
+
+| Part | Text |
+|---|---|
+| Title | `Kino <new> is available` |
+| Body | `You have <current>.`; then `What's new` (BodyStrong) over the release notes as plain text in a scroll area (max height 260; Markdown marks removed, bullets as `•`, links as their text, at most 4000 characters, selectable). |
+| Extra lines | `Updating leaves the screen you're in.` when in a screen. If this copy can't update itself: `This release has no file for this copy of Kino; download it from the release page.` or `Kino's folder can't be written to, so this copy can't update itself; download it from the release page.` |
+| Buttons | `Update now` (default; `Open release page` when it can't update itself) · `Skip this version` (automatic pop-up only; saves `skippedVersion` in `settings.json`; the lobby bar still offers it) · `Later` |
+
+**Update now** opens a second dialog, `Updating to Kino <new>`: `Downloading… <n>%` over a progress bar, and
+`Cancel` (cancels the download; nothing is changed). Then, without a Cancel button: installed copies say
+`Starting the installer… Kino will close and start again.`, portable copies `Restarting Kino…`. Kino leaves the
+screen it's in, starts the update and closes.
+
+Rules (`kino-enhanced-windows/src/Kino.Core/Updater.cs`):
+
+1. **Which file:** this copy's edition and architecture: `Kino-Setup-<arch>.exe` when installed,
+   `Kino-Portable-<arch>.zip` when portable (a `portable` file next to `Kino.exe`); `<arch>` is the process's
+   architecture: `x64`, `x86` or `arm64`.
+2. **Where from:** only `https://github.com/Sriharan-S/kino-enhanced-windows/releases/download/…` (https, default port,
+   no user info); GitHub's redirect to its storage is followed.
+3. **Checked:** the release must carry `SHA256SUMS.txt` listing the file (`<64 hex>  <name>`, or `*<name>`); the
+   download's SHA-256 must match, otherwise it is deleted and nothing runs. Code signing will be checked too once
+   releases are signed.
+4. **Download:** to `%TEMP%\Kino-Update\` (`<name>.part` until checked); a download that receives nothing for 30 s
+   fails. That folder is emptied at the next start.
+5. **Installed copies:** the installer runs with `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1`.
+   It installs over the same folder, in the same per-user or all-users mode (Windows asks for admin rights only for
+   an all-users install), and its `[Run]` entry starts Kino again when `/UPDATE=1` is given in a silent install
+   (`installer/Kino.iss`, `IsInAppUpdate`). The first release with this entry is the first that restarts itself.
+6. **Portable copies:** only if Kino's folder can be written to. The zip is unpacked to `%TEMP%\Kino-Update\staging`
+   and a hidden PowerShell script waits (up to 60 s) for Kino to exit, copies the new files over Kino's folder with
+   `robocopy /E` (retrying locked files up to 30 times, 1 s apart; never `/MIR`, so `Data\` is kept), and starts
+   Kino again. If the copy fails it writes `<DataRoot>\update-failed.txt`; at the next start the lobby bar says
+   `The update couldn't be finished` / `Kino's files couldn't be replaced. Download the new version from the release
+   page.` with `Open release page` (warning).
+7. **Failure:** a dialog `Couldn't update Kino` with the reason and `You can also download the new version from the
+   release page.`, buttons `Open release page` and `Close`. Reasons: no file or no checksums in the release, a
+   link outside the release page, a connection problem or a 30 s stall, a checksum mismatch, the installer or
+   script couldn't start.
+8. **After an update:** `settings.json` keeps `lastVersion`; when a newer version starts, the lobby bar says
+   `Kino updated to <v>` / `You had <old>.` with `What's new` (the release page of that tag), once.
+9. **Diagnostics** log `update` lines: the check's result, the download and apply, a cancel or a failure.
+10. **Tests:** `KINO_UPDATE_AS=<version>` makes the check compare as if Kino were that version, so a build can
+    update to the current release.
+
+A new platform: use the store's or package manager's updates where there is one (Play Store; Flatpak or a distro
+package on Linux) and show only a notice; a self-updating build must keep rules 2 and 3 (its own release page only,
+checksum or signature checked before anything runs).
 
 **Web About dialog** (from the lobby footer; `kino-enhanced-web/src/ui/About.tsx`). Title `About Kino`. Top to bottom:
 

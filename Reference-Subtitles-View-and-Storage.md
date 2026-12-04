@@ -411,7 +411,7 @@ Dragging the slider above 100 before the boost was accepted puts it back to 100 
 
 "Allow up to 200%" saves `boostAccepted: true`, closes the flyout and sets the volume to 120. "Not now" closes it; the
 flyout comes again the next time. Once accepted it is never asked again (no UI resets it). YouTube stays at 100% at
-most. The web has no boost.
+most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at 100%.
 
 ### 3.3 Audio track
 

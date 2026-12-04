@@ -283,7 +283,9 @@ Opened from the Subtitles button in the bottom-right group ([[Reference-Player-L
 5. "Only on this PC".
 6. Timing offset NumberBox.
 7. Row: Font · Colour.
-8. Size · Outline · Background box · Box opacity · Position (100 = bottom).
+8. Size · Outline · Background box · Box opacity (enabled only while Background box is on, 2026-12-04) · Position (100 = bottom).
+
+The Windows Subtitles flyout starts with the title `Subtitles` and opens like Picture and sound: above its button, right-aligned, its height capped to the room above and scrolling ([[Reference-Player-Layout]] §8). The web card (`.subs-pop`) has the title `Subtitles` and a close icon button (`Close`); it closes on Esc or a press outside it and its button, and under 600 px it is a bottom sheet.
 
 Status texts (`MainWindow.Subtitles.cs`): "Open a video first." · "Sharing…" · "Shared {file name} with everyone." ·
 "Couldn't share: the file is over 1 MB compressed" (local 413) · "Couldn't share: {error}" · "Stopped sharing {name}." ·
@@ -469,7 +471,8 @@ offset" (`MainWindow.xaml:714-751`):
 sound: zoom, aspect, fit and personal sync offset", highlighted while the offset isn't 0 or the picture isn't Kino's
 default (`ScreenView.tsx:1035-1101,1159-1235`):
 
-1. Picture part (files and links only): "Picture" with `{zoom}%`; zoom slider (`aria-label="Zoom in percent"`); while
+0. Title "Picture and sound" (2026-12-04; closes on Esc or a press outside, [[Reference-Player-Layout]] §8).
+1. Picture part (files and links only): "Zoom" with `{zoom}%`; zoom slider (`aria-label="Zoom in percent"`); while
    zoom > 100%: "Pan left–right" · "Pan up–down"; row "Aspect" · "Fit"; row "Remember for this file only" ·
    "Reset to defaults"; "Only on this device. Unless remembered for this file, they are your defaults for every file."; a rule.
 2. "Personal sync offset" with `{+n} ms`; slider; "Only for you, never sent. Plus plays later (for example to match

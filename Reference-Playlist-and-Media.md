@@ -255,7 +255,7 @@ The current item's state is also reported to the theatre as `fileMismatch` (Wind
 | Kind | Windows row detail (`PlaylistRow.cs:21-46`) | Web row detail (`ScreenView.tsx:1480-1494`) |
 |---|---|---|
 | No file | `{len} · Pick your file` (caution colour) | `{len} · no file` |
-| Match | `{len} · ✓ {file name}` | `{len} · your copy ✓` |
+| Match | `{len} · ✓ your copy` (the name is the title's, so not repeated; 2026-12-04) | `{len} · your copy ✓` |
 | LikelyMatch | `{len} · ✓ same length, different name: {file name}` | `{len} · matched: {file name}` |
 | Mismatch | `{len} · ⚠ length differs: yours {m:ss or "unknown"} ({file name})` (caution colour) | `{len} · length differs: {file name}` (mismatch colour) |
 
@@ -276,7 +276,7 @@ Layout of the Playlist section, top to bottom (`MainWindow.xaml:240-280`):
 
 | Row | Content |
 |---|---|
-| Header | `Playlist (empty)`, or `Playlist ({n})`, or `Playlist ({n}) · {w} need attention` where `w` counts rows with a warning (unmapped local items and mismatches) (`MainWindow.Playlist.cs:287-290`) |
+| Header (the side panel's title since 2026-12-04, not repeated inside) | `Playlist (empty)`, or `Playlist ({n})`, or `Playlist ({n}) · {w} need attention` where `w` counts rows with a warning (unmapped local items and mismatches) (`MainWindow.Playlist.cs:287-290`) |
 | List | One row per item, no selection; a click opens the row menu. Drag to reorder when allowed. |
 | Add-link row | Hidden until **Add link…**: text box `https://…/video.mp4`, **Add link**, **Cancel** |
 | Status | Small text, hidden when empty; holds the last status message until replaced |
@@ -876,7 +876,7 @@ Compared with [[docs]] §13–§15 and §19.3, §22:
 
 1. **§13.3 default order.** Natural A–Z order applies within one added batch only. The theatre appends each batch (or inserts at `at`) and never re-sorts.
 2. **§13.4 step 4.** Unmapped items show "Pick your file" on Windows (row detail, and a line in the sync overlay, with or without the sync details). Web says `no file` in the row and shows a "Choose your copy" overlay.
-3. **§13.5 indicators.** The spec shows ✅ for Match and LikelyMatch. Code: Windows `✓ {file}` / `✓ same length, different name: {file}`; Web `your copy ✓` / `matched: {file}`. The spec doesn't say what happens when a length is unknown; code decides by name alone (equal → Match, else Mismatch).
+3. **§13.5 indicators.** The spec shows ✅ for Match and LikelyMatch. Code: Windows `✓ your copy` / `✓ same length, different name: {file}`; Web `your copy ✓` / `matched: {file}`. The spec doesn't say what happens when a length is unknown; code decides by name alone (equal → Match, else Mismatch).
 4. **§13.6** links to "§14.11" for YouTube rules; the rules are §14.13.
 5. **§13.7 "used … when the host restarts an item".** Not implemented as such. Web offers "Resume from" whenever the timeline is under 10 s, which includes a restart; Windows never offers it in a screen. Windows also saves positions in a screen at any time libmpv isn't paused, not only "while playing" the screen. Under 10 s, Windows forgets the entry; Web keeps the older one. The keys differ between clients.
 6. **§14.12 "no client has to report the end".** True for files and links with a known length. A link added without a length needs the host's `item.duration` first. YouTube items need `item.ended` from every connected viewer (§14.13 says this).

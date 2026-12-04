@@ -675,7 +675,7 @@ ignored (links then don't open the app).
 | Title | Current item name, else `Kino` | Current item name, else `Nothing playing` |
 | Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot, screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
 | Viewer count | All listed viewers, **including** those in their reconnect grace | Connected viewers only |
-| Right side | Screen settings (icon only; shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video`, `Leave` (in a screen only) | Screen settings (icon only, same condition), `Leave` (tonal) |
+| Right side | Screen settings (icon only; shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video` (at least 150 wide, so the pill doesn't move), `Leave` (in a screen only) | Screen settings (icon only, title `Screen settings and diagnostics`, shown to everyone: read-only without permission), `Leave` (tonal) |
 
 ### 12.2 Leaving
 
@@ -778,7 +778,7 @@ A copy button reads `Copied` after a successful copy, until another copy or a ne
 
 ### 13.3 Web settings dialog
 
-Opened from the top bar `Screen settings` (with `screen.settings` or `screen.invite`) or the Viewers tab's `Settings…`
+Opened from the top bar's gear `Screen settings` (title `Screen settings and diagnostics`), shown to everyone since 2026-12-04; the Viewers tab's `Settings…` button is gone
 (always; tooltip `Screen settings (read-only without permission) and diagnostics`) (`Settings.tsx:51-241`). Title
 `Screen settings`. Top to bottom:
 

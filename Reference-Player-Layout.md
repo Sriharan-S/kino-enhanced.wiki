@@ -374,11 +374,15 @@ Everything here is local and never sent. Behaviour of the settings themselves: [
 
 ### Windows flyout (`MainWindow.xaml:714-751`, `MainWindow.Player.cs:75-130`)
 
-A `Flyout` on the button, windowed (`ShouldConstrainToRootBounds=False`), default flyout placement. Stack, width 300,
-spacing 8, top to bottom:
+A `Flyout` on the button, windowed (`ShouldConstrainToRootBounds=False`, so it draws over the video's native
+window), placement `TopEdgeAlignedRight`: above the button with its right edge on the button's right, so it stays
+inside the window (2026-12-04). Its content is a `ScrollViewer` whose height is capped, as it opens, to the room above
+the button less 48 (at least 200) (`FitFlyout`, `MainWindow.Player.cs`). Stack, width 300, spacing 8, top to bottom:
 
+1. Title `Picture and sound` (BodyStrong, 16).
 1. `Only on this PC` (12, 70% opacity).
-2. Slider, header `Zoom`, 50 to 400, step 5, default 100.
+2. Slider, header `Zoom: <n>%` (the value is in the header, updated as it moves; the thumb's value tooltip is off, so
+   nothing covers the label), 50 to 400, step 5, default 100.
 3. Pan row, only while zoom > 100%: two sliders side by side (spacing 8), headers `Pan ↔` and `Pan ↕`, −100 to 100.
 4. Two combo boxes side by side: `Aspect` (`Original`, `16:9`, `4:3`, `21:9`, `2.35:1`, `1:1`) and `Fit` (`Fit`,
    `Fit width`, `Fit height`, `Stretch`, `Fill (crop)`).
@@ -393,28 +397,39 @@ The personal offset is part of the per-file view settings on Windows.
 ### Web popover (`ScreenView.tsx:1014-1086`, `:1159-1236`)
 
 `.offset-pop.card`, `role="dialog"`, label `Picture and sound`: absolute, right edge on the button's right, bottom edge
-8 px above the button, width 320, padding 12, gap 8, shadow, z-index 20 (`styles.css:963-1008`). It opens and closes
-only with its button (no outside click, no Esc). Top to bottom:
+8 px above the button, width 320, padding 16, gap 10, corner 28, `surface-container-high`, shadow, z-index 20, at
+most the viewport height less 160 and scrolling. Under 600 px wide it is a **bottom sheet**: fixed 8 px from the
+left, right and bottom edges, at most 70% of the viewport high, scrolling, z-index 40.
 
-1. Picture panel, only when there is an item and it is not YouTube:
-   1. Row: `Picture` (bold, small), spacer, `{zoom}%` (mono, small).
+**Popovers close by light dismiss** (2026-12-04, `useLightDismiss`, `common.tsx`): Esc, or a press anywhere outside
+the popover and its own button, closes it. The Subtitles card (§11) works the same way, so opening one popover closes
+the other, and opening a dialog closes both: only one popover is ever open. Pressing the popover's own button toggles
+it. Top to bottom:
+
+1. Title `Picture and sound` (Title Small emphasized).
+2. Picture panel, only when there is an item and it is not YouTube:
+   1. Row: `Zoom` (bold, small), spacer, `{zoom}%` (tabular figures, `on-surface-variant`).
    2. Zoom range 50 to 400, step 5, label `Zoom in percent`.
    3. While zoom > 100%: `Pan left–right` and `Pan up–down` ranges, −100 to 100, side by side.
-   4. Row: `Aspect` select and `Fit` select (same options as Windows).
-   5. Row: check box `Remember for this file only`, spacer, button `Reset to defaults` (disabled when the view is the
-      default and not per-file).
-   6. `Only on this device. Unless remembered for this file, they are your defaults for every file.` (muted, small)
-   7. A rule.
-2. Row: `Personal sync offset` (bold, small), spacer, `{+n} ms` (mono).
-3. Range −2000 to 2000, step 10, label `Offset in milliseconds`.
-4. `Only for you, never sent. Plus plays later (for example to match Bluetooth headphones).` (muted, small)
-5. Check box `Show sync details (drift and speed)`.
-6. Row: `−50`, `+50`, spacer, `Reset` (disabled at 0).
+   4. Row: `Aspect` select and `Fit` select (same options as Windows), filled selects 40 high.
+   5. Check box `Remember for this file only` (the box beside the first line of its label).
+   6. Row: spacer, text button `Reset to defaults` (disabled when the view is the default and not per-file).
+   7. `Only on this device. Unless remembered for this file, they are your defaults for every file.` (muted, small)
+   8. A rule.
+3. Row: `Personal sync offset` (bold, small), spacer, `{+n} ms` (tabular figures).
+4. Range −2000 to 2000, step 10, label `Offset in milliseconds`.
+5. Row: `−50`, `+50`, spacer, text button `Reset` (disabled at 0): the nudges sit right under their slider.
+6. `Only for you, never sent. Plus plays later (for example to match Bluetooth headphones).` (muted, small)
+7. A rule, then check box `Show sync details (drift and speed)`.
+
+Range inputs in both popovers share one M3 slider look: a 6 px track (primary at 22% over
+`surface-container-highest`) and a 4 × 20 `primary` bar handle, like the volume slider.
 
 The web offset is one global value (`kino.offsetMs`), not per file.
 
 **Web, alone** (`SoloView.tsx:556-572`): the same `.offset-pop` with the picture panel only (under the file's key
-once its length is known; before that `Available once the file is ready.`), then `The personal sync offset is only
+once its length is known; before that `Available once the file is ready.`), under the same title and with the same
+light dismiss, then `The personal sync offset is only
 for screens.` (muted, small). No offset and no sync details: there is no sync. Windows disables its offset box outside
 a screen.
 
@@ -444,7 +459,7 @@ button folds.
 | | Windows | Web |
 |---|---|---|
 | Rail | `SideRail` (`MainWindow.xaml:297`): right edge of the stage, 76 wide, padding 6,10, `LayerFillColorAltBrush`, 1 px left border `CardStrokeColorDefaultBrush`. Items use `RailButton` (62 × 56, corner 8, transparent): an icon over an 11 px label. Order: **Viewers** (badge: connected viewers), **Playlist**, **Chat** (badge: unread), then at the bottom the fold button (`FontIcon` `E89F` ClosePane / `E8A0` OpenPane, name and tooltip `Fold the side panel` / `Open the side panel`). The open tab's item gets `SubtleFillColorSecondaryBrush` and the accent text colour; others the secondary text colour (`MainWindow.Chrome.cs`, `UpdateRail`). Shown only in a screen and not in fullscreen. | `nav.tabs.rail` (`ScreenView.tsx:740`, `styles.css:1122`): an M3 navigation rail, 80 wide, `surface-container-low`, gap 12, padding 16 0 12. Items are `role="tab"` buttons (one tab stop; arrow keys move and open; `aria-selected`): label first in the markup so it names the tab, drawn under a 56 × 32 pill with the icon; the open item's pill is `primary-container` and its label emphasized. Icons: `viewers`/`viewersFilled`, `playlist`, `chat`/`chatFilled`. Badges (16 px, top right of the pill): Viewers and Playlist counts in `surface-container-highest`; Chat unread (class `unread`) in `error`, `99+` above 99. The fold button (`dock`/`undock` icons, aria-label and title `Fold the side panel` / `Open the side panel`, `aria-expanded`) is at the bottom. Under 840 px the rail is a horizontal navigation bar and the fold button is hidden. |
-| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. A title (`SideTitle`, Subtitle style): `Viewers`, `Playlist` or `Chat`. The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A title (`.side-title`, Title Large, padding 20 20 8): `Viewers`, `Playlist` or `Chat`. `hidden` when folded (not under 840 px). |
+| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. A title (`SideTitle`, Subtitle style) with the count: `Viewers (n)`, `Playlist (n)` (or `Playlist (empty)`, `Playlist (n) · w need attention`) or `Chat`; the panels no longer repeat it (2026-12-04). The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A title (`.side-title`, Title Large, padding 20 20 8): `Viewers`, `Playlist` or `Chat`. The rail shows the Viewers and Playlist counts as plain text beside the label (`Viewers 2`, `.rail-count`); only unread chat is a badge (`error`) (2026-12-04). `hidden` when folded (not under 840 px). |
 | Initially | Folded. | Open on Viewers, unless it was folded last time (`localStorage["kino.panel"] = "0"`). |
 | Open / fold | Rail items, the pill's viewer count and a chat pop-up open the panel on that tab (`OpenSideTab(tab, toggle: false)`, `MainWindow.Chrome.cs:152`); the fold button folds it, or reopens it on the last tab (`OnFoldSideClick`). Opening Chat clears unread and focuses the message box. | Rail items and the pill's viewer count open the panel on that tab and remember it open; the fold button folds it and remembers that (`ScreenView.tsx:237`). |
 | Fullscreen | Entering fullscreen folds the panel and hides the rail, remembering the width; leaving restores both. | Neither is visible (they are outside the fullscreen element); opening a tab leaves fullscreen first. |
@@ -941,7 +956,7 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | F11, Esc | Shortcuts. | Browser's own. |
 | N / P | Only when the button is enabled. | Permission only. |
 | Tap while bars hidden | Shows bars and plays/pauses. | Only shows bars. |
-| Picture and sound popover closes | On outside click or Esc (flyout). | Only with its button. |
+| Picture and sound popover closes | On outside click or Esc (flyout). | The same: outside press or Esc (light dismiss, 2026-12-04). |
 | Personal offset storage | Per-file view settings. | One global value. |
 | System media controls | No seek actions, no artwork. | Seek actions and artwork. |
 | Update notice | In the lobby only. | Over every page. |
@@ -979,5 +994,41 @@ Could not be determined from the code:
 
 - The exact rendered heights of the bars on either client (they come from content and platform control templates).
 - The z-order between Windows windowed popups when several overlap (not set by the code).
-- The placement side of the Windows Picture and sound and Subtitles flyouts (default `Flyout` placement, not set
-  explicitly).
+- Where Windows puts a flyout taller than the room above its button (the content scrolls, but the flyout's own
+  fallback placement is the platform's).
+
+## Blind UI review, 2026-12-04
+
+Two reviewers with no knowledge of the project rated screenshots of the player (web: 33 shots, desktop and phone, dark
+and light; Windows: 7 shots). Both gave 5/10. What was changed, and what was kept and why:
+
+| Finding | Decision |
+|---|---|
+| Web popovers piled up (Subtitles behind Picture and sound) and stayed open under dialogs | Fixed: light dismiss, one at a time (§8) |
+| Web Picture and sound ran off the top of a phone | Fixed: bottom sheet under 600 px (§8) |
+| Web chat box below the fold on a phone | Fixed: under 840 px the screen is the viewport's height (at least 640), the panel fills the rest, the chat box stays on screen |
+| Web ready-check tally unreadable | Fixed: inverse-on-surface at 80%; the chosen answer shows a check |
+| Web viewer's play button looked broken (white on pale) | Fixed: M3 disabled (content 38%) and a reason in the tooltip (`Only the host, or someone they allow, can play and pause`, or `Open something to watch first`) |
+| Web blank chip in the bar before a file is open | Fixed: the sync readout shows only with text |
+| Web counts on Viewers and Playlist looked like notifications | Fixed: counts are plain text beside the label (`Viewers 2`); only unread chat is a badge (`error`) |
+| Web "DiagnosticsA log…" | Fixed: the heading on its own line |
+| Web two ways to Screen settings | Fixed: the Viewers panel's `Settings…` button is gone; the top bar's gear is shown to everyone (read-only without permission) |
+| Web `⋯` menu too small to tap | Fixed: an icon button (`more`); on touch screens every button is at least 48 × 48 |
+| Web dark scrim too weak | Fixed: 60% in dark, 40% in light |
+| Web chat placeholder wrapped | Fixed: `Message`; the Enter hint is the tooltip |
+| Host shown in red (web chip, Windows dot) | Fixed: the brand purple (web `primary-container` chip; Windows `#9879ef`) |
+| Windows flyouts ran out of the window, over the title bar | Fixed: `TopEdgeAlignedRight`, height capped and scrolling, titles (§8) |
+| Windows "Zoom" covered by the slider's value tip | Fixed: the value in the header |
+| Windows Box opacity enabled with the box off | Fixed: enabled only with `Background box` on |
+| Windows headings twice ("Viewers" and "Viewers (1)") | Fixed: one title above the panel, with the count (§10) |
+| Windows playlist row repeated the file name | Fixed: `✓ your copy` for a full match |
+| Windows "Resumed at 0:20" stayed after a screen started at 0 | Fixed: a screen starting removes the notice |
+| Windows panel buttons of different widths, Close screen like the others | Fixed: full width; `Close screen…` in the critical colour |
+| Windows top bar jumped when `Lobby` became `Back to video` | Fixed: the button is at least 150 wide |
+| Times as `00:00:08` | Kept: hh:mm:ss on both is the rule (C-12.12) |
+| The sync details over the video, the theatre's host name in the pill | Kept: development builds only (`ReleaseDefaults`), and a test theatre with no directory name |
+| Two accents (gradient play and seek, purple elsewhere) | Kept: the original Kino's gradient is its brand moment (owner, 2026-12-04) |
+| Windows blue title bar | Kept: it is the system's accent title bar setting |
+| Windows Visibility switch `Public`/`Private` | Kept: the switch says which state it is in |
+| Invite codes with 1 and I | Kept: the code alphabet is the theatre's (wire format) |
+| Rank numbers in the roles list, ping shown per row and in the pill | Kept: ranks order roles; the pill is about you, the rows about each viewer |

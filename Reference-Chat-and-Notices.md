@@ -167,7 +167,7 @@ The GIF picker opens as a card over the bottom of the panel: 8 px from the left,
 |---|---|---|
 | Can't send (`chat.send` missing) | textarea disabled, placeholder **"You can't chat in this screen."** (`Chat.tsx:27`, `:119-120`) | input and Send disabled, placeholder **"You can't send messages here"** (`MainWindow.Chat.cs:110-111`) |
 | Chat-muted | placeholder **"You are muted in this screen."**; send, GIF and reactions disabled (`Chat.tsx:22-27`) | placeholder **"You are muted in this screen"** (no full stop); GIF toggle and reaction bar collapsed (`MainWindow.Chat.cs:109-113`) |
-| Allowed | placeholder **"Message (Enter to send, Shift+Enter for a new line)"** (`Chat.tsx:120`) | placeholder **"Message"** (`MainWindow.Chat.cs:111`) |
+| Allowed | placeholder **"Message"**, tooltip **"Enter sends; Shift+Enter starts a new line"** (`Chat.tsx`, 2026-12-04) | placeholder **"Message"** (`MainWindow.Chat.cs:111`) |
 | No `chat.gif` | GIF button disabled, title "You can't send GIFs here" (`Chat.tsx:131-139`) | GIF toggle hidden (`MainWindow.Chat.cs:112`) |
 | No `chat.react` | reaction buttons disabled, title "You can't react here"; when allowed, the title is "React 👍" and so on (`Chat.tsx:91-103`) | reaction bar hidden (`MainWindow.Chat.cs:113`) |
 

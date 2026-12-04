@@ -298,21 +298,21 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 
 **Windows** (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:114-160`). The side panel is 290 px wide, right of the video, never over it. It has a `SelectorBar` with the tabs **Viewers**, **Playlist**, **Chat**. The Viewers section, top to bottom:
 
-1. Header `Viewers (N)`, where N counts every entry including reconnecting ones (`MainWindow.Viewers.cs:25`).
+1. `Viewers (N)`, where N counts every entry including reconnecting ones (`MainWindow.Viewers.cs:25`), shown as the side panel's title (`SideTitle`, `UpdateSideTitle`), not again inside the panel (2026-12-04).
 2. The list. Each row is a vertical stack with 6 px top and bottom padding:
    - Line 1: an 8 px colour dot, the name in semibold (with ` (you)` appended for yourself), then a mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
    - Line 2 (12 px, 85% opacity, wraps, hidden when empty): badges joined with ` · `.
    - Line 3 (12 px, 60% opacity): details joined with ` · `.
    - The whole row is at 50% opacity while reconnecting.
 3. `Away: <name> (co-host #n), …` (12 px, 70% opacity). It lists co-hosts on the co-host list who are not in the viewers list (that is, past their grace) and is hidden when there are none (`MainWindow.Viewers.cs:27-30`).
-4. A vertical stack of buttons: `Invite & settings…` (always shown), `Ready check` (needs `screen.ready_check`), `Roles…` (needs `roles.manage`), `Close screen` (host only) (`MainWindow.Viewers.cs:32-34`).
+4. A vertical stack of full-width buttons: `Invite & settings…` (always shown), `Ready check` (needs `screen.ready_check`), `Roles…` (needs `roles.manage`), `Close screen…` (host only, text in `SystemFillColorCriticalBrush`) (`MainWindow.Viewers.cs:32-34`).
 
 The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the Viewers tab. N counts all entries (`MainWindow.Chrome.cs:113-114`, `:143`). The screen name's tooltip is `Screen code <code> · you are the host | acting host | a co-host | a viewer` (`MainWindow.Chrome.cs:116-120`).
 
 **Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:728-756`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:731`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:215`, `:503-505`). The Viewers tab, top to bottom:
 
 1. A row with `Your ping: <ping>`, a spacer, then a `Roles` button (always shown).
-2. A wrapping row of buttons: `Invite…` (with an invite icon), `Settings…` (title `Screen settings (read-only without permission) and diagnostics`), and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running).
+2. A wrapping row of buttons: `Invite…` (with an invite icon) and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running). Screen settings are on the top bar's gear only since 2026-12-04 (shown to everyone; read-only without permission).
 3. The list. Each row is a two-column grid:
    - Left, line 1 (one line, ellipsis): a 14 px monochrome device icon (only if Show devices is on and `device` is set), the name, then badges.
    - Left, line 2 (small, muted): status and ping, or `reconnecting…`.
@@ -340,7 +340,7 @@ The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the V
 | You hid their chat | `chat hidden` (last) | badge `chat hidden`, title `You hid their chat` |
 | Chat-muted by a moderator | glyph after the name, tooltip `Chat-muted` | badge `🔇`, title and aria-label `Chat-muted` |
 
-Windows row colour dot (`kino-enhanced-windows/src/Kino.App/ViewerRow.cs:46-49`): host `#d64545`; co-host or acting host gets the Co-host role's colour (`#e8a33d`); otherwise the colour of the highest-positioned custom role that has one; otherwise gray. Web has no row dot. Windows also colours chat names with the same rule, but only for the host, co-hosts and viewers with custom roles (`MainWindow.Chat.cs:97-103`).
+Windows row colour dot (`kino-enhanced-windows/src/Kino.App/ViewerRow.cs:46-49`): host `#9879ef` (the brand purple; red until 2026-12-04, which read as an error); co-host or acting host gets the Co-host role's colour (`#e8a33d`); otherwise the colour of the highest-positioned custom role that has one; otherwise gray. Web has no row dot. Windows also colours chat names with the same rule, but only for the host, co-hosts and viewers with custom roles (`MainWindow.Chat.cs:97-103`).
 
 ### 6.5 Device
 

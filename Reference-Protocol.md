@@ -81,7 +81,7 @@ Clients normalise before sending, slightly differently:
 | Client | Rule | Then | Source |
 |---|---|---|---|
 | Windows | Drop whitespace and `-`, upper-case, `I`/`L`→`1`, `O`→`0`. | Resolves whatever results (no format check). | `win/src/Kino.Core/InviteLink.cs:31-33`, `win/src/Kino.App/MainWindow.Lobby.cs:318` |
-| Web | Same. | Rejects anything not matching `^[0-9A-HJKMNP-TV-Z]{6}$` with "Screen codes are 6 letters and digits." | `web/src/core/media.ts:126`, `web/src/ui/App.tsx:155-158` |
+| Web | Same. | Rejects anything not matching `^[0-9A-HJKMNP-TV-Z]{6}$` with "Screen codes are 6 letters and digits." | `web/src/core/media.ts:126`, `web/src/ui/App.tsx:194-197` |
 
 Invite links (`kino://join/<theatreId>/<code>`, `https://<host>/join#<theatreId>/<code>`, `https://<host>/#<theatreId>/<code>`, bare `<theatreId>/<code>`) are parsed with the same regex in both clients; the theatre id is `[a-zA-Z][a-zA-Z0-9-]{1,30}`, lower-cased (`win/src/Kino.Core/InviteLink.cs:35`, `web/src/core/media.ts:129-137`). Details: [[Reference-Lobby-and-Screens]].
 
@@ -206,7 +206,7 @@ Processing order: (1) creation rate limit, (2) JSON parse, (3) name, (4) visibil
 - `claim` = 32 random bytes as hex. The theatre stores only `SHA-256(claim)`. It is a one-time owner secret: present it in `hello` (§6.3).
 - New screen defaults: `showDevices: true`, `autoAdvance: true`, `bufferingPolicy: "keep"`, empty playlist, anchor `{itemId: null, state: "paused", position: 0, rate: 1, at: now, seq: 0}`, roles `cohost` and `viewer` (`kino/theatre/src/screen.ts:148-189`).
 - The screen counts as **empty from creation**: if nobody connects within 5 minutes it closes (§13.2).
-- Windows clamps max viewers to 2–25 and sends `password`/`hidden` only for private screens; web sends `password` and `hidden` only for private screens and always sends `maxViewers` (`win/src/Kino.App/MainWindow.Lobby.cs:416-422`, `web/src/ui/Lobby.tsx:272-278`).
+- Windows clamps max viewers to 2–25 and sends `password`/`hidden` only for private screens; web sends `password` and `hidden` only for private screens and always sends `maxViewers` (`win/src/Kino.App/MainWindow.Lobby.cs:416-422`, `web/src/ui/Lobby.tsx:356-362`).
 
 ### 5.5 `GET /resolve/<code>` (`kino/theatre/src/index.ts:54-66`)
 
@@ -219,7 +219,7 @@ Looks a code up on this theatre (join by code or link). Hidden screens resolve t
 
 - `code` is the normalised code. Extra path segments after the code are ignored.
 - `requiresPassword` is `visibility == "private"`.
-- Clients resolve on **all theatres in parallel** and take the first `200`; a theatre that errors or times out counts as unreachable. Windows texts: "No screen with code X." / "No screen with code X (N theatre(s) is/are unreachable, so it may be there)." Web: "No screen with code X." / "No screen X found. N theatre(s) didn't answer; try again in a moment." For an invite naming a known theatre, both ask that theatre first (Windows: "That invite has expired: there's no screen X on <theatre>."; web falls back to all theatres). (`win/src/Kino.Core/Net/TheatreNetwork.cs:98-130`, `win/src/Kino.App/MainWindow.Lobby.cs:325-339`, `MainWindow.Screen.cs:171-200`, `web/src/core/net.ts:274-295`, `web/src/ui/App.tsx:152-184`)
+- Clients resolve on **all theatres in parallel** and take the first `200`; a theatre that errors or times out counts as unreachable. Windows texts: "No screen with code X." / "No screen with code X (N theatre(s) is/are unreachable, so it may be there)." Web: "No screen with code X." / "No screen X found. N theatre(s) didn't answer; try again in a moment." For an invite naming a known theatre, both ask that theatre first (Windows: "That invite has expired: there's no screen X on <theatre>."; web falls back to all theatres). (`win/src/Kino.Core/Net/TheatreNetwork.cs:98-130`, `win/src/Kino.App/MainWindow.Lobby.cs:325-339`, `MainWindow.Screen.cs:171-200`, `web/src/core/net.ts:274-295`, `web/src/ui/App.tsx:191-223`)
 
 ### 5.6 Shared subtitle files (`kino/theatre/src/index.ts:69-76`, `screen.ts:960-1011`, `subs.ts`)
 
@@ -343,7 +343,7 @@ The client waits at most **10 s** for `welcome` or an `error` (Windows: `Timeout
 ### 6.6 Leaving
 
 - **Explicit leave:** client sends `leave`, then closes with `1000 "bye"` (Windows waits up to 2 s for the close; web closes 50 ms after `leave`). The theatre posts "<name> left", detaches the socket, closes it with `1000 "left"`, broadcasts `viewers`, and updates presence and the lobby. **No reconnect grace**: the seat is free at once. (`kino/theatre/src/screen.ts:765-777`, `win/src/Kino.Core/ScreenSession.cs:625-633`, `win/src/Kino.Core/Net/ScreenConnection.cs:108-120`, `web/src/core/session.ts:575-586`)
-- Web also leaves on `pagehide` (tab closed) (`web/src/ui/App.tsx:236-246`).
+- Web also leaves on `pagehide` (tab closed) (`web/src/ui/App.tsx:276-286`).
 - **Close without `leave`** (any code, or network loss): the theatre echoes the close code (1000, 1001–1003, 1007–1014, 3000–4999 are echoed; anything else, such as 1005/1006, is answered with 1000) and puts the viewer in **reconnect grace** (§6.8). (`kino/theatre/src/protocol.ts:484-487`, `screen.ts:246-257, 1184-1196`)
 
 ### 6.7 Close codes
@@ -660,7 +660,7 @@ Theatre codes (`kino/theatre/src/protocol.ts:169-179`) plus `internal` (HTTP onl
 How texts are chosen:
 
 - **Windows** (`win/src/Kino.App/MainWindow.Lobby.cs:480-501`, `MainWindow.xaml.cs:198-211`, `win/src/Kino.Core/SessionEnd.cs`): join/create failures go through `FriendlyError`; network errors and timeouts give "Couldn't reach the theatre. Check your connection and try again."; any other theatre error with a code shows the theatre's message as a sentence (`Sentence`: trimmed, first letter upper-cased, a full stop added unless it ends in `.`, `!`, `?` or `)`; e.g. "Private screens need a password (1-128 characters)."); anything else shows the exception message. In a session, an `error` with `kicked`/`banned`/`closed` is kept and shown in the lobby when the socket closes (capitalised + "."); other errors are shown at once. Session-end reasons without such a message go through `SessionEnd.Describe` (also "The connection to the screen dropped and couldn't be restored within a minute.", and "You left the screen (<reason>)." for anything else).
-- **Web** (`web/src/ui/common.tsx:44-71`, `App.tsx:122-147, 205-214`, `ScreenView.tsx:147`, `Chat.tsx:39-46`): `describeError(code, fallback)` everywhere; in a session the final `kicked`/`banned`/`closed` message is kept (`finalMessage`) and shown capitalised + "." on leaving; other session-end reasons go through `describeError(reason, reason)`, so unmapped reasons appear raw (e.g. "rate_limited"). A reason that starts with "couldn't reconnect" becomes "The connection to the screen dropped and couldn't be restored within a minute." (the same sentence as Windows; `web/src/ui/common.tsx:46`).
+- **Web** (`web/src/ui/common.tsx:44-71`, `App.tsx:161-186, 244-253`, `ScreenView.tsx:156`, `Chat.tsx:39-46`): `describeError(code, fallback)` everywhere; in a session the final `kicked`/`banned`/`closed` message is kept (`finalMessage`) and shown capitalised + "." on leaving; other session-end reasons go through `describeError(reason, reason)`, so unmapped reasons appear raw (e.g. "rate_limited"). A reason that starts with "couldn't reconnect" becomes "The connection to the screen dropped and couldn't be restored within a minute." (the same sentence as Windows; `web/src/ui/common.tsx:46`).
 
 ---
 
@@ -862,8 +862,8 @@ Found by reading the code; none were run.
 1. **A public screen created with a `password` field still requires it.** `init` hashes any provided password regardless of visibility (`kino/theatre/src/screen.ts:156`), `onHello` checks `passwordHash` regardless of visibility (`:321`), while `/resolve` reports `requiresPassword: false` (`index.ts:64`). Latent: both clients omit the password for public screens.
 2. **`settings.update` applies fields before it can fail.** `name`, `maxViewers`, `showDevices`, `autoAdvance` and `bufferingPolicy` are written to memory before the "private screens need a password" check throws (`kino/theatre/src/screen.ts:784-793`). They are not broadcast, but the next save persists them.
 3. **Regenerating the code strands viewers who are reconnecting.** They retry with the old code, get `404` (or `resolve` → 404) and are told the screen has closed (`kino/theatre/src/screen.ts:810-821`; `win/src/Kino.Core/ScreenSession.cs:271-276`; `web/src/core/session.ts:311-317`).
-4. **Web shows "That screen doesn't exist (any more)." for every `not_found`**, including in-session "no such item", "no such viewer", "no such role", "no such subtitles" (`web/src/ui/common.tsx:54-55`, `ScreenView.tsx:147`).
-5. **Web session-end texts for unmapped reasons are raw**, e.g. "rate_limited" after a flood close (`web/src/ui/App.tsx:212`, `common.tsx:44-71`). Windows shows "You left the screen (rate_limited)." (`win/src/Kino.Core/SessionEnd.cs:12-21`). Since 2026-12-03 the web maps "couldn't reconnect (…)" to the Windows sentence.
+4. **Web shows "That screen doesn't exist (any more)." for every `not_found`**, including in-session "no such item", "no such viewer", "no such role", "no such subtitles" (`web/src/ui/common.tsx:54-55`, `ScreenView.tsx:156`).
+5. **Web session-end texts for unmapped reasons are raw**, e.g. "rate_limited" after a flood close (`web/src/ui/App.tsx:252`, `common.tsx:44-71`). Windows shows "You left the screen (rate_limited)." (`win/src/Kino.Core/SessionEnd.cs:12-21`). Since 2026-12-03 the web maps "couldn't reconnect (…)" to the Windows sentence.
 6. **The 16 KiB message limit counts UTF-16 units, not bytes** (`kino/theatre/src/protocol.ts:317`): a message of 16,384 non-ASCII characters can be up to about 48 KiB of UTF-8.
 7. **The flood bucket resets when the screen object hibernates or is evicted** (it lives in a `WeakMap`, `kino/theatre/src/screen.ts:135`), so a slow flood spread across hibernation gaps is never closed. Minor.
 

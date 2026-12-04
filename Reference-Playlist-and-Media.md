@@ -1,6 +1,6 @@
 # Reference: Playlist, files and media
 
-This page describes the screen playlist and everything about media as the code implements it on 2026-12-03. It covers the three item kinds and their fields, what leaves the device, how files, folders, links and YouTube videos are added, how each viewer's own files are matched to local items, the playlist tab on Windows and Web, drag and drop, reorder, remove, play, previous and next, the current item's loading states, the end of an item and auto-advance, resume positions, format and codec checks, link items, the YouTube player, and playing alone on Windows. It is written so that an Android or Linux client can be built from it. Sync maths (drift, rate, hard seeks) is in [[Reference-Sync]]. The wire envelope and every message are in [[Reference-Protocol]]. The bar layout is in [[Reference-Player-Layout]]. Subtitle files given with videos are in [[Reference-Subtitles-View-and-Storage]]. The product spec is [[docs]], §13–§15.
+This page describes the screen playlist and everything about media as the code implements it on 2026-12-03. It covers the three item kinds and their fields, what leaves the device, how files, folders, links and YouTube videos are added, how each viewer's own files are matched to local items, the playlist tab on Windows and Web, drag and drop, reorder, remove, play, previous and next, the current item's loading states, the end of an item and auto-advance, resume positions, format and codec checks, link items, the YouTube player, and playing alone (outside a screen) on both clients. It is written so that an Android or Linux client can be built from it. Sync maths (drift, rate, hard seeks) is in [[Reference-Sync]]. The wire envelope and every message are in [[Reference-Protocol]]. The bar layout is in [[Reference-Player-Layout]]. Subtitle files given with videos are in [[Reference-Subtitles-View-and-Storage]]. The product spec is [[docs]], §13–§15.
 
 Source roots used in citations:
 
@@ -124,7 +124,7 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
   5. Re-match and re-render.
 - No extension filter is applied to picked files: a non-media file is probed (length `null`) and added. Only folder and drop paths are filtered by extension.
 
-**Web** (`kino-enhanced-web/src/player/controller.ts:331-383`, `kino-enhanced-web/src/ui/ScreenView.tsx:435-442`)
+**Web** (`kino-enhanced-web/src/player/controller.ts:331-383`, `kino-enhanced-web/src/ui/ScreenView.tsx:444-451`)
 
 - Picker: a hidden `<input type="file">`, `accept="video/*,audio/*,.mkv,.mov,.avi,.ts,.m2ts,.flac,.opus"`, multiple or single.
 - `offerFiles(files, addToPlaylist, openNow)`:
@@ -144,7 +144,7 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 | | Windows | Web |
 |---|---|---|
 | Button | **Add folder…** | **＋ Folder** (tooltip `Adds the folder's videos (not its subfolders)`) |
-| Picker | `FolderPicker`, Videos library (`MainWindow.Playlist.cs:221-233`) | `<input webkitdirectory>` (`ScreenView.tsx:445-455`) |
+| Picker | `FolderPicker`, Videos library (`MainWindow.Playlist.cs:221-233`) | `<input webkitdirectory>` (`ScreenView.tsx:454-464`) |
 | Files taken | Top level only, extension in the media list | Top level only (relative path has at most 2 segments), media extension, natural order (`media.ts:192-196`); plus top-level `.srt/.vtt/.ass/.ssa` files for subtitles |
 | Empty | Status `No media files in that folder.` | Error `Those aren't video or audio files.` (from `offerFiles`) |
 
@@ -169,7 +169,7 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 
 There is no "Open now" for links on Windows, and items are always added at the end.
 
-**Web** (`ScreenView.tsx:1614-1664`, `:458-465`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
+**Web** (`ScreenView.tsx:1623-1673`, `:467-474`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
 
 | Element | Text |
 |---|---|
@@ -186,7 +186,7 @@ The buttons are enabled when the viewer may add links and the text is a YouTube 
 2. Close the dialog. For a `url` item, probe its length first (up to 10 s, [§13](#13-link-items)). For YouTube, look up the title (up to 5 s).
 3. If **Open now** was clicked **or there is no current item** → `load`; else `playlist.add` at the end.
 
-Enter in the input submits the form, which acts as **Add**. **Open now** is a plain button (`type="button"`) and acts only when clicked (`ScreenView.tsx:1624-1660`).
+Enter in the input submits the form, which acts as **Add**. **Open now** is a plain button (`type="button"`) and acts only when clicked (`ScreenView.tsx:1633-1669`).
 
 ### 4.5 Natural sort
 
@@ -252,7 +252,7 @@ Manual picks for items that left the playlist are forgotten before each run. Win
 
 The current item's state is also reported to the theatre as `fileMismatch` (Windows `s.FileMismatch`, Web `s.fileMismatch`) when the current item is local, mapped, and `Compare` gives `Mismatch` (`MainWindow.Playlist.cs:60`, `controller.ts:179-181`).
 
-| Kind | Windows row detail (`PlaylistRow.cs:21-46`) | Web row detail (`ScreenView.tsx:1471-1485`) |
+| Kind | Windows row detail (`PlaylistRow.cs:21-46`) | Web row detail (`ScreenView.tsx:1480-1494`) |
 |---|---|---|
 | No file | `{len} · Pick your file` (caution colour) | `{len} · no file` |
 | Match | `{len} · ✓ {file name}` | `{len} · your copy ✓` |
@@ -264,7 +264,7 @@ The current item's state is also reported to the theatre as `fileMismatch` (Wind
 Current item with a mismatch:
 
 - Windows: the line `⚠ Your file's length differs from the host's` in the sync overlay, shown with the sync details on or off (`MainWindow.Playlist.cs:397-398`).
-- Web: a bottom banner `⚠ Your file's length differs from the host's; it may not line up.`, hidden while an error is shown, at the bottom of the `.bottom-banners` column (`ScreenView.tsx:631-635`).
+- Web: a bottom banner `⚠ Your file's length differs from the host's; it may not line up.`, hidden while an error is shown, at the bottom of the `.bottom-banners` column (`ScreenView.tsx:640-644`).
 
 ## 6. The playlist tab
 
@@ -305,9 +305,9 @@ Without `playlist.add` the Add buttons are hidden, not disabled. The top bar's *
 
 ### 6.2 Web
 
-The side panel has tabs **Viewers ({n}) | Playlist ({n}) | Chat** (`ScreenView.tsx:724-726`). The bottom bar's playlist button (icon `playlist`, tooltip and label `Open playlist`) leaves fullscreen first, then opens the tab (`ScreenView.tsx:221-225`, `:984-986`).
+The side panel has tabs **Viewers ({n}) | Playlist ({n}) | Chat** (`ScreenView.tsx:733-735`). The bottom bar's playlist button (icon `playlist`, tooltip and label `Open playlist`) leaves fullscreen first, then opens the tab (`ScreenView.tsx:230-234`, `:993-995`).
 
-Layout of the tab (`ScreenView.tsx:1394-1527`):
+Layout of the tab (`ScreenView.tsx:1403-1536`):
 
 | Row | Content |
 |---|---|
@@ -363,7 +363,7 @@ Dropping on the YouTube view can't replace the player page: its navigation guard
 
 ### 7.2 Web
 
-Sources: `kino-enhanced-web/src/ui/ScreenView.tsx:422-433`, `:476-486`, `:637-650`, `:1670-1691`.
+Sources: `kino-enhanced-web/src/ui/ScreenView.tsx:431-442`, `:485-495`, `:646-659`, `:1679-1700`.
 
 The whole screen (`.screen`: the stage with its bars, and the side panel) accepts drops of files. A drag without files
 (a playlist row being reordered, text) is ignored. While files are dragged over it, a full overlay on the video shows
@@ -388,7 +388,7 @@ The overlay hides when the drag leaves `.screen`. On drop:
 
 | | Windows | Web |
 |---|---|---|
-| Drag | `ListView` with `CanDragItems`/`CanReorderItems`/`AllowDrop` set to `playlist.reorder`. After the drop the row's new index is sent as `playlist.move {id, to}`; if unchanged, the list is redrawn (`MainWindow.Playlist.cs:303-317`). | Rows `draggable` with `playlist.reorder`. A row under the pointer is marked `drop-here`. Dropping on row `i` sends `playlist.move {id, to: i}` (`ScreenView.tsx:1440-1463`). |
+| Drag | `ListView` with `CanDragItems`/`CanReorderItems`/`AllowDrop` set to `playlist.reorder`. After the drop the row's new index is sent as `playlist.move {id, to}`; if unchanged, the list is redrawn (`MainWindow.Playlist.cs:303-317`). | Rows `draggable` with `playlist.reorder`. A row under the pointer is marked `drop-here`. Dropping on row `i` sends `playlist.move {id, to: i}` (`ScreenView.tsx:1449-1472`). |
 | Buttons | Row menu **Move up** / **Move down** | Row buttons **↑** / **↓** |
 
 The theatre's broadcast list is the truth; both clients redraw from it.
@@ -403,7 +403,7 @@ Windows **Play now** (row menu); Web **▶** (row). Both need `playback.skip` an
 
 ### 8.4 Previous and next
 
-Bottom bar buttons with icons `Previous` / `Next`, tooltips `Previous item (P)` / `Next item (N)` (Windows `MainWindow.xaml:627-634`; Web `ScreenView.tsx:899-916`). Shortcuts N and P, and the system media keys, follow the same enabled state (`MainWindow.Chrome.cs:552-553`).
+Bottom bar buttons with icons `Previous` / `Next`, tooltips `Previous item (P)` / `Next item (N)` (Windows `MainWindow.xaml:627-634`; Web `ScreenView.tsx:908-925`). Shortcuts N and P, and the system media keys, follow the same enabled state (`MainWindow.Chrome.cs:552-553`).
 
 | Button | Enabled when |
 |---|---|
@@ -441,7 +441,7 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 | Waiting (your copy ended first) | `Your copy has ended. Waiting for the others…` |
 | Playing a mismatched copy | `⚠ Your file's length differs from the host's` |
 
-**Web.** Overlays in the video box, first match wins (`ScreenView.tsx:540-608`):
+**Web.** Overlays in the video box, first match wins (`ScreenView.tsx:549-617`):
 
 | Condition | Heading | Body | Buttons |
 |---|---|---|---|
@@ -451,7 +451,7 @@ Both clients set `engine.RequireLoadedItem = true`. The sync engine drives the p
 | Current item is local and has no file here | `Choose your copy` | **{name}** ` · {m:ss}` (if known), `Kino never sends video. Pick your own copy of this file, or drop it here.`, `Browsers forget the files you chose when the page reloads, so choose it again after a reload.` | **Choose file…** |
 | The browser blocked playback | `▶ Click to start` | `Your browser needs a click before it plays sound.` | the whole overlay is clickable |
 
-Bottom banners (several can show; they stack top to bottom in one centred column, `.bottom-banners`, `ScreenView.tsx:610-636`): the controller notice ([§4.1](#41-files)); the resume offer ([§11](#11-resume-positions)); the format warning with **✕** ([§12.2](#122-web-format-check-formatsts)); the mismatch banner. The bottom bar's sync readout shows `No file` in the NoFile zone (also while loading) and `Waiting for others` in the Waiting zone (`ScreenView.tsx:1336-1362`).
+Bottom banners (several can show; they stack top to bottom in one centred column, `.bottom-banners`, `ScreenView.tsx:619-645`): the controller notice ([§4.1](#41-files)); the resume offer ([§11](#11-resume-positions)); the format warning with **✕** ([§12.2](#122-web-format-check-formatsts)); the mismatch banner. The bottom bar's sync readout shows `No file` in the NoFile zone (also while loading) and `Waiting for others` in the Waiting zone (`ScreenView.tsx:1345-1371`).
 
 ## 10. End of an item and auto-advance
 
@@ -503,12 +503,14 @@ Each client remembers where each file or link was left, on this device only.
 **When it is saved.**
 
 - Windows (`RememberPosition`, `MainWindow.Player.cs:201-208`): every 5 s, whenever a file or link is loaded in libmpv (`_viewKey` set) and libmpv is not paused, alone or in a screen. YouTube positions are not saved.
-- Web (`useResume`, `ScreenView.tsx:1233-1268`): every 5 s while the screen's anchor is playing and the current item is loaded here; length = the player's length, else the item's. YouTube items are saved too.
+- Web, alone (`SoloPlayer.save`, `kino-enhanced-web/src/player/solo.ts:125-130`): every 5 s while the `<video>` is not paused, once its key is known (a file's key needs its length, so from `loadedmetadata`); length = the `<video>`'s. Also once when the lobby is shown and when it is closed or handed to a screen, if it is playing then (`:98-103`, `:111-123`). YouTube can't play alone on the web.
+- Web, in a screen (`useResume`, `ScreenView.tsx:1242-1277`): every 5 s while the screen's anchor is playing and the current item is loaded here; length = the player's length, else the item's. YouTube items are saved too.
 
 **When it is used.**
 
 - Windows, alone: when the file finishes loading, seek to the stored position and toast `Resumed at {m:ss} · Home restarts` (`MainWindow.Player.cs:46-56`). Home seeks to 0. In a screen it is never applied or offered.
-- Web, in a screen: never applied by itself. A bottom banner is offered when there is a stored position for the current item's key, the viewer has `playback.seek`, they haven't dismissed it for this key, the timeline's expected position is under 10 s, and no error is shown. Text: `You were at {m:ss} last time.` · **Resume from {m:ss}** (primary) · **✕** (`aria-label` `Dismiss`), in the `.bottom-banners` column (`ScreenView.tsx:612-622`). The condition is re-checked every second, so the offer disappears once the item passes 10 s. **Resume from** sends `seek` for everyone and hides the offer for this key.
+- Web, alone: when the `<video>` has its metadata (`loadedmetadata`), the key is made (`soloKey`, `kino-enhanced-web/src/core/solo.ts:20-22`: `"{file name}|{round(length)}"` or the link, the same key as a screen item's, so a file left in a screen resumes alone and the other way round), and a stored position is applied unless it is within 15 s of the end (`soloResume`, `core/solo.ts:58-62`). The toast `Resumed at {m:ss} · Home restarts` shows for 5 s (`resumedNotice`, `core/solo.ts:65`; `kino-enhanced-web/src/player/solo.ts:133-143`; `kino-enhanced-web/src/ui/SoloView.tsx:95-101`). The time is `m:ss`, or `h:mm:ss` from an hour. Home seeks to 0.
+- Web, in a screen: never applied by itself. A bottom banner is offered when there is a stored position for the current item's key, the viewer has `playback.seek`, they haven't dismissed it for this key, the timeline's expected position is under 10 s, and no error is shown. Text: `You were at {m:ss} last time.` · **Resume from {m:ss}** (primary) · **✕** (`aria-label` `Dismiss`), in the `.bottom-banners` column (`ScreenView.tsx:621-631`). The condition is re-checked every second, so the offer disappears once the item passes 10 s. **Resume from** sends `seek` for everyone and hides the offer for this key.
 
 ## 12. Supported files, format checks and playback errors
 
@@ -657,7 +659,7 @@ The stored URL is always `https://www.youtube.com/watch?v=<id>`.
 
 `GET https://www.youtube.com/oembed?format=json&url=<encoded watch URL>`, no API key.
 
-| | Windows (`MainWindow.YouTube.cs:126-137`) | Web (`ScreenView.tsx:1694-1706`) |
+| | Windows (`MainWindow.YouTube.cs:126-137`) | Web (`ScreenView.tsx:1703-1715`) |
 |---|---|---|
 | Timeout | 10 s (shared `HttpClient`) | 5 s |
 | Result | `title`, cut to 200 characters | `title` trimmed, cut to 200 characters |
@@ -685,7 +687,7 @@ Both clients drive the official IFrame Player API with YouTube's own controls hi
 **Native controls toggle.** Each viewer can show YouTube's own controls on their device; its gear sets quality and captions. Kino keeps that player on the shared timeline.
 
 - Windows: the audio track menu shows only a toggle item `Show YouTube's controls (quality, captions)` during YouTube items (`MainWindow.Chrome.cs:210-224`). With it on, the WebView2 takes the mouse.
-- Web: the audio track button is replaced by a gear button (icon `settings`, tooltip `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-label` `YouTube's controls`, `aria-pressed`) (`ScreenView.tsx:946-955`). With it on, the frame takes the mouse.
+- Web: the audio track button is replaced by a gear button (icon `settings`, tooltip `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-label` `YouTube's controls`, `aria-pressed`) (`ScreenView.tsx:955-964`). With it on, the frame takes the mouse.
 - Turning it on or off destroys and rebuilds the player at the same video and time, playing or cued as before (Web `youtube.ts:189-210`; Windows page `yt.html:45-60`).
 
 Otherwise the YouTube area never takes the mouse or focus, so clicks reach the video area (play/pause, double-click fullscreen) and keys stay Kino's shortcuts.
@@ -703,7 +705,7 @@ Otherwise the YouTube area never takes the mouse or focus, so clicks reach the v
 
 Windows shows these as sticky toasts; Web shows them in the "Can't play here" overlay. Both report the item as ended ([§10.2](#102-youtube)).
 
-**Autoplay (Web).** After `playVideo()`, if the player is neither `PLAYING` nor `BUFFERING` 2,500 ms later and Kino still wants it to play, the "▶ Click to start" overlay is shown. A click calls `playVideo()` from the gesture (`youtube.ts:239-252`, `ScreenView.tsx:467-471`). Windows starts WebView2 with `--autoplay-policy=no-user-gesture-required`, so it never needs a click.
+**Autoplay (Web).** After `playVideo()`, if the player is neither `PLAYING` nor `BUFFERING` 2,500 ms later and Kino still wants it to play, the "▶ Click to start" overlay is shown. A click calls `playVideo()` from the gesture (`youtube.ts:239-252`, `ScreenView.tsx:476-480`). Windows starts WebView2 with `--autoplay-policy=no-user-gesture-required`, so it never needs a click.
 
 ### 14.4 The player page and the Windows WebView2
 
@@ -750,7 +752,10 @@ Web uses the IFrame API directly in the page (`https://www.youtube.com/iframe_ap
 
 ## 15. Playing alone (outside a screen)
 
-**Windows only.** The Web client plays media only inside a screen.
+Both clients can play a file or a link on this device without joining a screen, with the local options (picture,
+volume, subtitles from your own files) and resume ([§11](#11-resume-positions)). Nothing is sent to a theatre.
+
+### 15.1 Windows
 
 Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file picker, any type) (`MainWindow.xaml:77-80`, `MainWindow.xaml.cs:389-397`), a drop ("Play {name} here", [§7.1](#71-windows)), or a file or URL on the command line.
 
@@ -762,6 +767,75 @@ Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file pick
   - a URL → with `playlist.add_external`, `playlist.add` as a `url` item whose name is the whole URL; without permission, nothing happens.
 
 **Open before joining** (`MainWindow.xaml.cs:227-230`). When a screen is created or joined while a local file is loaded alone, the file is offered with `openNow: true`, and `addToPlaylist` only if the screen's playlist is empty. So in a new, empty screen someone who may add makes it the first item; otherwise it is only matched. Because the file is already in libmpv, `EnsureCurrentLoaded` adopts it without reloading ([§9.1](#91-load-procedure) step 7). A link played alone is not carried into the screen.
+
+The lobby page can be shown over it with the top bar's `Lobby` button; playback goes on behind it
+(`MainWindow.Lobby.cs:43-60` doesn't pause).
+
+### 15.2 Web
+
+Sources: `kino-enhanced-web/src/core/solo.ts` (rules), `kino-enhanced-web/src/player/solo.ts` (`SoloPlayer`), `kino-enhanced-web/src/ui/SoloView.tsx` (the
+player), `kino-enhanced-web/src/ui/Lobby.tsx:67-90`, `:157-187` (ways in), `kino-enhanced-web/src/ui/App.tsx:69-80`, `:132-160` (state and hand-over).
+
+**Ways in** (all from the lobby, [[Reference-Lobby-and-Screens#5-lobby-web-layout]]):
+
+- `Watch alone:` **Open a file**: a single-file picker, `accept="video/*,audio/*,.mkv,.mov,.avi,.ts,.m2ts,.flac,.opus"`
+  (`SoloView.tsx:36-42`).
+- **Play a link**: the `Play a link` dialog. The text is trimmed; it must match `^https?://\S+$` (case-insensitive)
+  and parse as a URL; it is kept as `new URL(text).toString()`, as the screen's link dialog keeps links, so both use
+  one resume key (`soloLink`, `core/solo.ts:31-41`). A YouTube link or bare id is refused with
+  `YouTube videos play only in a screen. Create one; it can be just you.` (`YOUTUBE_ALONE`, `:25`).
+- A drop anywhere on the lobby (overlay `Drop to watch alone`), and in the player a drop (overlay `Drop to play here`)
+  or its top bar's **Open a file**, which replace what is playing.
+
+**What plays** (`soloPick`, `core/solo.ts:50-56`): of the files given (a dropped folder gives its top-level media,
+as in a screen, [§7.2](#72-web)), the first one that is video or audio by extension ([§12.1](#121-media-extensions)) or
+by a `video/` or `audio/` MIME type, in natural order ([§4.5](#45-natural-sort)). A subtitle file (`.srt`, `.vtt`,
+`.ass`, `.ssa`) given with it and named after it (`matchesVideo`) is offered in the Subtitles panel as
+`Next to the video: {name}`, not turned on. None: `Those aren't video or audio files.` (in the lobby's message card,
+or as a toast in the player). In the player, dropping one subtitle file alone turns it on as `Your file: {name}`.
+
+**Opening** (`SoloPlayer.show`, `player/solo.ts:49-77`), once the player's `<video>` is on the page:
+
+1. Close what was open alone before (`dispose`: pause, remove `src`, `load()`, revoke the object URL).
+2. Switch the playback to the `<video>` (a screen may have left the YouTube player in front) and set its speed to 1.
+3. A file: `src` = a new object URL of the file, and check its format in the background
+   ([§12.2](#122-web-format-check-formatsts)); a problem shows as a dismissable bottom banner `⚠ {problem}`. A link:
+   `src` = the link.
+4. `load()`, then **play at once** (as Windows unpauses at once). If the browser refuses (`NotAllowedError`), the
+   overlay `▶ Click to start` / `Your browser needs a click before it plays sound.` asks for a click.
+5. When it is ready: resume ([§11](#11-resume-positions)) and the per-file picture settings, under the same key.
+
+Play, pause and seeks act on the `<video>` directly; there is no timeline, anchor, sync engine or offset. A load
+error shows the overlay `Can't play here` with the same texts as in a screen
+([§12.3](#123-web-playback-errors-controllerts24-69-298-325)): `fileProblem` (or the file's known format problem)
+for a file, `linkProblem` for a link, then the `HEAD` check's reason when the server lets the page read it; for a
+file the button **Open another file…** opens the picker (`player/solo.ts:145-160`, `SoloView.tsx:327-339`).
+
+**Lobby while it is open.** The player's **Lobby** button shows the lobby; the `<video>` leaves the page, so it is
+paused, and whether it was playing is remembered. The lobby then reads `Playing alone: {title} · Back to video · Close`.
+**Back to video** shows the player again, playing on if it was playing; **Close** stops it. Unlike Windows, it does not
+keep playing behind the lobby.
+
+**Open before joining** (`App.tsx:132-141`, `carryIntoScreen`, `core/solo.ts:72-78`, `ScreenView.tsx:114-120`).
+When a screen is created or joined (from the lobby, or by an invite in the address) while something is open alone:
+
+- the solo player is closed and the `<video>` emptied right after the join succeeds, before the screen's player starts,
+  so the screen's sync never drives the solo file; if the join fails, nothing changes;
+- a **file** is offered to the new screen's `MediaController` once: `offerFiles([file], addToPlaylist: playlist is
+  empty, openNow: true)` ([§4.1](#41-files)). So in an empty screen (a new one) someone with `playlist.add` sends
+  `load` and it becomes the first item; in a screen with items, or without `playlist.add`, it is only matched as
+  this viewer's copy. The file is read again (length and format) and loaded from a new object URL; the position is
+  not kept, but the in-screen resume offer applies ([§11](#11-resume-positions));
+- a **link** is not carried, as on Windows.
+
+The same rule as Windows' (`MainWindow.xaml.cs:227-230`), including adding to the empty playlist of a screen that was
+joined, not only created ([§18](#18-possible-bugs-and-open-questions) item 3).
+
+**What is kept.** Nothing about playing alone is in the address, and a reload closes it (browsers forget picked
+files). The subtitle choice lasts while the file is open; the resume position, picture settings, volume, subtitle look
+and subtitle timing are stored as in a screen ([[Reference-Subtitles-View-and-Storage]]).
+
+The player's layout alone is in [[Reference-Player-Layout]] (§3, §6 and §24).
 
 ## 16. Windows and Web side by side
 
@@ -784,7 +858,10 @@ Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file pick
 | Drop caption | counts files, follows `DropPlan` exactly | counts dragged items (a folder counts as one); the whole screen accepts drops |
 | Resume key | lower-cased full path / URL | `name|round(duration)` / URL |
 | Resume in a screen | saved, never offered | saved, offered as "Resume from m:ss" |
-| Resume alone | applied with a toast | no solo playback |
+| Resume alone | applied with a toast | applied with a toast, same words |
+| Ways to play alone | top bar **Open a file**, a drop, the command line | lobby **Open a file**, **Play a link**, a drop on the lobby; in the player **Open a file** and a drop |
+| Links alone | any URL libmpv opens | direct `http`/`https` links only; YouTube refused |
+| Lobby while playing alone | playback goes on behind it | the file pauses; **Back to video** plays on |
 | Position under 10 s | deletes the entry | ignored (old entry kept) |
 | YouTube positions | not saved | saved |
 | YouTube error texts | see [§14.3](#143-player-and-sync) | see [§14.3](#143-player-and-sync) |
@@ -820,7 +897,7 @@ Things that look wrong, or that the code alone doesn't settle:
 1. **YouTube `ended` survives seeks.** The theatre clears `ended` only when the current item changes. If a viewer finishes, the host seeks back, and the others later finish, the screen advances while that viewer is mid-video (`kino/theatre/src/screen.ts:430-436`). Neither client re-sends `item.ended` for the same item id (`controller.ts:134`, `MainWindow.YouTube.cs:120-121`).
 2. **Windows link from the command line in a screen** is added with the whole URL as its name, without YouTube detection or the 260-character limit (`MainWindow.xaml.cs:409`). A long URL is rejected by the theatre; a YouTube URL becomes a plain link.
 3. **Windows "open before joining"** adds the file whenever the joiner may add and the playlist is empty, not only for the host of a new screen as the comment says (`MainWindow.xaml.cs:227-230`).
-4. **Web folder drops vs folder picks.** A picked folder also contributes its top-level subtitle files; a dropped folder contributes only media (`ScreenView.tsx:445-455` vs `:1670-1691`).
+4. **Web folder drops vs folder picks.** A picked folder also contributes its top-level subtitle files; a dropped folder contributes only media (`ScreenView.tsx:454-464` vs `:1679-1700`).
 5. **Open question:** whether libmpv's `ytdl` hook is active in the main Windows player (it isn't disabled there, only in the probe). If a `youtube-dl`/`yt-dlp` binary were present, a YouTube URL added as a plain link might play in libmpv. The code doesn't settle this.
 6. **Open question:** which item order Web uses when a drop mixes loose files and folders. Each folder's files are sorted, then `offerFiles` sorts all media again by name, so the final order is natural by file name across folders.
 

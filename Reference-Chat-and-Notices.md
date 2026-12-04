@@ -47,14 +47,14 @@ Status: on Windows, pop-ups, mute and hide (C-18.8 to C-18.10) are built and uni
 | GIPHY results per query | 24, rating `pg-13` | `kino-enhanced-web/src/core/chat.ts:85`, `kino-enhanced-windows/src/Kino.Core/Chat/GifSearch.cs:20-24` |
 | Reactions on screen at once | 6 | `kino-enhanced-web/src/core/chat.ts:7`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:147` |
 | Reaction lifetime | 3 s | `kino-enhanced-web/src/core/chat.ts:8`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:199-203` |
-| Chat pop-ups at once | 3 | `kino-enhanced-web/src/ui/ScreenView.tsx:56`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:233` |
-| Pop-up lifetime | 6 s text, 8 s GIF | `kino-enhanced-web/src/ui/ScreenView.tsx:164`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:323` |
+| Chat pop-ups at once | 3 | `kino-enhanced-web/src/ui/ScreenView.tsx:58`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:233` |
+| Pop-up lifetime | 6 s text, 8 s GIF | `kino-enhanced-web/src/ui/ScreenView.tsx:173`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:323` |
 | Screens remembered for mute/hide | Windows: 200, least recently changed evicted. Web: no limit | `kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:77`, `:130-135` |
 | Ready check timeout | 30 s | `kino/theatre/src/screen.ts:40` |
 | Ready result shown after it ends | 5 s | `kino-enhanced-web/src/ui/Ready.tsx:7`, `kino-enhanced-windows/src/Kino.App/MainWindow.Notices.cs:27` |
 | Buffering reported after | 2 s of continuous buffering | `kino-enhanced-web/src/core/sync.ts:432`, `kino-enhanced-windows/src/Kino.Core/Sync/StatusReporter.cs:10` |
 | No new hold after a hold ends by itself | 10 s | `kino/theatre/src/screen.ts:35` |
-| Toasts | Web: 5 s, up to 3. Windows: 6 s, up to 3 | `kino-enhanced-web/src/ui/ScreenView.tsx:136-140`, `kino-enhanced-windows/src/Kino.App/MainWindow.Toasts.cs:15` |
+| Toasts | Web: 5 s, up to 3. Windows: 6 s, up to 3 | `kino-enhanced-web/src/ui/ScreenView.tsx:145-149`, `kino-enhanced-windows/src/Kino.App/MainWindow.Toasts.cs:15` |
 | In-chat error notice (web only) | shown 4 s, only for errors within 3 s of a chat action | `kino-enhanced-web/src/ui/Chat.tsx:39-47` |
 | Reconnect attempts | after 300 ms, 1 s, 2 s, 3 s, then every 5 s; give up after 60 s | `kino-enhanced-web/src/core/session.ts:31-32`, `kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:16-19` |
 
@@ -105,7 +105,7 @@ The theatre's rule (`kino/theatre/src/chat.ts:36-45`), applied in this order:
 
 ### 2.4 Links
 
-Neither client turns links into hyperlinks, fetches them or embeds them. Text is shown as plain text. Web uses `white-space: pre-wrap; overflow-wrap: anywhere` (`kino-enhanced-web/src/ui/styles.css:784-787`). On Windows the text can be selected (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:183-185`). The only link that is treated specially is a GIF link (§5.3): when the whole cleaned message is one allowed GIF URL, it is sent as `chat.gif`.
+Neither client turns links into hyperlinks, fetches them or embeds them. Text is shown as plain text. Web uses `white-space: pre-wrap; overflow-wrap: anywhere` (`kino-enhanced-web/src/ui/styles.css:807-810`). On Windows the text can be selected (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:183-185`). The only link that is treated specially is a GIF link (§5.3): when the whole cleaned message is one allowed GIF URL, it is sent as `chat.gif`.
 
 ### 2.5 History on join and reconnect
 
@@ -131,14 +131,14 @@ Web shows a time on every message, system messages included. Windows shows the t
 
 ### 3.1 Layout
 
-**Web** (`kino-enhanced-web/src/ui/Chat.tsx:64-160`, `kino-enhanced-web/src/ui/styles.css:757-869`). The Chat tab is one of three side-panel tabs: "Viewers (n)", "Playlist (n)", "Chat" (`kino-enhanced-web/src/ui/ScreenView.tsx:719-736`). Its grid has four rows, top to bottom:
+**Web** (`kino-enhanced-web/src/ui/Chat.tsx:64-160`, `kino-enhanced-web/src/ui/styles.css:780-892`). The Chat tab is one of three side-panel tabs: "Viewers (n)", "Playlist (n)", "Chat" (`kino-enhanced-web/src/ui/ScreenView.tsx:728-745`). Its grid has four rows, top to bottom:
 
 1. The message list. It scrolls, has 10 px padding and an 8 px gap, and is `aria-live="polite"`. When the list is empty it says **"No messages yet. Say hello!"**. When some messages are hidden (§8), a line at the end of the list says how many.
 2. The reaction bar: 8 ghost buttons spread across the panel (`justify-content: space-between`), font 1.1rem, with a border on top.
 3. The chat notice: a red line, only for errors (§12.3).
 4. The input form: a 2-row `textarea` that can't be resized. Under it is a row with **GIF**, then the counter, then a spacer, then **Send** (primary).
 
-The GIF picker opens as a card over the bottom of the panel: 8 px from the left, right and bottom, at most 70 % of the panel's height, z-index 10 (`kino-enhanced-web/src/ui/styles.css:828-841`).
+The GIF picker opens as a card over the bottom of the panel: 8 px from the left, right and bottom, at most 70 % of the panel's height, z-index 10 (`kino-enhanced-web/src/ui/styles.css:851-864`).
 
 **Windows** (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:162-238`). The side panel is 290 px wide (`kino-enhanced-windows/src/Kino.App/MainWindow.Viewers.cs:10`). Its tabs are a `SelectorBar` with "Viewers", "Playlist" and "Chat". The chat tab's text becomes "Chat (n)" while there are unread messages. The Chat section has four rows with 6 px spacing:
 
@@ -177,17 +177,17 @@ By default only the Viewer role's `chat.send`, `chat.gif` and `chat.react` are g
 
 **Text message**
 
-- Web (`kino-enhanced-web/src/ui/Chat.tsx:163-213`, `styles.css:776-790`): a meta line with the **name** in bold and the time (muted, 0.75rem), then the text (pre-wrap). The meta line is 0.8rem. Your own name is in the accent colour (`.msg.mine`). Others' messages get **Mute pop-ups** and **Hide** links in the meta line, shown on hover or keyboard focus (§8.3).
+- Web (`kino-enhanced-web/src/ui/Chat.tsx:163-213`, `styles.css:799-813`): a meta line with the **name** in bold and the time (muted, 0.75rem), then the text (pre-wrap). The meta line is 0.8rem. Your own name is in the accent colour (`.msg.mine`). Others' messages get **Mute pop-ups** and **Hide** links in the meta line, shown on hover or keyboard focus (§8.3).
 - Windows (`kino-enhanced-windows/src/Kino.App/ChatRow.cs:13-31`, `MainWindow.xaml:177-189`): a header line (font 12) with the name in SemiBold and the "  HH:mm" time in the tertiary text colour. Then the text, size 14, selectable. The name takes the colour of the sender's top role, the same as the viewers list, but only if they are host, a co-host or have a custom role. Otherwise it is the primary text colour (`MainWindow.Chat.cs:97-103`). **Continuation:** when the previous row is a non-system message from the same sender less than 120 s earlier, the header is hidden (`MainWindow.Chat.cs:86`). Windows doesn't style your own messages differently.
 
 **GIF message**
 
-- Web: the meta line, then an `<img>` with `loading="lazy"` and `referrerPolicy="no-referrer"`, alt and title from the GIF title, alt "GIF" when there is none. It is scaled to fit within 220 × 180 and never enlarged: `scale = min(1, 220/w, 180/h)`. CSS caps it at 220 × 180 too, with 8 px rounded corners and a 4 px top margin (`Chat.tsx:171-208`, `styles.css:797-804`). The web checks the URL again with `isGifLink`. If it fails, the message shows the text **"(a GIF from a host Kino doesn't show)"** (`Chat.tsx:171`, `:210`).
+- Web: the meta line, then an `<img>` with `loading="lazy"` and `referrerPolicy="no-referrer"`, alt and title from the GIF title, alt "GIF" when there is none. It is scaled to fit within 220 × 180 and never enlarged: `scale = min(1, 220/w, 180/h)`. CSS caps it at 220 × 180 too, with 8 px rounded corners and a 4 px top margin (`Chat.tsx:171-208`, `styles.css:820-827`). The web checks the URL again with `isGifLink`. If it fails, the message shows the text **"(a GIF from a host Kino doesn't show)"** (`Chat.tsx:171`, `:210`).
 - Windows: the header, then an `Image` (Uniform, left-aligned), at most 250 wide and 150 high (`MainWindow.xaml:186-187`). Any absolute URI is loaded. There is no allow-list check on display (`ChatRow.cs:26-30`), and a URL that can't be parsed shows nothing.
 
 **System message**
 
-- Web: centred, italic, muted, 0.85rem, the text followed by the time (`Chat.tsx:164-169`, `styles.css:791-796`).
+- Web: centred, italic, muted, 0.85rem, the text followed by the time (`Chat.tsx:164-169`, `styles.css:814-819`).
 - Windows: no header, text in italic, size 12, opacity 0.65 (`ChatRow.cs:20-25`).
 
 ### 3.5 Scrolling
@@ -204,11 +204,11 @@ The count includes only live messages that are **not** system messages, **not** 
 
 | | Web | Windows |
 |---|---|---|
-| Counts while | the Chat tab isn't the selected tab. In fullscreen with the Chat tab selected, it does **not** count (`ScreenView.tsx:156-159`) | the chat isn't visible: the side panel is closed (width 0) or another tab is selected. Fullscreen always closes the panel, so it counts there (`MainWindow.Chat.cs:50`, `:89-93`; `MainWindow.Chrome.cs:381-382`) |
-| Shown on | the Chat tab, as a pill with the number ("99+" above 99), and on the bottom bar's chat button as a dot with the number ("99+"). The button's aria-label is "Open chat, *n* unread" (`ScreenView.tsx:734`, `:975-983`; `styles.css:618-629`, `:746-756`) | the tab text "Chat (*n*)", and an `InfoBadge` on the bottom bar's chat button (no cap). The automation name is "Chat, *n* unread" (`MainWindow.Chrome.cs:172-178`) |
-| Resets when | the Chat tab is clicked; the bottom bar's chat button is pressed; a pop-up is clicked (`ScreenView.tsx:221-225`, `:728-732`, `:672-675`) | the Chat tab becomes selected; the chat button is pressed while the Chat tab is already selected; a pop-up is clicked; you leave the screen (`MainWindow.Playlist.cs:41`, `MainWindow.Chrome.cs:150-170`, `MainWindow.Chat.cs:38-42`) |
+| Counts while | the Chat tab isn't the selected tab. In fullscreen with the Chat tab selected, it does **not** count (`ScreenView.tsx:165-168`) | the chat isn't visible: the side panel is closed (width 0) or another tab is selected. Fullscreen always closes the panel, so it counts there (`MainWindow.Chat.cs:50`, `:89-93`; `MainWindow.Chrome.cs:381-382`) |
+| Shown on | the Chat tab, as a pill with the number ("99+" above 99), and on the bottom bar's chat button as a dot with the number ("99+"). The button's aria-label is "Open chat, *n* unread" (`ScreenView.tsx:743`, `:984-992`; `styles.css:637-648`, `:769-779`) | the tab text "Chat (*n*)", and an `InfoBadge` on the bottom bar's chat button (no cap). The automation name is "Chat, *n* unread" (`MainWindow.Chrome.cs:172-178`) |
+| Resets when | the Chat tab is clicked; the bottom bar's chat button is pressed; a pop-up is clicked (`ScreenView.tsx:230-234`, `:737-741`, `:681-684`) | the Chat tab becomes selected; the chat button is pressed while the Chat tab is already selected; a pop-up is clicked; you leave the screen (`MainWindow.Playlist.cs:41`, `MainWindow.Chrome.cs:150-170`, `MainWindow.Chat.cs:38-42`) |
 
-On web, the bottom bar's chat button leaves fullscreen first, because the side panel isn't shown in fullscreen (`ScreenView.tsx:220-225`). On Windows the chat button toggles the side panel: pressing it again on the open Chat tab closes the panel (`MainWindow.Chrome.cs:150-161`).
+On web, the bottom bar's chat button leaves fullscreen first, because the side panel isn't shown in fullscreen (`ScreenView.tsx:229-234`). On Windows the chat button toggles the side panel: pressing it again on the open Chat tab closes the panel (`MainWindow.Chrome.cs:150-161`).
 
 ---
 
@@ -251,7 +251,7 @@ GIF search goes from the client **directly to GIPHY**. The theatre has no GIF se
 | Other HTTP error | "GIPHY search failed (*status*)." |
 | Footer | "Powered by GIPHY" |
 
-Grid: 3 columns, 88 px rows, 4 px gap, scrolls, at least 120 px high. Each cell is a button with `object-fit: cover` and an accent border on hover (`styles.css:842-869`). Clicking one sends it and closes the picker.
+Grid: 3 columns, 88 px rows, 4 px gap, scrolls, at least 120 px high. Each cell is a button with `object-fit: cover` and an accent border on hover (`styles.css:865-892`). Clicking one sends it and closes the picker.
 
 **Windows** (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:202-226`, `MainWindow.Chat.cs:402-457`). The GIF toggle opens and closes the picker inside the chat panel.
 
@@ -288,7 +288,7 @@ Exactly 8, in this order: 👍 ❤️ 😂 😮 😢 🔥 👏 🎉 (`kino/theat
 - Client → theatre: `react { emoji }`. Any other value gets `bad_request`, "unsupported reaction" (`kino/theatre/src/protocol.ts:397-399`).
 - It needs `chat.react` and not being chat-muted. The limit is 10 per 5 s, else `rate_limited`, "slow down a little" (`kino/theatre/src/screen.ts:509-514`).
 - The theatre broadcasts `react { from, name, emoji }` to everyone, the sender included. It is **never stored** and late joiners never see it.
-- A reaction from someone you **hid** (§8) isn't shown. A reaction from someone whose pop-ups you **muted** is still shown (`kino-enhanced-web/src/ui/ScreenView.tsx:150`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:159`).
+- A reaction from someone you **hid** (§8) isn't shown. A reaction from someone whose pop-ups you **muted** is still shown (`kino-enhanced-web/src/ui/ScreenView.tsx:159`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:159`).
 
 ### 6.2 Picker placement
 
@@ -298,12 +298,12 @@ The reaction bar sits in the Chat tab only, between the message list and the inp
 
 Each reaction shows as a large emoji with the sender's name in a small dark label under it. It appears along the bottom of the video, rises a little and fades out over 3 s. At most 6 are shown: a 7th removes the oldest. Reactions never take mouse input.
 
-| Property | Web (`ScreenView.tsx:149-154`, `:652-659`; `styles.css:871-925`) | Windows (`MainWindow.Chat.cs:147-229`) |
+| Property | Web (`ScreenView.tsx:158-163`, `:661-668`; `styles.css:894-948`) | Windows (`MainWindow.Chat.cs:147-229`) |
 |---|---|---|
 | Emoji size | 2.4rem (about 38 px), line-height 1 | 38 |
 | Name label | 0.75rem, white on `rgb(0 0 0 / 0.55)`, padding 1 × 6 px, radius 6 px | 12, white on `#8C000000` (about 55 % black), padding 6,1, radius 6, at most 108 px wide with ellipsis |
 | Horizontal start | the element's **left edge** at a random 8 %–78 % of the video width (`left: 8 + random·70 %`) | the element's **centre** at a random 8 %–78 % of the video width. While chat pop-ups are showing, the range stops left of them: `min(78 % · W, W − 16 − popsWidth − 8 − 60)`. The 120-wide box is clamped inside the video |
-| Vertical start | 12 px above the video's bottom (`bottom: 12px`), inside a full-size layer, `z-index: 4`, overflow hidden. In fullscreen while the bars show: `bottom: 108px`, moving with a 200 ms `ease` transition on `bottom` (`styles.css:545-551`) | the bottom of a 120 × 120 box sits 12 px plus the fullscreen bottom bar's height (while the bar shows) above the video's bottom |
+| Vertical start | 12 px above the video's bottom (`bottom: 12px`), inside a full-size layer, `z-index: 4`, overflow hidden. In fullscreen while the bars show: `bottom: 108px`, moving with a 200 ms `ease` transition on `bottom` (`styles.css:564-570`) | the bottom of a 120 × 120 box sits 12 px plus the fullscreen bottom bar's height (while the bar shows) above the video's bottom |
 | Rise | `translateY(0 → −55%)`, which is 55 % of the reaction's **own** height (about 30 px) | 40 px |
 | Rise timing | 3 s, `ease-out` | 3 s, `QuadraticEase` EaseOut |
 | Opacity | keyframes 0 % → 0, 10 % (0.3 s) → 1, 80 % (2.4 s) → 1, 100 % (3 s) → 0, with `ease-out` between keyframes. `forwards` | linear keyframes 0 s → 0, 0.3 s → 1, 2.4 s → 1, 3 s → 0 |
@@ -320,7 +320,7 @@ On Windows each reaction is its own small windowed `Popup` (so it draws over the
 
 ### 7.1 When a message pops up
 
-Someone else's text or GIF message pops up over the video when all of these hold (`kino-enhanced-web/src/ui/ScreenView.tsx:156-165`; `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:239-242`):
+Someone else's text or GIF message pops up over the video when all of these hold (`kino-enhanced-web/src/ui/ScreenView.tsx:165-174`; `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:239-242`):
 
 - It is a live `chat` message (not from a welcome snapshot).
 - It is not a system message and not your own.
@@ -333,34 +333,34 @@ Pop-ups show in fullscreen too, on both clients (on Windows unless the side pane
 
 ### 7.2 Count, lifetime, order
 
-- At most 3. A 4th removes the oldest (`ScreenView.tsx:163`, `MainWindow.Chat.cs:318`).
-- Each one is removed **6 s** after it arrives, or **8 s** for a GIF message (`ScreenView.tsx:164`, `MainWindow.Chat.cs:322-331`).
+- At most 3. A 4th removes the oldest (`ScreenView.tsx:172`, `MainWindow.Chat.cs:318`).
+- Each one is removed **6 s** after it arrives, or **8 s** for a GIF message (`ScreenView.tsx:173`, `MainWindow.Chat.cs:322-331`).
   - Web uses `kind === "gif"`.
   - Windows uses `Gif` not being null.
 - The newest is at the bottom of the stack.
-- Clicking a pop-up's body opens the chat and clears **all** pop-ups. On web this also leaves fullscreen (`ScreenView.tsx:670-675`, `:221-225`). On Windows it opens the side panel on the Chat tab (`MainWindow.Chat.cs:249-255`). Both reset the unread count. Tooltip / title: "Open chat".
+- Clicking a pop-up's body opens the chat and clears **all** pop-ups. On web this also leaves fullscreen (`ScreenView.tsx:679-684`, `:230-234`). On Windows it opens the side panel on the Chat tab (`MainWindow.Chat.cs:249-255`). Both reset the unread count. Tooltip / title: "Open chat".
 
 ### 7.3 Placement (bottom right)
 
-- **Web**: in a "corner stack" at `right: 12px; bottom: 12px`, z-index 7. Items are aligned to the right, 6 px apart, with a maximum width of `min(340px, 100% − 24px)`. Toasts sit **above** the pop-ups in the same stack (`ScreenView.tsx:660-678`, `styles.css:469-479`). In fullscreen, while the bars show, the whole stack moves up by 96 px (`translate: 0 -96px`) with a 200 ms `ease` transition, and moves back down when the bars fade (`styles.css:532-544`).
+- **Web**: in a "corner stack" at `right: 12px; bottom: 12px`, z-index 7. Items are aligned to the right, 6 px apart, with a maximum width of `min(340px, 100% − 24px)`. Toasts sit **above** the pop-ups in the same stack (`ScreenView.tsx:669-687`, `styles.css:488-498`). In fullscreen, while the bars show, the whole stack moves up by 96 px (`translate: 0 -96px`) with a 200 ms `ease` transition, and moves back down when the bars fade (`styles.css:551-563`).
 - **Windows**: a windowed `Popup` holding a `StackPanel` (6 px spacing) (`MainWindow.xaml:549-551`). Its right edge is 16 px from the video's right edge (but its left edge stays at least 16 px from the video's left). Its bottom is 16 px plus the fullscreen bottom bar's real height (while the bar shows) above the video's bottom. It is measured at 360 wide (`MainWindow.Chat.cs:350-359`, `MainWindow.xaml.cs:361-379`). It is placed again when a GIF finishes loading and the stack's size changes (`MainWindow.Chat.cs:344-347`).
 
 ### 7.4 Text pop-up
 
-| | Web (`ScreenView.tsx:1110-1116`, `styles.css:1236-1264`) | Windows (`MainWindow.Chat.cs:293-315`) |
+| | Web (`ScreenView.tsx:1119-1125`, `styles.css:1259-1287`) | Windows (`MainWindow.Chat.cs:293-315`) |
 |---|---|---|
 | Card | background `rgb(10 12 24 / 0.82)`, text `#e8eaf6`, shadow, 1 px card border, radius 12 px, padding 6 6 6 10 | background `#D8181A26` (about 85 % opaque), radius 8, padding 10,6,6,6, at most 340 wide |
 | Name | bold, 0.8rem | SemiBold, 12, white |
 | Text | at most 3 lines (`-webkit-line-clamp: 3`), pre-wrap, breaks long words | wraps, at most 3 lines with ellipsis, white |
 | GIF that can't be shown | text "sent a GIF" | an empty text line (see §16) |
 | Mute button | an icon-only ghost button ("mute" icon, 16 px) at the right, opacity 0.7. Title "Mute pop-ups from *name* (their messages stay in the chat)", aria-label "Mute pop-ups from *name*" | a button with the text **"Mute"**, padding 8,2, dark theme, top-aligned at the right. Tooltip "Mute pop-ups from *name* (their messages stay in the chat)" |
-| Enter animation | `pop-in` 160 ms `ease-out`: from opacity 0 and 8 px to the right. None with reduced motion (`styles.css:1316-1327`) | none |
+| Enter animation | `pop-in` 160 ms `ease-out`: from opacity 0 and 8 px to the right. None with reduced motion (`styles.css:1339-1350`) | none |
 
 ### 7.5 GIF pop-up (no card)
 
 A GIF shows on its own, with no card behind it, and the sender's name on top of it.
 
-| | Web (`ScreenView.tsx:1099-1108`, `styles.css:1265-1306`) | Windows (`MainWindow.Chat.cs:264-292`, `:335-341`) |
+| | Web (`ScreenView.tsx:1108-1117`, `styles.css:1288-1329`) | Windows (`MainWindow.Chat.cs:264-292`, `:335-341`) |
 |---|---|---|
 | Size | the image at most 200 × 150, natural shape, radius 10 px, shadow | a fixed box set before the image loads: the GIF's shape scaled to fit 180 × 130 (it can grow to fill the box). 180 × 130 when the size is unknown. `UniformToFill`. Outer radius 10 |
 | Name | bottom-left, 6 px in, 0.75rem white on `rgb(0 0 0 / 0.55)`, padding 1 × 6 px, radius 6 px | bottom-left, margin 6, 12 white on `#8C000000`, padding 6,1, radius 6 |
@@ -369,7 +369,7 @@ A GIF shows on its own, with no card behind it, and the sender's name on top of 
 
 ### 7.6 Interaction with toasts
 
-- Web: toasts and pop-ups share the bottom-right corner stack. Toasts are on top and pop-ups below (`ScreenView.tsx:660-678`).
+- Web: toasts and pop-ups share the bottom-right corner stack. Toasts are on top and pop-ups below (`ScreenView.tsx:669-687`).
 - Windows: toasts are centred at the bottom of the video (§12.2). When the toast column would reach within 8 px of the pop-ups' left edge, the toasts are lifted by the pop-up stack's height plus 8 px (`MainWindow.Toasts.cs:85-94`, `MainWindow.xaml.cs:377-378`). They are lowered again when pop-ups go (`MainWindow.Chat.cs:329`).
 
 ---
@@ -410,7 +410,7 @@ A moderator's chat-mute is a different thing: the theatre enforces it, and it is
 
 Badges in the viewers list: web adds the badges "pop-ups muted" (title "You muted their chat pop-ups") and "chat hidden" (title "You hid their chat") next to the name (`Viewers.tsx:155-164`). Windows adds "pop-ups muted" or "chat hidden" at the end of the " · "-separated badge line (`kino-enhanced-windows/src/Kino.App/ViewerRow.cs:42-44`).
 
-When you mute or hide someone, their pop-ups that are showing go at once (web filters them as it renders, `ScreenView.tsx:671`; Windows removes them, `MainWindow.Chat.cs:367-369`). Windows also rebuilds the chat list and the viewers list (`MainWindow.Chat.cs:371-372`).
+When you mute or hide someone, their pop-ups that are showing go at once (web filters them as it renders, `ScreenView.tsx:680`; Windows removes them, `MainWindow.Chat.cs:367-369`). Windows also rebuilds the chat list and the viewers list (`MainWindow.Chat.cs:371-372`).
 
 ---
 
@@ -434,7 +434,7 @@ When you mute or hide someone, their pop-ups that are showing go at once (web fi
 
 | | Web (`kino-enhanced-web/src/ui/Ready.tsx`) | Windows (`kino-enhanced-windows/src/Kino.App/MainWindow.Notices.cs`) |
 |---|---|---|
-| Where | a banner at the top centre of the video, 12 px from the top, or 60 px when a hold banner is also showing (`ScreenView.tsx:538`; `styles.css:433-448`). In fullscreen, while the bars show, it moves down 56 px | the notice popup at the top centre: left = `max(16, W/2 − 170)`, top = 24 + the fullscreen top bar's height (`MainWindow.xaml.cs:375-376`). Background `#E0202020`, radius 10, padding 16,10, min width 280; text 15 white (max 360 wide); detail 12 `#CCFFFFFF` (`MainWindow.xaml:529-541`) |
+| Where | a banner at the top centre of the video, 12 px from the top, or 60 px when a hold banner is also showing (`ScreenView.tsx:547`; `styles.css:452-467`). In fullscreen, while the bars show, it moves down 56 px | the notice popup at the top centre: left = `max(16, W/2 − 170)`, top = 24 + the fullscreen top bar's height (`MainWindow.xaml.cs:375-376`). Background `#E0202020`, radius 10, padding 16,10, min width 280; text 15 white (max 360 wide); detail 12 `#CCFFFFFF` (`MainWindow.xaml:529-541`) |
 | Title while open | "**{by}** asks: ready?" for everyone, the starter included | "{by} asks: ready?" if you haven't answered; "Ready check by {by}" once you have (the starter always has) |
 | Tally | "*n* of *m* ready · *s* s". *n* = connected viewers whose answer is true; *m* = connected viewers; *s* = `ceil((deadline − theatre now) / 1000)`, at least 0. Re-rendered on every engine tick (4/s) | "*n* of *m* ready · *s* s". *n* = connected viewers whose answer is true; *m* = connected viewers; *s* = `(deadline − theatre now) / 1000`, at least 0, rounded to a whole number (format `0`, not rounded up). Theatre now is the synced clock, or the PC's clock before the first sync. Re-rendered every 1 s (`MainWindow.Notices.cs:58-64`, `:72`) |
 | Buttons | **Ready** and **Not yet**. They stay after answering. Your current answer is shown as primary, with `aria-pressed`, and you can change it | **✅ Ready** and **❌ Not yet**. They are hidden once you have answered (you can't change your answer) |
@@ -474,7 +474,7 @@ The screen setting `bufferingPolicy` is `"keep"` (default) or `"wait"`. It needs
 
 ### 10.3 Clients
 
-| | Web (`ScreenView.tsx:528-537`) | Windows (`MainWindow.Notices.cs:51-55`) |
+| | Web (`ScreenView.tsx:537-546`) | Windows (`MainWindow.Notices.cs:51-55`) |
 |---|---|---|
 | Text | "⏸ Waiting for *A*, *B*" | "Waiting for *A*, *B*…" |
 | Button | **Resume anyway**, if you have `playback.toggle` | **Resume anyway**, if you have `playback.toggle` |
@@ -509,10 +509,11 @@ Not posted: chat-mute or unmute, subtitle unshare, settings changes, role create
 
 ## 12. Toasts and other notices
 
-### 12.1 Web toasts (`kino-enhanced-web/src/ui/ScreenView.tsx:136-147`, `:660-668`; `styles.css:480-497`)
+### 12.1 Web toasts (`kino-enhanced-web/src/ui/ScreenView.tsx:145-156`, `:669-677`; `styles.css:499-516`)
 
 - Every `error` from the theatre (except `closed`, `kicked` and `banned`, which end the session) becomes a toast with the text `describeError(code, message)` (§13).
-- The only other toast is "Couldn't load the subtitles: *reason*" (`ScreenView.tsx:312`).
+- The only other toast in a screen is "Couldn't load the subtitles: *reason*" (`ScreenView.tsx:321`).
+- Playing alone (outside a screen), the player has the same toast stack, timing and look (`kino-enhanced-web/src/ui/SoloView.tsx:74-78`, `:364-372`), with these toasts: "Resumed at *m:ss* · Home restarts" (*h:mm:ss* from an hour) when a saved position is applied, "Those aren't video or audio files." after a pick or drop with neither, and a subtitle file's read error ("Kino reads .srt, .vtt, .ass and .ssa subtitle files.", "No subtitle lines found in *name*.").
 - Each toast is removed after **5 s**. Adding one keeps the last 2 and adds the new one, so up to **3** show at once, as on Windows. The same text isn't merged.
 - None is sticky, and there is no dismiss button.
 - Look: panel background, 1 px border, radius 8 px, padding 8 × 12 px, 0.9rem, at most 320 px wide. They sit bottom right, above the chat pop-ups (§7.3).
@@ -533,7 +534,7 @@ Other web notices over the video are banners (`.banner`, top centre, or `.banner
 | libmpv errors | yes if it starts with "Can't play" or mentions "codec", else no | `MainWindow.xaml.cs:91`, `MainWindow.Toasts.cs:99-100` |
 | YouTube player errors (e.g. "The owner of this YouTube video doesn't allow it to be played in other apps."); the item then counts as finished on this device | yes | `MainWindow.YouTube.cs:24`, `:106-113`, `YouTubePlayer.cs:228` |
 | "This YouTube link isn't valid." | yes | `MainWindow.YouTube.cs:75` |
-| "Resumed at *h:mm:ss* · Home restarts" (outside a screen) | no | `MainWindow.Player.cs:54` |
+| "Resumed at *h:mm:ss* · Home restarts" (outside a screen; the web shows the same toast alone, see §12.1) | no | `MainWindow.Player.cs:54` |
 | "Nothing to add: drop video or audio files (or a folder of them)." | no | `MainWindow.Drop.cs:64` |
 | "Using *file* as your copy of *item*." | no | `MainWindow.Drop.cs:71` |
 | "Added *file*." (one file, added) / "Added *n* files." (all added) / "Added *n* file(s); *k* already on the playlist." (`file` when *n* is 1) / "Already on the playlist: matched as your copy." (one file, none added) / "Already on the playlist: matched as your copies." (several, none added) | no | `MainWindow.Drop.cs:74-80` |
@@ -572,7 +573,7 @@ A rejection that closes the socket uses close code 4001 with the error code as t
 
 ### 13.2 Web: `describeError(code, fallback)` (`kino-enhanced-web/src/ui/common.tsx:44-71`)
 
-It is used for toasts, the in-chat notice, join and create failures, and the lobby message after a session ends (`kino-enhanced-web/src/ui/App.tsx:143`, `:199`, `:212`).
+It is used for toasts, the in-chat notice, join and create failures, and the lobby message after a session ends (`kino-enhanced-web/src/ui/App.tsx:182`, `:238`, `:251`).
 
 | Code | Text |
 |---|---|
@@ -589,7 +590,7 @@ It is used for toasts, the in-chat notice, join and create failures, and the lob
 | `forbidden` | the theatre's message, or "You don't have permission to do that." when it is empty |
 | anything else | the theatre's message (or the reason string, e.g. "rate_limited") as it is |
 
-After `closed`, `kicked` or `banned`, the web keeps the theatre's own message and shows it in the lobby with its first letter in capitals and a full stop added, e.g. "The host closed the screen." (`kino-enhanced-web/src/core/session.ts:427-430`, `kino-enhanced-web/src/ui/App.tsx:211-212`).
+After `closed`, `kicked` or `banned`, the web keeps the theatre's own message and shows it in the lobby with its first letter in capitals and a full stop added, e.g. "The host closed the screen." (`kino-enhanced-web/src/core/session.ts:427-430`, `kino-enhanced-web/src/ui/App.tsx:251-252`).
 
 ### 13.3 Windows
 
@@ -630,7 +631,7 @@ When the socket drops without a final rejection, playback continues on the last 
 
 | | Web | Windows |
 |---|---|---|
-| Own indicator | **"Reconnecting…"** in the warning colour, at the end of the top bar's screen line, after the theatre name (`ScreenView.tsx:511`, `styles.css:382-384`) | **"Reconnecting… (playback continues)"** in the top bar's status text, and **"Reconnecting…"** as the sync overlay's title. The next sync status update overwrites the overlay title (`MainWindow.xaml.cs:189-194`, `:328`) |
+| Own indicator | **"Reconnecting…"** in the warning colour, at the end of the top bar's screen line, after the theatre name (`ScreenView.tsx:520`, `styles.css:401-403`) | **"Reconnecting… (playback continues)"** in the top bar's status text, and **"Reconnecting…"** as the sync overlay's title. The next sync status update overwrites the overlay title (`MainWindow.xaml.cs:189-194`, `:328`) |
 | Cleared | when the welcome arrives | on `Reconnected`: the status text is emptied (`MainWindow.xaml.cs:195`, `:289-294`) |
 | Others see | the viewer stays in the list with the detail "reconnecting…" (web `Viewers.tsx:180-183`; Windows `ViewerRow.cs:52`) for up to 60 s, then "{name} left" | the same |
 | Gave up | lobby message "The connection to the screen dropped and couldn't be restored within a minute." (`describeError`, `common.tsx:46`) | lobby message "The connection to the screen dropped and couldn't be restored within a minute." |
@@ -679,7 +680,7 @@ Fixed on 2026-12-03:
 - Web reactions under the fullscreen bottom bar: they start at `bottom: 108px` while the bars show (§6.3).
 - Web toasts allowed 4: now 3 (§12.1).
 - Web raw reason after a failed reconnect: it shows the Windows sentence (§13.2).
-- Comments saying pop-ups are "bottom left": both now say bottom right (`ScreenView.tsx:160`, `MainWindow.Chat.cs:237`).
+- Comments saying pop-ups are "bottom left": both now say bottom right (`ScreenView.tsx:169`, `MainWindow.Chat.cs:237`).
 
 ### Not determined from the code
 

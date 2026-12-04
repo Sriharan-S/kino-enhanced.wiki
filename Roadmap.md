@@ -46,7 +46,8 @@ viewers, co-hosts, roles and moderation; the player controls above; playlist par
 official player); subtitles (SRT, WebVTT, ASS/SSA, drawn by Kino); picture settings (zoom with pan, aspect, fit,
 remembered as defaults or per file); keeping the display awake while playing; a warning, when a file is offered,
 that names a container or codec this browser can't play; About, an update notice and a changelog; resume positions
-(offered in a screen); lint and protocol contract tests in CI. Next: platform work (see the Web roadmap); remuxing MKV for
+(offered in a screen); watching a file or link alone, outside a screen, with resume (a file opened first becomes a new
+screen's first item); lint and protocol contract tests in CI. Next: platform work (see the Web roadmap); remuxing MKV for
 other browsers and decoding AC-3/DTS in the page are large and wait. Volume boost waits: once a video goes through the browser's audio
 processing it can't leave it, so a later link from a site without CORS would play silent.
 

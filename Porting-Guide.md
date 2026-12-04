@@ -73,7 +73,9 @@ The order the web port followed, which worked:
 - Live tests against Aurora: create, join, reconnect after a dropped connection, a long tick gap runs a full clock
   burst, an RTT jump runs a full burst, YouTube items end once everyone reports the end.
 - In one screen with Windows and the web: play, pause, seek, item change and handover keep everyone within 100 ms
-  (C-21.7 in the master roadmap).
+  (C-21.7 in the master roadmap). The automated version is `scripts/cross-sync.mjs` in kino-enhanced-web: it runs Kino for
+  Windows and headless browsers in one screen on a live theatre and compares positions on the PC's clock; a new
+  client needs a sync log with wall-clock times (Windows: `--synclog`, column `unix_ms`) to join it.
 - The platform's release checklist.
 
 ## Platform traps already found

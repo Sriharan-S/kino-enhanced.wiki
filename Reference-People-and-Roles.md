@@ -30,7 +30,7 @@ This page covers who is in a screen and what each person may do. It describes th
 | Viewer id | The first 12 hex characters of the key (`/^[0-9a-f]{12}$/`). Stable for one device profile in one screen. All `viewer` fields in messages use it. | `kino/theatre/src/screen.ts:351`, `kino/theatre/src/protocol.ts:255` |
 | Member record | `{ name, device, roles, allow, deny, muted }`. Created on first successful join and **kept for the screen's lifetime**, also after leave, kick or grace expiry. Name and device are overwritten on each `hello`. | `kino/theatre/src/rbac.ts:48-56`, `kino/theatre/src/screen.ts:353-355` |
 | Display name | Trimmed, control characters removed, runs of whitespace collapsed to one space, then 1–32 characters. Not unique. | `kino/theatre/src/protocol.ts:245-253`, `:337` |
-| Client name rules | Windows: trim, cut to 32, trim end; empty becomes `Viewer`. Web: trim, cut to 32. Both inputs have `MaxLength` 32. | `kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:24-29`, `kino-enhanced-web/src/ui/App.tsx:251` |
+| Client name rules | Windows: trim, cut to 32, trim end; empty becomes `Viewer`. Web: trim, cut to 32. Both inputs have `MaxLength` 32. | `kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:24-29`, `kino-enhanced-web/src/ui/App.tsx:291` |
 | Device | One of `windows`, `linux`, `android`, `web`, sent in `hello`. Shown to others only when the screen's **Show devices** setting is on; otherwise the theatre sends `device: null` to everyone. | `kino/theatre/src/protocol.ts:23-24`, `kino/theatre/src/screen.ts:1216` |
 
 Because member records persist, a returning person keeps their custom roles, overrides, chat mute and co-host place, and skips the password of a private screen (see [§10](#10-moderation-what-the-target-sees)).
@@ -309,7 +309,7 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 
 The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the Viewers tab. N counts all entries (`MainWindow.Chrome.cs:113-114`, `:143`). The screen name's tooltip is `Screen code <code> · you are the host | acting host | a co-host | a viewer` (`MainWindow.Chrome.cs:116-120`).
 
-**Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:719-747`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:722`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:206`, `:494-496`). The Viewers tab, top to bottom:
+**Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:728-756`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:731`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:215`, `:503-505`). The Viewers tab, top to bottom:
 
 1. A row with `Your ping: <ping>`, a spacer, then a `Roles` button (always shown).
 2. A wrapping row of buttons: `Invite…` (with an invite icon), `Settings…` (title `Screen settings (read-only without permission) and diagnostics`), and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running).
@@ -366,7 +366,7 @@ Sources: `ViewerRow.cs:65`, `Viewers.tsx:20-44`. A Linux or Android client must 
 | anything else (e.g. from a newer theatre) | `🟢 in sync` (Windows default; Web falls back to `STATUS.sync`, `Viewers.tsx:144`) | `--ok` |
 | not connected | `reconnecting…` replaces status and latency | |
 
-Sources: `ViewerRow.cs:52-64`, `Viewers.tsx:11-18`, `styles.css:712-724`.
+Sources: `ViewerRow.cs:52-64`, `Viewers.tsx:11-18`, `styles.css:731-743`.
 
 ### 6.7 Latency
 
@@ -526,7 +526,7 @@ Theatre rejections show in the red line while the roles page is shown. On the Sc
 - `Permissions`: grouped checkboxes. A box is disabled when it is off and you lack the permission, with the title `You don't have this permission`.
 - Inline validation: `A role needs a name (1 to 32 characters).` and `The rank must be 1 to <max>.` Both disable the save button.
 - Buttons: `Cancel` or `Back` (read-only), and `Create` or `Save`.
-- Saving returns to the list. A theatre error that arrives within 4 s of the action shows on the list or in the editor (`useActionErrors`, `Roles.tsx:20-38`). All errors also show as a toast (`ScreenView.tsx:147`).
+- Saving returns to the list. A theatre error that arrives within 4 s of the action shows on the list or in the editor (`useActionErrors`, `Roles.tsx:20-38`). All errors also show as a toast (`ScreenView.tsx:156`).
 - Messages sent: create → `roles.create { name, colour, permissions, position }`; built-in → `roles.update { id, permissions }`; custom → `roles.update { id, name, colour, position, permissions }`. Permissions are sent in catalogue order.
 
 ### 8.4 Per-viewer overrides
@@ -553,17 +553,17 @@ This table shows what each client hides (H) or disables (D) without the permissi
 
 | Permission | Windows | Web |
 |---|---|---|
-| `playback.toggle` | Play/pause button D and its handler does nothing (keys that call it too); media keys report it off; `Resume anyway` on the buffering notice H (`MainWindow.xaml.cs:246`, `:427`, `MainWindow.Notices.cs:54`, `MainWindow.MediaKeys.cs:77`) | Play/pause D; key ignored; `Resume anyway` in the hold banner H (`ScreenView.tsx:200`, `:229`, `:531`, `:874`) |
-| `playback.seek` | Seek slider D; back and forward buttons D (`MainWindow.xaml.cs:247`, `MainWindow.Chrome.cs:127`) | Seek bar, back and forward D; seek keys ignored; resume prompt not offered (`ScreenView.tsx:197`, `:244`, `:846-892`) |
-| `playback.skip` | Previous and next D; `Play now` in the item menu H (`MainWindow.Playlist.cs:294-297`, `:340`) | Previous and next D; `Play now` H; keys ignored (`ScreenView.tsx:901-910`, `:1508`, `:401-404`) |
-| `playlist.add` | `Add files…` and `Add folder…` H; a file drop is not added to the playlist (`MainWindow.Playlist.cs:292`, `MainWindow.Drop.cs:53`) | `＋ Files`, `＋ Folder`, `Open now…` D (`ScreenView.tsx:1395-1406`) |
-| `playlist.add_external` | `Add link…` H; a link handed to the app while in a screen is not added (`MainWindow.Playlist.cs:293`, `MainWindow.xaml.cs:409`) | `＋ Link` D; the link dialog is told (`ScreenView.tsx:1401`, `:769`) |
-| `playlist.remove` | `Remove from playlist` H (`MainWindow.Playlist.cs:351-355`) | Remove button H (`ScreenView.tsx:1513`) |
-| `playlist.reorder` | Drag reorder off; `Move up` / `Move down` H (`MainWindow.Playlist.cs:285-286`, `:346-350`) | Not draggable; move buttons H (`ScreenView.tsx:1440`, `:1498-1507`) |
+| `playback.toggle` | Play/pause button D and its handler does nothing (keys that call it too); media keys report it off; `Resume anyway` on the buffering notice H (`MainWindow.xaml.cs:246`, `:427`, `MainWindow.Notices.cs:54`, `MainWindow.MediaKeys.cs:77`) | Play/pause D; key ignored; `Resume anyway` in the hold banner H (`ScreenView.tsx:209`, `:238`, `:540`, `:883`) |
+| `playback.seek` | Seek slider D; back and forward buttons D (`MainWindow.xaml.cs:247`, `MainWindow.Chrome.cs:127`) | Seek bar, back and forward D; seek keys ignored; resume prompt not offered (`ScreenView.tsx:206`, `:253`, `:855-901`) |
+| `playback.skip` | Previous and next D; `Play now` in the item menu H (`MainWindow.Playlist.cs:294-297`, `:340`) | Previous and next D; `Play now` H; keys ignored (`ScreenView.tsx:910-919`, `:1517`, `:410-413`) |
+| `playlist.add` | `Add files…` and `Add folder…` H; a file drop is not added to the playlist (`MainWindow.Playlist.cs:292`, `MainWindow.Drop.cs:53`) | `＋ Files`, `＋ Folder`, `Open now…` D (`ScreenView.tsx:1404-1415`) |
+| `playlist.add_external` | `Add link…` H; a link handed to the app while in a screen is not added (`MainWindow.Playlist.cs:293`, `MainWindow.xaml.cs:409`) | `＋ Link` D; the link dialog is told (`ScreenView.tsx:1410`, `:778`) |
+| `playlist.remove` | `Remove from playlist` H (`MainWindow.Playlist.cs:351-355`) | Remove button H (`ScreenView.tsx:1522`) |
+| `playlist.reorder` | Drag reorder off; `Move up` / `Move down` H (`MainWindow.Playlist.cs:285-286`, `:346-350`) | Not draggable; move buttons H (`ScreenView.tsx:1449`, `:1507-1516`) |
 | `subtitles.share` | `Also share with viewers` box H; `Stop sharing this file` only for your own files (`MainWindow.Subtitles.cs:113-114`, `:146`) | Share option H; can unshare only your own (`Subtitles.tsx:116-118`, `:199`) |
 | `screen.ready_check` | `Ready check` H | `Ready check` H |
-| `screen.settings` | Fields D, `Save` H, hint `You can see the settings, but not change them.`; top-bar `Screen settings` H unless this or `screen.invite` (`MainWindow.Screen.cs:64-69`, `MainWindow.Chrome.cs:125`) | Settings read-only with `Only the host or someone with permission can change these.`; top-bar `Screen settings` H unless this or `screen.invite`; playlist `Auto-advance` checkbox H (`Settings.tsx:54`, `:105`, `ScreenView.tsx:515`, `:1408`) |
-| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`) | New-code button H (code and link still shown) (`ScreenView.tsx:1581`) |
+| `screen.settings` | Fields D, `Save` H, hint `You can see the settings, but not change them.`; top-bar `Screen settings` H unless this or `screen.invite` (`MainWindow.Screen.cs:64-69`, `MainWindow.Chrome.cs:125`) | Settings read-only with `Only the host or someone with permission can change these.`; top-bar `Screen settings` H unless this or `screen.invite`; playlist `Auto-advance` checkbox H (`Settings.tsx:54`, `:105`, `ScreenView.tsx:524`, `:1417`) |
+| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`) | New-code button H (code and link still shown) (`ScreenView.tsx:1590`) |
 | `chat.send` | Input and Send D, placeholder `You can't send messages here` (`MainWindow.Chat.cs:110-111`) | Input blocked, placeholder `You can't chat in this screen.` (`Chat.tsx:24-27`, `:120`) |
 | `chat.gif` | GIF button H; a pasted GIF link is sent as text (`MainWindow.Chat.cs:112`, `:132`) | GIF button H (`Chat.tsx:25`) |
 | `chat.react` | Reaction bar H (`MainWindow.Chat.cs:113`) | Reactions H (`Chat.tsx:26`) |
@@ -584,7 +584,7 @@ Everything above re-renders on every `viewers` and `roles` message. Windows call
 | Kick | Their reconnect seat is dropped. Their sockets get `error kicked "you were removed from the screen"` and close with 4001 `kicked`. `<name> was removed by <actor>` is posted, but only if they were connected or in their reconnect grace. Roles, overrides, mute and co-host place are kept. (`screen.ts:704-712`, `:1114-1127`) | Session ends with no reconnect. Lobby message: `You were removed from the screen.` on both clients. | Immediately. The password of a private screen is **not** asked again, because the member record exists (`screen.ts:321`). A `<name> joined` message is posted. |
 | Ban | The key is added to the ban list for the screen's lifetime and removed from the co-host list (with a `cohosts` broadcast). Error `banned "you are banned from this screen"`, close 4001. `<name> was banned by <actor>` is posted. (`screen.ts:714-726`) | Lobby message: `You are banned from this screen.` on both clients. | Refused at `hello` (before the password check). Join errors: Windows `You are banned from that screen.` (`MainWindow.Lobby.cs:484`); Web `You can't join this screen.` (`common.tsx:52-53`). Subtitle downloads are refused too (`screen.ts:965`). |
 
-How the lobby text is formed: Windows keeps the theatre's message from the `kicked`, `banned` or `closed` error, upper-cases the first letter and adds `.`. Otherwise it uses `SessionEnd.Describe(reason)` (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml.cs:198-213`, `kino-enhanced-windows/src/Kino.Core/SessionEnd.cs`). Web does the same with `finalMessage`, or `describeError(reason)` (`kino-enhanced-web/src/core/session.ts:436-439`, `kino-enhanced-web/src/ui/App.tsx:207-212`). The resulting close texts are `The host closed the screen.`, `The host has left, so the screen closed.` and `Screen closed.`
+How the lobby text is formed: Windows keeps the theatre's message from the `kicked`, `banned` or `closed` error, upper-cases the first letter and adds `.`. Otherwise it uses `SessionEnd.Describe(reason)` (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml.cs:198-213`, `kino-enhanced-windows/src/Kino.Core/SessionEnd.cs`). Web does the same with `finalMessage`, or `describeError(reason)` (`kino-enhanced-web/src/core/session.ts:436-439`, `kino-enhanced-web/src/ui/App.tsx:246-252`). The resulting close texts are `The host closed the screen.`, `The host has left, so the screen closed.` and `Screen closed.`
 
 Targets that are not connected: mute, kick, ban, assign and overrides accept any viewer id that has ever joined the screen. Kicking someone in their grace period removes their row at once. Kicking someone who is neither connected nor in their grace changes nothing and posts no message (a `viewers` broadcast still goes out). Banning someone who is away stops them coming back. The UIs only list connected and grace-period viewers. On Web, away co-hosts also appear, but with co-host actions only.
 

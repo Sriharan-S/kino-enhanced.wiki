@@ -96,7 +96,7 @@ ASS/SSA (`parseAss`, `subs.ts:52-86`):
    vector drawings (the coordinates of a `{\p1}` drawing remain as text; see [§11](#11-possible-bugs-and-windowsweb-inconsistencies)).
 
 Decoding: `new TextDecoder()` (UTF-8) on the whole file (`kino-enhanced-web/src/ui/Subtitles.tsx:43`,
-`ScreenView.tsx:310`). Files in other encodings are mis-decoded; there is no encoding detection on the web. libmpv on
+`ScreenView.tsx:319`). Files in other encodings are mis-decoded; there is no encoding detection on the web. libmpv on
 Windows does its own detection.
 
 Showing at time `t`: cues with `start <= t - offset < end`; several can show at once, joined with `\n`
@@ -110,9 +110,9 @@ is refused with "No subtitle lines found in {name}." (`Subtitles.tsx:44`). Shari
 | Source | Windows | Web |
 |---|---|---|
 | **Load a file…** | `FileOpenPicker`, starts in the Videos library, filter `.srt .vtt .ass .ssa` (`MainWindow.Subtitles.cs:171-182`). Becomes "Your file: {file name}" and is shown at once. Needs a loaded file ("Open a video first." otherwise). | Hidden `<input type="file" accept=".srt,.vtt,.ass,.ssa">` (`Subtitles.tsx:188-198`). Parsed at once; becomes "Your file: {name}" and is shown. |
-| **Same-named file next to the video** | Not offered by Kino. libmpv's default `sub-auto=exact` (Kino doesn't set it on the main player) loads `Film.srt` / `Film.en.srt` next to `Film.mkv` as an *external* track, which Kino's list leaves out (`MainWindow.Subtitles.cs:96`). The probe instance sets `sub-auto=no` (`Kino.Player/MediaProbe.cs:22`). | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:317-318`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:451`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:332-340`). Only for local items with a mapped file. |
+| **Same-named file next to the video** | Not offered by Kino. libmpv's default `sub-auto=exact` (Kino doesn't set it on the main player) loads `Film.srt` / `Film.en.srt` next to `Film.mkv` as an *external* track, which Kino's list leaves out (`MainWindow.Subtitles.cs:96`). The probe instance sets `sub-auto=no` (`Kino.Player/MediaProbe.cs:22`). | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:326-327`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:460`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:332-340`). Only for local items with a mapped file. Playing alone: a subtitle file dropped with the video and named after it is offered the same way (`soloPick`, `core/solo.ts:50-56`). |
 | **Embedded tracks** | Every non-external `sub` track from libmpv's `track-list`, as "In the file: {label}" (`MainWindow.Subtitles.cs:96-97`). Label = `title · LANG · codec` (empty parts skipped), or `Track {id}` (`MpvPlayer.cs:155-169`). | None: the web doesn't read text tracks from the file. |
-| **Shared by someone in the screen** | "Shared by {fromName}: {name}" for each shared file whose `itemId` is the current item (`MainWindow.Subtitles.cs:98-100`). | Same text (`Subtitles.tsx:151-161`). |
+| **Shared by someone in the screen** | "Shared by {fromName}: {name}" for each shared file whose `itemId` is the current item (`MainWindow.Subtitles.cs:98-100`). | Same text (`Subtitles.tsx:151-161`). None when playing alone. |
 
 Same-name rule on the web (`matchesVideo`, `subs.ts:100-106`): strip the last extension from both names and lower-case
 them; they match when the bases are equal, or when the subtitle base with one trailing `.xx`, `.xxx`, `.xx-yy` or
@@ -165,9 +165,9 @@ bytes under Durable Object storage key `sub:<id>` (`subs.ts:11-23`, `screen.ts:9
 
 | | Windows | Web |
 |---|---|---|
-| When | When the shared file is chosen (or re-applied after a file load) | When chosen (`ScreenView.tsx:297-315`) |
+| When | When the shared file is chosen (or re-applied after a file load) | When chosen (`ScreenView.tsx:306-324`) |
 | Cache | `%TEMP%\Kino\subs\<screen code>\<id>.<format>`, written once, never deleted (`MainWindow.Subtitles.cs:68-79`) | Parsed cues in memory, per id, for as long as the screen view is open |
-| Format used | the shared `format` as the file extension, for libmpv | `srt`, `vtt`, `ass` as given; `ssa` is parsed as ASS; anything else as SRT (`ScreenView.tsx:307-309`) |
+| Format used | the shared `format` as the file extension, for libmpv | `srt`, `vtt`, `ass` as given; `ssa` is parsed as ASS; anything else as SRT (`ScreenView.tsx:316-318`) |
 | On failure | Status line "Couldn't load the subtitles: {error}" | Toast "Couldn't load the subtitles: {message}" |
 
 **Deleted** (`dropSubs`, `screen.ts:1004-1011`; each sends a new `subs` list to everyone):
@@ -182,7 +182,7 @@ button when the chosen shared file is yours or you have `subtitles.share`, and l
 refusal comes back as an `error` notice (`MainWindow.Subtitles.cs:141-157`, `Subtitles.tsx:118,205-217`).
 
 After a file disappears from `subs`, anyone showing it falls back to Off: Windows rewrites its choice and hides the
-track (`MainWindow.Subtitles.cs:160-169`); the web treats a choice whose id is gone as Off (`ScreenView.tsx:208-209`)
+track (`MainWindow.Subtitles.cs:160-169`); the web treats a choice whose id is gone as Off (`ScreenView.tsx:217-218`)
 and also sets Off at once when you press Stop sharing (`Subtitles.tsx:209-211`).
 
 ### 1.4 The viewer's choice per item
@@ -190,8 +190,8 @@ and also sets Off at once when you press Stop sharing (`Subtitles.tsx:209-211`).
 | | Windows | Web |
 |---|---|---|
 | Options | Off; In the file (track id); Shared (id); Your file (path) (`MainWindow.Subtitles.cs:17-21`) | Off; Shared (id); Own (name + parsed cues) (`Subtitles.tsx:11`); "Next to the video" becomes Own when picked |
-| Keyed by | the screen item id; when playing alone, the file's prefs key (`MainWindow.Subtitles.cs:30`) | the screen item id (`ScreenView.tsx:207,219`) |
-| Kept | in memory while the app runs; comes back when the item comes round again. Not saved to disk. | in memory while the screen view is open. Not saved. |
+| Keyed by | the screen item id; when playing alone, the file's prefs key (`MainWindow.Subtitles.cs:30`) | the screen item id (`ScreenView.tsx:216,228`); when playing alone, the open file (`SoloPlayer.subChoice`, `player/solo.ts:22`) |
+| Kept | in memory while the app runs; comes back when the item comes round again. Not saved to disk. | in memory while the screen view is open; alone, while the file is open (also while the lobby is shown). Not saved. |
 | No choice yet | shows what libmpv selected (e.g. a default embedded track); the list highlights it if it is an embedded track, else "Off" (`MainWindow.Subtitles.cs:103-111`) | Off |
 | Own file per item | one; loading another replaces it (`_ownSubs[key]`) | one (held in the choice itself) |
 | After a reload of the file | style, offset and choice are re-applied (external tracks vanish on reload) (`MainWindow.Subtitles.cs:40-44`) | n/a (Kino draws) |
@@ -206,7 +206,7 @@ Positive = lines appear later.
 |---|---|---|
 | Control | `NumberBox` "Timing offset (ms, + = later)", −10000 to 10000 ms, SmallChange 100, LargeChange 500, inline spin buttons (`MainWindow.xaml:681-683`) | Range slider −10 to 10 s, step 0.1, label `Timing: {+x.x} s (+ = later)` (`Subtitles.tsx:223-227`) |
 | Stored value | whole ms (rounded) | seconds, rounded to 0.1 |
-| Keyed by | the **video** file's prefs key (`_viewKey`) (`MainWindow.Subtitles.cs:46,200-207`) | the **subtitle file name** (own or shared) (`ScreenView.tsx:210-218,693-697`) |
+| Keyed by | the **video** file's prefs key (`_viewKey`) (`MainWindow.Subtitles.cs:46,200-207`) | the **subtitle file name** (own or shared) (`ScreenView.tsx:219-227,702-706`) |
 | Storage | `prefs.json` → `subtitleOffsets[<key>]`; removed when 0 | `kino.subOffset.<name>`; removed when 0 (`Subtitles.tsx:261-263`) |
 | Read clamp | none beyond the NumberBox | ±10 s (`Subtitles.tsx:36`) |
 | Disabled when | no file is loaded | no subtitle file is chosen (the slider doesn't move) |
@@ -244,7 +244,7 @@ numbers use invariant culture, format `0.###`; `AA` = round(opacity × 255) as t
 | `sub-border-style` | `outline-and-shadow` | `background-box` |
 | `sub-pos` | position | same |
 
-**Web** (`kino-enhanced-web/src/ui/Subtitles.tsx:13-33,74-83,228-252`; CSS `styles.css:1137-1165`):
+**Web** (`kino-enhanced-web/src/ui/Subtitles.tsx:13-33,74-83,228-252`; CSS `styles.css:1160-1188`):
 
 | Setting | Default | Range / options | Control |
 |---|---|---|---|
@@ -265,9 +265,9 @@ Stored as JSON `{ size, colour: "white"|"yellow", background }` under `kino.subS
   a popup over the video ([[Reference-Player-Layout]]); Kino doesn't move the subtitles up while it shows.
 - **Web:** an absolutely placed layer over the video box: `left: 5%; right: 5%; bottom: 7%`, centred, `z-index: 3`,
   `pointer-events: none`, `aria-live="off"`. In fullscreen while the controls are shown (stage not `.idle`) it moves up
-  to `bottom: calc(7% + 90px)`, above the controls (`styles.css:1137-1149`). The layer follows the box, not the zoomed
+  to `bottom: calc(7% + 90px)`, above the controls (`styles.css:1160-1172`). The layer follows the box, not the zoomed
   picture. Lines are re-read every 100 ms from the playback position (`Subtitles.tsx:61-72`). Not drawn for YouTube items
-  (`ScreenView.tsx:651`).
+  (`ScreenView.tsx:660`).
 
 ### 1.8 The Subtitles panel: controls and texts
 
@@ -290,9 +290,9 @@ Status texts (`MainWindow.Subtitles.cs`): "Open a video first." · "Sharing…" 
 "Couldn't load the subtitles: {error}".
 
 **Web** — a card at `right: 12px; bottom: 96px; width: min(340px, 100% - 24px)`, `role="dialog"`,
-`aria-label="Subtitles"` (`Subtitles.tsx:137-253`, `styles.css:1166-1175`). The button is disabled with title
+`aria-label="Subtitles"` (`Subtitles.tsx:137-253`, `styles.css:1189-1198`). The button is disabled with title
 "Subtitles: not for this item" when there is no item or it is YouTube, else titled "Subtitles: source, timing, look";
-it is highlighted (class `on`, accent colour) while a choice other than Off is active (`ScreenView.tsx:966-974`). While the card (`.subs-pop`) is open, the fullscreen controls don't fade (`ScreenView.tsx:333`). In order:
+it is highlighted (class `on`, accent colour) while a choice other than Off is active (`ScreenView.tsx:975-983`). While the card (`.subs-pop`) is open, the fullscreen controls don't fade (`ScreenView.tsx:342`). In order:
 
 1. Header "Subtitles" with a close button (✕, "Close").
 2. Radio group (`aria-label="Show"`): `Off` · `Shared by {fromName}: {name}` · `Next to the video: {name}` (hidden while that file is your choice) · `Your file: {name}` (only while it is the choice).
@@ -300,6 +300,11 @@ it is highlighted (class `on`, accent colour) while a choice other than Off is a
 4. Status line.
 5. "Only on this device".
 6. Timing slider · Size slider · row: "Yellow", "Background box".
+
+**Web, playing alone** (`SoloView.tsx:375-394`; the panel gets no session, `Subtitles.tsx:99,115-118`): the button is
+always enabled, titled "Subtitles: source, timing, look"; the list has no shared files, and there is no "Also share
+with viewers" and no "Stop sharing". Dropping one subtitle file on the player turns it on as "Your file: {name}"
+(`SoloView.tsx:273-286`). Timing, size and colour work and are stored as in a screen.
 
 Status texts: "Kino reads .srt, .vtt, .ass and .ssa subtitle files." · "No subtitle lines found in {name}." ·
 "Shared {name} with everyone." · "subtitle file is too big (over 1 MB compressed)" · the theatre's error message ·
@@ -338,9 +343,9 @@ Settings are either the device's **defaults** or a **per-file override**.
 | A change is saved to | the override if the box is ticked or one exists, else the defaults (`MainWindow.Player.cs:66-73`) | the override when ticked, else the defaults (`view.ts:104-110`) |
 | Tick "Remember for this file only" | copies the current settings into an override | saves the current settings as the override |
 | Untick | deletes the override; the defaults show again (`MainWindow.Player.cs:114-121`) | **saves the current settings as the defaults** and deletes the override |
-| "Reset to defaults" | deletes the override **and** resets the defaults to Kino's (zoom 100%, centred, Original, Fit, sync offset 0) (`MainWindow.Player.cs:123-130`) | with an override: deletes it, the defaults show; without: deletes the defaults (Kino's show) (`view.ts:116-120`). Disabled when the view is Kino's default and there is no override (`ScreenView.tsx:1219`). |
+| "Reset to defaults" | deletes the override **and** resets the defaults to Kino's (zoom 100%, centred, Original, Fit, sync offset 0) (`MainWindow.Player.cs:123-130`) | with an override: deletes it, the defaults show; without: deletes the defaults (Kino's show) (`view.ts:116-120`). Disabled when the view is Kino's default and there is no override (`ScreenView.tsx:1228`). |
 | Tick box disabled | with no loaded file | n/a (the panel isn't shown without an item) |
-| Applies to YouTube | no (YouTube is a separate WebView2 player; libmpv settings don't reach it) | no: the picture part of the panel is hidden for YouTube items (`ScreenView.tsx:185,715`) |
+| Applies to YouTube | no (YouTube is a separate WebView2 player; libmpv settings don't reach it) | no: the picture part of the panel is hidden for YouTube items (`ScreenView.tsx:194,724`) |
 | Personal sync offset | **part of the view settings** (defaults or per file) | separate, global ([§4](#4-personal-sync-offset)) |
 
 ### 2.3 How it maps to the player
@@ -363,7 +368,7 @@ video area changes size (`MainWindow.xaml.cs:98-102`):
 | Fit width | yes | 0 if picture aspect ≥ area aspect (already fills the width), else 1 |
 | Fit height | yes | 1 if picture aspect ≥ area aspect, else 0 |
 
-**Web** (`view.ts:51-81`, `ScreenView.tsx:1268-1294`): the `<video>` gets `position: absolute; object-fit: fill` and a
+**Web** (`view.ts:51-81`, `ScreenView.tsx:1277-1303`): the `<video>` gets `position: absolute; object-fit: fill` and a
 computed box inside the video box (`w × h`), recomputed on box resize (`ResizeObserver`) and on the video's `resize` and
 `loadedmetadata` events. With `va` = the override ratio, else `videoWidth / videoHeight`, else 16/9:
 
@@ -388,9 +393,9 @@ right/bottom (the picture moves left/up). Windows moves the opposite way and by 
 
 | | Windows | Web |
 |---|---|---|
-| Range | 0–200 (%) slider, width 100 (`MainWindow.xaml:639-641`); above 100 only after the boost is accepted | 0–1 slider, step 0.05 (`ScreenView.tsx:925-937`) |
+| Range | 0–200 (%) slider, width 100 (`MainWindow.xaml:639-641`); above 100 only after the boost is accepted | 0–1 slider, step 0.05 (`ScreenView.tsx:934-946`) |
 | Slider step | 1 | 0.05 |
-| Keys ↑ / ↓ | ±5 (`Shortcuts.VolumeStep = 5`); ↑ stops at 100, or 200 once boost is accepted; doesn't unmute (`MainWindow.Chrome.cs:545-548`) | ±0.05 (`VOLUME_STEP`, `core/shortcuts.ts:22`), rounded to 0.01; ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:386-393`) |
+| Keys ↑ / ↓ | ±5 (`Shortcuts.VolumeStep = 5`); ↑ stops at 100, or 200 once boost is accepted; doesn't unmute (`MainWindow.Chrome.cs:545-548`) | ±0.05 (`VOLUME_STEP`, `core/shortcuts.ts:22`), rounded to 0.01; ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:395-402`) |
 | Mute | button and M; libmpv `mute`; not saved | button and M; `video.muted`; not saved. While muted the slider shows 0; moving it unmutes unless it lands on 0 |
 | Icon | `VolumeMuted` if muted or ≤ 0, `VolumeLow` below 50, else `VolumeHigh`; tooltip "Mute (M)" / "Unmute (M)" (`MainWindow.Chrome.cs:197-204`) | `volumeMuted` if muted or 0, `volumeLow` below 0.5, else `volumeHigh`; title "Mute (M)" / "Unmute (M)" |
 | Player | libmpv `volume` in percent, `volume-max=200` (`MpvPlayer.cs:54,116`) | `video.volume` |
@@ -422,7 +427,7 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
   "Show YouTube's controls (quality, captions)".
 - **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)".
   During YouTube items it is replaced by a gear button titled "YouTube's own controls on this device: its gear sets the
-  quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:946-965`).
+  quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:955-974`).
 
 ---
 
@@ -433,10 +438,10 @@ headphones). Never sent.
 
 | | Windows | Web |
 |---|---|---|
-| Range | −2000 to 2000 ms, rounded to whole ms (`ViewSettings.cs:23-27`) | same (`ScreenView.tsx:996-1024`) |
-| Control | `NumberBox` "Personal sync offset (ms)", SmallChange 50, LargeChange 250, inline spin buttons, tooltip "Positive plays later, e.g. +200 for Bluetooth headphones" (`MainWindow.xaml:741-744`); disabled outside a screen | slider step 10, buttons "−50", "+50", "Reset" (disabled at 0); value shown as `{+n} ms`; the Picture and sound button shows ` +n` next to its icon when not 0 |
+| Range | −2000 to 2000 ms, rounded to whole ms (`ViewSettings.cs:23-27`) | same (`ScreenView.tsx:1005-1033`) |
+| Control | `NumberBox` "Personal sync offset (ms)", SmallChange 50, LargeChange 250, inline spin buttons, tooltip "Positive plays later, e.g. +200 for Bluetooth headphones" (`MainWindow.xaml:741-744`); disabled outside a screen | slider step 10, buttons "−50", "+50", "Reset" (disabled at 0); value shown as `{+n} ms`; the Picture and sound button shows ` +n` next to its icon when not 0. Not shown when playing alone: the panel says "The personal sync offset is only for screens." |
 | Stored | inside the view settings: `defaults.syncOffsetMs` or `perFile[<key>].syncOffsetMs` | `kino.offsetMs` (removed when 0), global |
-| Applied | `SyncEngine.PersonalOffsetMs` set from the file's view settings whenever they are applied (`MainWindow.Player.cs:58-64`) | `engine.personalOffsetMs` from storage when the screen view opens, and on each change (`ScreenView.tsx:105-106`) |
+| Applied | `SyncEngine.PersonalOffsetMs` set from the file's view settings whenever they are applied (`MainWindow.Player.cs:58-64`) | `engine.personalOffsetMs` from storage when the screen view opens, and on each change (`ScreenView.tsx:107-108`) |
 
 The engines use it identically (`kino-enhanced-windows/src/Kino.Core/Sync/SyncEngine.cs:147,174-176,189`,
 `kino-enhanced-web/src/core/sync.ts:301,324-325,342`): `expected = expectedAt(anchor, now) + offset / 1000`; while a
@@ -462,7 +467,7 @@ offset" (`MainWindow.xaml:714-751`):
 
 **Web** — pop-up card (`.offset-pop`, `role="dialog"`, `aria-label="Picture and sound"`), button title "Picture and
 sound: zoom, aspect, fit and personal sync offset", highlighted while the offset isn't 0 or the picture isn't Kino's
-default (`ScreenView.tsx:1026-1092,1150-1226`):
+default (`ScreenView.tsx:1035-1101,1159-1235`):
 
 1. Picture part (files and links only): "Picture" with `{zoom}%`; zoom slider (`aria-label="Zoom in percent"`); while
    zoom > 100%: "Pan left–right" · "Pan up–down"; row "Aspect" · "Fit"; row "Remember for this file only" ·
@@ -472,7 +477,12 @@ default (`ScreenView.tsx:1026-1092,1150-1226`):
 3. Check box "Show sync details (drift and speed)"
 4. Row "−50" · "+50" · "Reset"
 
-While this pop-up is open the fullscreen controls don't fade (`ScreenView.tsx:333`).
+While this pop-up is open the fullscreen controls don't fade (`ScreenView.tsx:342`).
+
+**Web, playing alone** (`SoloView.tsx:556-572`): the button is titled "Picture and sound: zoom, aspect and fit" and
+highlighted only while the picture isn't the default. The card holds the picture part (under the file's media key, once
+its length is known; before that "Available once the file is ready."), then "The personal sync offset is only for
+screens." There is no offset and no "Show sync details" check box.
 
 ---
 
@@ -486,7 +496,7 @@ Both clients have one switch for the final release:
 | Default for sync details | `ShowSyncDetails => !Production` | `!production` |
 | Viewer's choice | `prefs.json` → `showSyncDetails` (`true`/`false`, absent until chosen); shown = choice ?? default (`LocalPrefs.cs:31-34`) | `kino.syncDetails` = `"1"` / `"0"`, absent until chosen (`release.ts:8-14`) |
 | Where chosen | "Show sync details over the video" (Picture and sound) | "Show sync details (drift and speed)" (Picture and sound) |
-| What it shows | the overlay popup over the video, title `{Host\|Viewer} · {zone in words}` and line `drift {±0.000} s · {rate 0.0000}× · rtt {n} ms` (`MainWindow.xaml.cs:322-338`); open only on the video page (`MainWindow.xaml.cs:454-458`). Off: the title and line are hidden, and the overlay opens only when there is a hint for the viewer (pick your file, loading, waiting for the others, a length mismatch), with the hint alone | the bar's sync readout: off → hidden entirely while in sync or leading, else the zone text only; on → zone text plus ` · {±n} ms` drift (in sync, correcting, leading, settling) and ` · {rate×100:0.0}%` when the rate isn't 1 (`ScreenView.tsx:811-816,938-944`) |
+| What it shows | the overlay popup over the video, title `{Host\|Viewer} · {zone in words}` and line `drift {±0.000} s · {rate 0.0000}× · rtt {n} ms` (`MainWindow.xaml.cs:322-338`); open only on the video page (`MainWindow.xaml.cs:454-458`). Off: the title and line are hidden, and the overlay opens only when there is a hint for the viewer (pick your file, loading, waiting for the others, a length mismatch), with the hint alone | the bar's sync readout: off → hidden entirely while in sync or leading, else the zone text only; on → zone text plus ` · {±n} ms` drift (in sync, correcting, leading, settling) and ` · {rate×100:0.0}%` when the rate isn't 1 (`ScreenView.tsx:820-825,947-953`) |
 
 The diagnostics log ([§8](#8-diagnostics-log)) is recorded whatever the switch says. With `Production = true`, a viewer
 who never chose sees no sync details; one who chose keeps the choice. Zone names and texts: [[Reference-Sync]].
@@ -534,25 +544,30 @@ All in `localStorage` through `load`/`store` (`kino-enhanced-web/src/core/net.ts
 `store(key, null)` removes the key. If storage is blocked (`storageWorks()` writes and removes `kino.probe`,
 `net.ts:357-366`), the app warns: "This browser is blocking storage for this site, so Kino can't remember you: you'll
 join as a new viewer each time, and your name and settings won't be kept. Allow site data for this site to fix it."
-(`ui/App.tsx:21-23`). Only the device key depends on `?profile=`; every other key is shared by all profiles of a browser.
+(`ui/App.tsx:24-26`). Only the device key depends on `?profile=`; every other key is shared by all profiles of a browser.
 
 | Key | Value | Limits / eviction | Source |
 |---|---|---|---|
 | `kino.device` / `kino.device.<profile>` | 64 hex chars (32 random bytes) | recreated if not `^[0-9a-f]{64}$` | `core/identity.ts:15-22` |
-| `kino.name` | the display name | — | `ui/App.tsx:17,51,253` |
-| `kino.member` | JSON array of screen ids joined before, newest first | 100 | `ui/App.tsx:25-40` |
+| `kino.name` | the display name | — | `ui/App.tsx:20,54,293` |
+| `kino.member` | JSON array of screen ids joined before, newest first | 100 | `ui/App.tsx:28-43` |
 | `kino.servers` | cached directory | — | `core/net.ts:28` |
 | `kino.giphyKey` | the viewer's GIPHY key | — | `ui/Chat.tsx:9` |
 | `kino.view` | JSON ViewSettings `{ zoom, panX, panY, aspect, fit }` (defaults) | — | `core/view.ts:85` |
 | `kino.view.file.<media key>` | JSON ViewSettings (override) | no limit | `core/view.ts:86` |
 | `kino.volume` | `"0.35"` etc. | absent at 1 | `core/view.ts:124-133` |
-| `kino.offsetMs` | integer ms | absent at 0 | `ui/ScreenView.tsx:996-1024` |
+| `kino.offsetMs` | integer ms | absent at 0 | `ui/ScreenView.tsx:1005-1033` |
 | `kino.syncDetails` | `"1"` / `"0"` | absent until chosen | `core/release.ts:9` |
 | `kino.subStyle` | JSON `{ size, colour, background }` | — | `ui/Subtitles.tsx:19` |
 | `kino.subOffset.<subtitle file name>` | seconds, e.g. `"-1.5"` | absent at 0; no limit | `ui/Subtitles.tsx:20` |
 | `kino.resume` | JSON `{ <media key>: { pos, at } }` (`at` = ms since epoch) | same rules as Windows: 10 s, 15 s, 500 | `core/resume.ts:7-63` |
 | `kino.quiet.<screen id>` | JSON `{ <viewer id>: "mute" \| "hide" }` | no limit on screens | `core/quiet.ts:16-50` |
 | `kino.probe` | `"1"`, removed at once | — | `core/net.ts:360` |
+
+Playing alone (C-13.22) stores nothing of its own. It uses the same keys as a screen: `kino.resume` and
+`kino.view.file.<media key>` under the same media key as a screen item (`soloKey`, `core/solo.ts:20-22`), and
+`kino.view`, `kino.volume`, `kino.subStyle` and `kino.subOffset.<name>` (`player/solo.ts:125-130`,
+`ui/SoloView.tsx`). So a file resumes alone where it was left in a screen, and the other way round.
 
 Not storage but per profile: the `BroadcastChannel` `kino.tabs.<profile>` (`core/tabs.ts:13`). Local files themselves
 are not kept: after a reload the viewer picks them again.
@@ -650,9 +665,9 @@ YouTube video ids do appear.
 - **Update check:** every `UPDATE_CHECK_MS = 10 min` while the tab is visible, and whenever the tab becomes visible:
   `GET /version.json` (`cache: "no-store"`). Newer = its `commit` is a non-empty string, not `dev`, and differs from
   this build's. Never with a `dev` build; failures count as "not newer". After the first hit it stops checking.
-- **Notice** (`ui/App.tsx:280-296`): a bar "A new version of Kino is out." with "Reload" (leaves the screen with
+- **Notice** (`ui/App.tsx:334-350`): a bar "A new version of Kino is out." with "Reload" (leaves the screen with
   `leave`, then reloads; the address rejoins the screen) and "Later" (hides the bar). It never reloads by itself.
-- **About** (`ui/About.tsx`): opened from "About" in the lobby footer (`ui/Lobby.tsx:210-223`). Dialog "About Kino":
+- **About** (`ui/About.tsx`): opened from "About" in the lobby footer (`ui/Lobby.tsx:278-291`). Dialog "About Kino":
 
 | Part | Text |
 |---|---|
@@ -708,13 +723,13 @@ Compared with [[docs]] §14.15, §15.3, §16, §17, §18a and §19b:
 | 1 | Windows: a same-named subtitle that libmpv auto-loads is external, so it isn't listed, and the Subtitles flyout shows "Off" while it is on screen. | `kino-enhanced-windows/src/Kino.App/MainWindow.Subtitles.cs:96,105-111` |
 | 2 | Windows: the shared-subtitle cache `%TEMP%\Kino\subs\<code>\<id>.<format>` is never cleared; a later screen that gets the same code would reuse an old file for the same id (`s1`, `s2`…). | `MainWindow.Subtitles.cs:71-77` |
 | 3 | Pan: Windows passes −1…1 straight to `video-pan-x/y` (a fraction of the whole picture; positive moves it right/down, so ±100% can push it largely off screen); the web moves by at most the overhang, and positive moves the picture left/up. Same slider, opposite direction and different reach. | `Kino.Player/MpvPlayer.cs:131-132`; `kino-enhanced-web/src/core/view.ts:78-80` |
-| 4 | Web: unticking "Remember for this file only" overwrites the device defaults with that file's settings. | `core/view.ts:104-109`, `ui/ScreenView.tsx:1216` |
+| 4 | Web: unticking "Remember for this file only" overwrites the device defaults with that file's settings. | `core/view.ts:104-109`, `ui/ScreenView.tsx:1225` |
 | 5 | Windows: "Reset to defaults" on a file with an override also wipes the global defaults (and the sync offset). | `MainWindow.Player.cs:123-130` |
-| 6 | Web: a pan set while zoomed stays saved when zoom returns to 100% and still applies in Fill (which has an overhang) with no slider shown. Windows zeroes pan at ≤ 100%. | `ui/ScreenView.tsx:1168`, `core/view.ts:78-80` |
-| 7 | Windows: subtitles aren't lifted above the fullscreen controls (the web lifts them 90 px). | `SubtitleStyle.cs:58`; `kino-enhanced-web/src/ui/styles.css:1147-1149` |
+| 6 | Web: a pan set while zoomed stays saved when zoom returns to 100% and still applies in Fill (which has an overhang) with no slider shown. Windows zeroes pan at ≤ 100%. | `ui/ScreenView.tsx:1177`, `core/view.ts:78-80` |
+| 7 | Windows: subtitles aren't lifted above the fullscreen controls (the web lifts them 90 px). | `SubtitleStyle.cs:58`; `kino-enhanced-web/src/ui/styles.css:1170-1172` |
 | 8 | Windows: the Subtitles flyout (and its share box) stays usable on YouTube items (known, roadmap C-17.13). | `MainWindow.xaml:665-701` |
 | 9 | Web: ASS vector drawings (`{\p1}m 0 0 l …{\p0}`) show as text, since only the `{…}` tags are removed. | `core/subs.ts:79` |
-| 10 | ↑ unmutes on the web, not on Windows. | `ScreenView.tsx:386-389`; `MainWindow.Chrome.cs:545-547` |
+| 10 | ↑ unmutes on the web, not on Windows. | `ScreenView.tsx:395-398`; `MainWindow.Chrome.cs:545-547` |
 | 11 | Windows saves a volume change only with the next prefs write; after a crash with nothing playing it can be lost. | `MainWindow.Player.cs:151` |
 | 12 | Unbounded growth: Windows `perFile`, `subtitleOffsets`; web `kino.view.file.*`, `kino.subOffset.*`, `kino.quiet.*` (Windows caps quiet at 200 screens). | `LocalPrefs.cs:17,43`; `view.ts:86`, `Subtitles.tsx:20`, `quiet.ts:17` |
 | 13 | Subtitle colours differ slightly: yellow is `#FFE34D` on Windows, `#ffe14d` on the web. | `SubtitleStyle.cs:31`; `Subtitles.tsx:78` |
@@ -723,7 +738,7 @@ Compared with [[docs]] §14.15, §15.3, §16, §17, §18a and §19b:
 
 Fixed on 2026-12-03:
 
-- A shared `.ssa` file was parsed as SRT on the web: it is now read as ASS (`kino-enhanced-web/src/ui/ScreenView.tsx:307-309`).
+- A shared `.ssa` file was parsed as SRT on the web: it is now read as ASS (`kino-enhanced-web/src/ui/ScreenView.tsx:316-318`).
 - Web diagnostics logged received messages without scrubbing names: `short()` now scrubs the same keys as Windows in every value (`core/diag.ts:44-59`; Windows `Kino.Core/Diag.cs:62-67`).
 
 Not determined from the code: whether libmpv actually *selects* an auto-loaded same-named subtitle by default on

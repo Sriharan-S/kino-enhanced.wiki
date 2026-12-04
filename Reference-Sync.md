@@ -83,7 +83,7 @@ All engine values live in one settings record. Windows and Web have the same val
 | BufferingDelayMs | 2000 ms | — | `StatusReporter.cs:10` | `sync.ts:430` | Buffering reported only after this long |
 | DebounceMs | 1000 ms | — | `StatusReporter.cs:10` | `sync.ts:431` | Other status changes must hold this long |
 | CatchingDrift | 0.5 s | — | `StatusReporter.cs:13` | `sync.ts:433` | Correcting below this still counts as "sync" |
-| Personal offset range | ±2000 ms | — | `Kino.Core/Media/ViewSettings.cs:28` | `src/ui/ScreenView.tsx:1001,1021` | Clamp |
+| Personal offset range | ±2000 ms | — | `Kino.Core/Media/ViewSettings.cs:28` | `src/ui/ScreenView.tsx:1010,1030` | Clamp |
 | DEFAULT_RTT_MS | 200 ms | — | — | — | Theatre: viewer with no RTT yet (`theatre/src/screen.ts:38`) |
 | Start lead | clamp(maxRTT/2 + 150, 200, 800) ms | — | — | — | Theatre: `theatre/src/anchor.ts:11-13` |
 | Item end early fire | 50 ms | — | — | — | Theatre alarm treats `now ≥ end − 50` as ended (`screen.ts:279`) |
@@ -502,9 +502,9 @@ Source: engine `SyncEngine.cs:97-98,147,174-176,189`; `sync.ts:230-231,301,324-3
 
 | | Windows | Web |
 |---|---|---|
-| Stored in | `ViewSettings.SyncOffsetMs`: the default view, or a per-file override when "Remember for this file only" is on (`ViewSettings.cs:23-36`, `MainWindow.Player.cs:43-70,108-112`) | `localStorage["kino.offsetMs"]`, one value for everything; removed when 0 (`ScreenView.tsx:997-1024`) |
-| Applied | On join (`MainWindow.xaml.cs:216`) and whenever a file loads or the view is applied (`MainWindow.Player.cs:58-64`) | When the screen view is created (`ScreenView.tsx:106`) and on every change |
-| Control | NumberBox, step 50 / 250 ms (`MainWindow.xaml:741-744`) | Slider step 10 ms, ±50 buttons, Reset (`ScreenView.tsx:1047-1072`) |
+| Stored in | `ViewSettings.SyncOffsetMs`: the default view, or a per-file override when "Remember for this file only" is on (`ViewSettings.cs:23-36`, `MainWindow.Player.cs:43-70,108-112`) | `localStorage["kino.offsetMs"]`, one value for everything; removed when 0 (`ScreenView.tsx:1006-1033`) |
+| Applied | On join (`MainWindow.xaml.cs:216`) and whenever a file loads or the view is applied (`MainWindow.Player.cs:58-64`) | When the screen view is created (`ScreenView.tsx:108`) and on every change |
+| Control | NumberBox, step 50 / 250 ms (`MainWindow.xaml:741-744`) | Slider step 10 ms, ±50 buttons, Reset (`ScreenView.tsx:1056-1081`) |
 
 ## 12. YouTube
 
@@ -556,7 +556,7 @@ Consequences:
 
 Theatre side: it stores `status` and `buffering = (status == "buffering")` on the connection, broadcasts `viewers` if either changed, removes the viewer from `holdIgnored` if no longer buffering, and runs the hold check (§14). The old message `buffering { value: bool }` maps to `buffering` / `sync`.
 
-UI labels (local only, not sent): both apps show `Correcting` with `|d| < 0.5` as in sync (`MainWindow.xaml.cs:327`; `ScreenView.tsx:1336-1362`). Web labels: In sync, Catching up, Jumping (Seeking), Buffering, Leading (`host`, never produced), Paused, Starting…, Settling, Waiting for others, No file. Windows names the zone in words in its sync overlay title (`ZoneText`, `MainWindow.xaml.cs:461-474`): In sync, Catching up, Jumping (Seeking), Buffering, Leading (Host), Paused, Starting, Settling, Waiting for others, No file, Idle (anything else).
+UI labels (local only, not sent): both apps show `Correcting` with `|d| < 0.5` as in sync (`MainWindow.xaml.cs:327`; `ScreenView.tsx:1345-1371`). Web labels: In sync, Catching up, Jumping (Seeking), Buffering, Leading (`host`, never produced), Paused, Starting…, Settling, Waiting for others, No file. Windows names the zone in words in its sync overlay title (`ZoneText`, `MainWindow.xaml.cs:461-474`): In sync, Catching up, Jumping (Seeking), Buffering, Leading (Host), Paused, Starting, Settling, Waiting for others, No file, Idle (anything else).
 
 ## 14. Wait for everyone (buffering hold)
 
@@ -685,7 +685,7 @@ Fixed on 2026-12-03:
 3. **Windows overlapping bursts.** A gap burst, the periodic burst or a reconnect burst can run at the same time as another. They share one sample list, so the first commit takes every sample and the second may commit nothing or a subset (`ScreenSession.cs:550-576,621,635`). The RTT-jump check reads the same shared list, so a light round can be judged on (or discard) another burst's samples. Web guards against this.
 4. **Late pongs leak into the next commit.** A pong that arrives more than 500 ms after its burst's last ping stays in the sample list until the next commit, up to 2 min later. Its high RTT usually keeps it out of the best 3 (`ClockSync.cs:27-32`; `sync.ts:103-107`).
 5. **YouTube 0.5–1.5 s band.** The zone is `Correcting` and the status `catching` indefinitely, but nothing corrects it, because max deviation is 0 (`SyncSettings.cs:12-20`). This matches the spec's numbers, but the label is misleading.
-6. **Offset wording.** UI and comments say "positive plays later" (`ViewSettings.cs:23`, `SyncEngine.cs:97`, `MainWindow.xaml:744`, `sync.ts:230`, `ScreenView.tsx:1004,1057`). The code makes a positive offset run ahead of the timeline (earlier picture and sound).
+6. **Offset wording.** UI and comments say "positive plays later" (`ViewSettings.cs:23`, `SyncEngine.cs:97`, `MainWindow.xaml:744`, `sync.ts:230`, `ScreenView.tsx:1013,1066`). The code makes a positive offset run ahead of the timeline (earlier picture and sound).
 7. **Waiting branch while paused.** If a shorter copy is already paused before its end, it isn't moved to the end (`SyncEngine.cs:195`; `sync.ts:347`). Minor.
 8. **`--perturb` always seeks mpv**, even while a YouTube item is active (`MainWindow.xaml.cs:352`).
 9. **Stale comments and dead code:**

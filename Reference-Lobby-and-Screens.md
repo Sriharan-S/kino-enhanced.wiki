@@ -244,13 +244,13 @@ keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
    Follow the system → Light → Dark, is stored as `localStorage["kino.theme"]` (`light` or `dark`; absent = system)
    and is applied before the first paint as `data-theme` on `<html>` (`ui/theme.ts`, `main.tsx`). Dark is the
    default when the system doesn't say.
-2. **Headline:** `Watch together, in sync.` (Display Small emphasized, filled with the brand gradient) and
+2. **Headline:** `Watch together, in sync.` (Display Small emphasized, in `primary`; no gradient) and
    `Everyone plays their own copy; Kino keeps you in step. Nothing is uploaded.` (Body Large).
 3. **Message card** (only when there is a message): `tertiary-container`, corner 16, an info icon, the text, a
    spacer, and `Dismiss`. Join errors, end-of-session reasons and the blocked-storage text appear here.
 4. **Two action cards** side by side (one column under 600 px), `surface-container`, corner 28, padding 24:
    - **Start a screen** (Title Large), `Pick a name; invite people with a code or a link.`, and **Create a screen**
-     (56 high, the brand gradient, white, `add` icon; disabled until the theatre list is loaded).
+     (56 high, `primary` with `on-primary` text, `add` icon; disabled until the theatre list is loaded).
    - **Join one**, `Type the 6-letter code, or paste an invite link.`, a form: the code field (filled text field,
      56 high, monospace, upper case, 0.14 em letter spacing, placeholder `CODE or link`, max 300 characters,
      accessible name `Screen code or invite link`) and **Join** (filled `primary`, 56 high; disabled until the

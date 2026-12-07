@@ -11,9 +11,9 @@ platform-specific. Sizes are DIP on Windows and CSS px on the web. Sources are c
 **Redesign (Phase 23, 2026-12-04).** Both clients now use the original Kino's layout and brand (see
 `kino/design/README.md`): the room pill in the middle of the top bar, an **icon rail** at the right edge that drives
 the side panel (which can be folded), and the original's colours. The web is Material 3 Expressive (Lexend, M3
-colour roles and shapes, Material Symbols, the brand gradient on the play button and seek bar); Windows keeps native
-WinUI controls with the original's colours as its accent. This page describes that layout; screenshots before and
-after are in `kino/design/audit/`.
+colour roles and shapes, Material Symbols, the play button and seek bar in flat primary; no gradients anywhere, owner
+2026-12-07); Windows keeps native WinUI controls with the original's colours as its accent. This page describes that
+layout; screenshots before and after are in `kino/design/audit/`.
 
 ## Contents
 
@@ -107,14 +107,14 @@ The rail shows only in a screen and not in fullscreen.
 ```
 +------------------------------------------------------------------------------------------------+
 |#Item title                                                           [Settings Screen settings]#| top bar in a popup,
-|#3 viewers | Movie night | 42 ms (dot) Aurora                                                   #| gradient: dark at edge
+|#3 viewers | Movie night | 42 ms (dot) Aurora                                                   #| flat scrim, black 60%
 |  (sync overlay, below the bar)    (notice, below the bar)                                        |
 |                                                                                                  |
 |                     video, full window (side panel hidden, app buttons hidden)                  |
 |                                                                                                  |
 |                     (toasts)                                            (chat pop-ups)          |
 |#00:12:34   ======|=========|==============o=======================   01:45:00                  #| bottom bar in a popup,
-|#[Play][Back10][Fwd10][Prev][Next]  [Vol]--o--            [Audio][CC][Options][Exit]            #| gradient: dark at edge
+|#[Play][Back10][Fwd10][Prev][Next]  [Vol]--o--            [Audio][CC][Options][Exit]            #| flat scrim, black 60%
 +------------------------------------------------------------------------------------------------+
   After 3 s without input while playing: both bars fade out, the pointer hides, overlays move to the edges.
 ```
@@ -129,23 +129,23 @@ The rail shows only in a screen and not in fullscreen.
 |                         <video> or YouTube frame                    |        | foldable            |
 | (reactions)   (bottom banners, centre)       (toasts, chat pop-ups) |        |                     |
 +---------------------------------------------------------------------+        |                     |
-| 00:12:34  ====gradient====o-------------------  01:45:00            |        |                     |
+| 00:12:34  ====primary=====o-------------------  01:45:00            |        |                     |
 | (PLAY) [Back10][Fwd10][Prev][Next] [Vol]-o- [In sync]  [Audio][CC][Options][Full] | [fold] |         |
 +---------------------------------------------------------------------+--------+---------------------+
 ```
-(PLAY) is the 56 px gradient play button; ( … ) is the room pill; the rail item in ( ) is the selected one.
+(PLAY) is the 56 px primary play button; ( … ) is the room pill; the rail item in ( ) is the selected one.
 
 ### Web, fullscreen (the `.stage` element is fullscreen)
 
 ```
 +------------------------------------------------------------------------------------------------+
-|#Item title                                        [settings Screen settings] [leave Leave]      #| gradient, 28 px extra
-|#3 viewers | Movie night | (dot) 42 ms  Aurora                                                   #| padding at the bottom
+|#Item title                                        [settings Screen settings] [leave Leave]      #| flat scrim, black 60%
+|#3 viewers | Movie night | (dot) 42 ms  Aurora                                                   #|
 |                  (banners pushed down 56 px while the bars show)                                 |
 |                         video fills the stage; side panel is not shown                          |
 |                                                         (toasts and chat pop-ups pushed up 96 px)|
-|#00:12:34  ==============o====================  01:45:00                                         #| gradient, 28 px extra
-|#[Play][Back10][Fwd10][Prev][Next] [Vol]-o-             [Audio][CC][Chat][List][Options][Exit]  #| padding at the top
+|#00:12:34  ==============o====================  01:45:00                                         #| flat scrim, black 60%
+|#[Play][Back10][Fwd10][Prev][Next] [Vol]-o-             [Audio][CC][Chat][List][Options][Exit]  #|
 +------------------------------------------------------------------------------------------------+
 ```
 
@@ -318,7 +318,7 @@ background and `--line` border; disabled at 45% opacity) (`styles.css:107-122`).
 
 | # | Button | Icon | Windows name / tooltip | Web aria-label / title | Enabled (Windows) | Enabled (Web) |
 |---|---|---|---|---|---|---|
-| 1 | Play / pause (web: the original's gradient button, 56 × 56, corner 16, full rounding while playing, extra-large on hover, medium when pressed; `styles.css:990`) | `Play` or `Pause` (shows what a click does) | `Play` / `Pause`; `Play (Space or K)` / `Pause (Space or K)` | same | Solo: always. In a screen: `playback.toggle` (`MainWindow.xaml.cs:246`). | `playback.toggle` and an item exists. |
+| 1 | Play / pause (web: the original's button in flat primary, on-primary icon, 56 × 56, corner 16, full rounding while playing, extra-large on hover, medium when pressed; `styles.css:990`) | `Play` or `Pause` (shows what a click does) | `Play` / `Pause`; `Play (Space or K)` / `Pause (Space or K)` | same | Solo: always. In a screen: `playback.toggle` (`MainWindow.xaml.cs:246`). | `playback.toggle` and an item exists. |
 | 2 | Back 10 s | `Back10` | `Back 10 seconds`; `Back 10 s (J)` | same | Solo: always. In a screen: `playback.seek` (`MainWindow.Chrome.cs:127`). | `playback.seek` and an item exists. |
 | 3 | Forward 10 s | `Forward10` | `Forward 10 seconds`; `Forward 10 s (L)` | same | as Back | as Back |
 | 4 | Previous item | `Previous` | `Previous item`; `Previous item (P)` | same | In a screen, `playback.skip` and the current item is not first (`kino-enhanced-windows/src/Kino.App/MainWindow.Playlist.cs:294-297`). Disabled solo. | `playback.skip` and index > 0. |
@@ -483,16 +483,17 @@ Both clients: the top bar sits above the video and the bottom bar below it; both
 | What goes fullscreen | The window (`AppWindowPresenterKind.FullScreen`) (`MainWindow.Chrome.cs:372-413`). | The `.stage` element (`requestFullscreen`), so the side panel and anything outside the stage are not shown (`ScreenView.tsx:266-269`). |
 | Ways in | Fullscreen button, F, F11, double-click on the video. | Fullscreen button, F, double-click on the picture. |
 | Ways out | Same, plus Esc. Opening the lobby, roles or screen-settings page also leaves fullscreen (`MainWindow.Lobby.cs:45`). | Same, plus Esc (the browser handles it). Chat and Playlist buttons leave fullscreen. Opening a dialog (Screen settings, Invite, Roles, Add a link) leaves fullscreen too, because dialogs are drawn outside `.stage` (`ScreenView.tsx:86-91`). |
-| On entry | Side panel closed; if a page covers the stage, back to the video; both bars removed from `Root` and put in `TopBarPopup` / `BottomBarPopup`; `AppButtons` collapsed; bars get the gradient; bars shown and the hide countdown starts. | `.stage` becomes `display: block`, the video box fills it, the bars become absolute (top 0 / bottom 0, z-index 4), no borders, text `#e8eaf6`. |
+| On entry | Side panel closed; if a page covers the stage, back to the video; both bars removed from `Root` and put in `TopBarPopup` / `BottomBarPopup`; `AppButtons` collapsed; bars get the scrim; bars shown and the hide countdown starts. | `.stage` becomes `display: block`, the video box fills it, the bars become absolute (top 0 / bottom 0, z-index 4), no borders, text `#e8eaf6`. |
 | On exit | Bars back in rows 0 and 2 with `#FF161616`, `AppButtons` visible, side width restored, minimum size re-applied, pointer shown. | CSS returns to the windowed layout. |
 | Keyboard focus | After the switch, focus goes to the play button unless something in the bars or side panel has it (`MainWindow.Chrome.cs:332-337`). | Unchanged. |
 
-### Gradient shade
+### Scrim
 
-| | Windows (`MainWindow.Chrome.cs:416-423`) | Web (`styles.css:536-545`) |
+No gradients (owner, 2026-12-07): both bars lie on one flat colour, with no extra padding.
+
+| | Windows (`MainWindow.Chrome.cs`, `Scrim()`) | Web (`styles.css`, `.stage:fullscreen .topbar` / `.controls`) |
 |---|---|---|
-| Top bar | Black at alpha 200 (`#C8000000`) at the top edge, alpha 120 (`#78000000`) at 60%, transparent at the bottom of the bar. | `linear-gradient(rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.45) 60%, rgb(0 0 0 / 0))`, plus 28 px extra bottom padding. |
-| Bottom bar | The same, mirrored: darkest at the bottom edge. | `linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.45) 40%, rgb(0 0 0 / 0.8))`, plus 28 px extra top padding. |
+| Top and bottom bar | Black at alpha 153 (`#99000000`, 60%). | `rgb(0 0 0 / 0.6)`. |
 
 ### Hiding
 
@@ -754,7 +755,7 @@ own surface (render API) can draw overlays as ordinary UI and only needs the sam
 | Minimum | 720 × 480 DIP, set as physical pixels (× scale, rounded up) on the overlapped presenter; set before the first size, again when the window moves to a display with another scale, and when leaving fullscreen (`MainWindow.Chrome.cs:349-362`, `MainWindow.xaml.cs:51`, `:105`). | None; under 840 px wide the layout stacks (section 1). |
 | DPI | Per-monitor v2 (`kino-enhanced-windows/src/Kino.App/app.manifest:6`). XAML in DIP; the video window and minimum size in physical pixels. | CSS px. |
 | Title | `Kino`, or `Kino — {profile}` with a non-default profile. Does not change with the item (`MainWindow.xaml.cs:56`). Icon `Assets/Kino.ico`. | `Kino` (`kino-enhanced-web/index.html:10`). Does not change. |
-| Theme | Bars always dark; everything else follows the system. | Dark by default; light palette when the system prefers light (`styles.css:2-41`). In fullscreen the bars use `#e8eaf6` text on the dark gradient in both palettes. |
+| Theme | Bars always dark; everything else follows the system. | Dark by default; light palette when the system prefers light (`styles.css:2-41`). In fullscreen the bars use `#e8eaf6` text on the flat dark scrim in both palettes. |
 | Font | Segoe UI (system); Consolas for times and the sync overlay. | `15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; `ui-monospace, Consolas, monospace` for times. |
 
 ---
@@ -886,12 +887,12 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | Page | system theme | `surface` `#141218` / `#FDF7FF` |
 | Video background | black | `#000` |
 | Accent | `SystemAccentColor` = primary tone 40 `#64558F`; light ramp tones 60–80, dark 30–10 | `primary` `#CFBDFE` / `#64558F` |
-| Brand gradient | `KinoGradientBrush` (not yet used on the bars) | `--kino-gradient`: `#9879EF` → `#C331D8` → `#D86B75`, 135°: the play button, the seek bar's played part, the lobby headline and Create button |
+| Gradients | none (owner, 2026-12-07) | none: the play button, the seek bar's played part, the lobby headline and Create are flat `primary` (`on-primary` on fills) |
 | Selected (rail, current playlist row) | `SubtleFillColorSecondaryBrush`, accent text | `primary-container` `#4C3E75` / `#E8DDFF` |
 | Ping good / fair / poor | `#6CCB5F` / `#FCE100` / `#FF99A4`; grey unknown | `success` `#6ECB5A` / `#2B6A1E`, `warning` `#F2C063` / `#7A5900`, `error` |
-| Fullscreen shade | see section 11 | see section 11 |
+| Fullscreen scrim | black 60% ("Scrim" above) | black 60% ("Scrim" above) |
 | Chapter ticks | `#C8FFFFFF` | n/a |
-| Seek track | system | played: the brand gradient; rest: `surface-container-highest`; handle 4 × 24, on-surface |
+| Seek track | system | played: `primary`; rest: `surface-container-highest`; handle 4 × 24, on-surface |
 | Seek preview | `#E6101218`, white text | `inverse-surface`, `inverse-on-surface` |
 | Sync overlay | `#B0202020`, white / `#DDFFFFFF` | n/a |
 | Notices and toasts | `#E0202020` / `#E6202020`, white | `inverse-surface`, `inverse-on-surface` (M3 snackbar), corner 16 / 12 |
@@ -1027,7 +1028,7 @@ and light; Windows: 7 shots). Both gave 5/10. What was changed, and what was kep
 | Windows top bar jumped when `Lobby` became `Back to video` | Fixed: the button is at least 150 wide |
 | Times as `00:00:08` | Kept: hh:mm:ss on both is the rule (C-12.12) |
 | The sync details over the video, the theatre's host name in the pill | Kept: development builds only (`ReleaseDefaults`), and a test theatre with no directory name |
-| Two accents (gradient play and seek, purple elsewhere) | Kept: the original Kino's gradient is its brand moment (owner, 2026-12-04) |
+| Two accents (gradient play and seek, purple elsewhere) | Fixed later (owner, 2026-12-07): no gradients; play, seek and the main actions are flat primary |
 | Windows blue title bar | Kept: it is the system's accent title bar setting |
 | Windows Visibility switch `Public`/`Private` | Kept: the switch says which state it is in |
 | Invite codes with 1 and I | Kept: the code alphabet is the theatre's (wire format) |

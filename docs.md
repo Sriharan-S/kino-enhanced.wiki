@@ -785,10 +785,11 @@ The authoritative spec and canonical examples are in [`protocol/`](https://githu
 ## 19b. Versions and updates
 
 - **Windows:** the lobby shows the version; at launch the app checks GitHub for a newer stable release and offers it.
-- **Web:** it is deployed continuously. **About** (lobby footer) shows the version, the deployed commit, the licence,
-  credits, and what stays on the device and what is shared. When a newer build is deployed while Kino is open, a bar
-  offers **Reload**; it never reloads by itself, and in a screen the reload rejoins it. Each deployment that changes
-  behaviour gets an entry in the web repo's `CHANGELOG.md`.
+- **Web:** it is deployed continuously: every push to `main` of the web repo is built, checked and deployed by
+  Cloudflare (Workers Builds); nobody deploys by hand. **About** (lobby footer) shows the version, the deployed
+  commit, the licence, credits, and what stays on the device and what is shared. When a newer build is deployed while
+  Kino is open, a bar offers **Reload**; it never reloads by itself, and in a screen the reload rejoins it. Each
+  deployment that changes behaviour gets an entry in the web repo's `CHANGELOG.md`.
 - **Two tabs:** one browser is one viewer. Joining a screen while another tab of the same browser is in one asks first;
   `?profile=2` in the address makes a separate viewer.
 

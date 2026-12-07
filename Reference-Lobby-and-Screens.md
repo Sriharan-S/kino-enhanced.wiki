@@ -887,7 +887,11 @@ or errors. Windows sets the WebSocket keep-alive interval to 30 s (`ScreenConnec
 takes to surface depends on the OS and browser; it could not be measured from the code.
 
 **Any close that is not 4000/4001**, after the join has completed, starts the reconnect loop
-(`ScreenSession.cs:236-285`, `session.ts:280-326`):
+(`ScreenSession.cs`, `OnConnectionClosed` / `ReconnectLoopAsync`; `session.ts`, `onConnectionClosed` / `reconnectLoop`;
+Android `ScreenSession.kt`). A close **during the join**, after the welcome while the first clock burst runs, is kept
+and handled when that burst ends: 4000/4001 fail the join with that reason, any other close starts the reconnect loop
+once the session is running. (Before 2026-12-08 every client ignored it, and the session looked joined but was
+offline.)
 
 1. The client marks itself reconnecting:
    - Windows top bar: `Reconnecting… (playback continues)`; the sync overlay title is set to `Reconnecting…` but the
@@ -901,8 +905,9 @@ takes to surface depends on the OS and browser; it could not be measured from th
 4. Success: the welcome snapshot replaces all state (viewers, roles, playlist, chat history, subtitles, hold, ready
    check, item, anchor). The status is cleared. A full 8-sample clock burst runs on both clients (`ScreenSession.cs:264`,
 `session.ts:311`).
-5. A rejection with a code (`banned`, `full`, `closed`…), or (Windows) an HTTP 404 on the upgrade, ends the session
-   at once ([§14](#14-how-a-session-ends)). Browsers hide the upgrade status, so the web asks `/resolve/<code>` after a
+5. A rejection with a code (`banned`, `full`, `closed`…), or (Windows, Android) an HTTP 404 on the upgrade, ends the
+   session at once ([§14](#14-how-a-session-ends)). The session reports its end once (Windows used to report a refused
+   reconnect twice, from the socket's 4001 close and from the failed attempt; fixed 2026-12-08). Browsers hide the upgrade status, so the web asks `/resolve/<code>` after a
    failed attempt; a 404 there ends the session as `closed`.
 6. After 60 s: both clients end with `couldn't reconnect (<last error>)`, shown as
    `The connection to the screen dropped and couldn't be restored within a minute.` ([§14](#14-how-a-session-ends)).

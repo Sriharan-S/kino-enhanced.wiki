@@ -810,7 +810,7 @@ A viewer without `playback.toggle` who sends `play` receives only `{"type":"erro
 
 | Area | Windows | Web | Which to follow |
 |---|---|---|---|
-| Overlapping ping bursts | Possible | Guarded (`session.ts:450-458`) | Guard. |
+| Overlapping ping bursts | Guarded (since 2026-12-08) | Guarded (`session.ts`, `pingBurst`) | Guard. |
 | Detecting a closed screen while reconnecting | HTTP 404 on the upgrade | `GET /resolve` after each failed attempt | Android/Linux can usually see the upgrade status; otherwise resolve. |
 | Messages before `welcome` | Processed, then replaced by the snapshot | Ignored | Either. |
 | Code input | No format check | Rejects non-codes locally | Check locally. |

@@ -164,7 +164,7 @@ Rules around the periodic timer:
 
 - `lastResync` is set when the loop starts, and again whenever a periodic or gap burst starts (`ScreenSession.cs:604,619,634`; `session.ts:211,503,509`). An RTT-jump burst doesn't change it.
 - Neither periodic nor gap bursts start while reconnecting.
-- Web runs at most one burst at a time. A burst requested while one is running is skipped (`session.ts:451-459`). The RTT-jump burst runs inside the same guard (it calls `runBurst` directly). Windows has no such guard; overlapping bursts share one sample list (§20).
+- Every client runs at most one burst at a time. A burst requested while one is running is skipped (web `session.ts`, `pingBurst`; Windows `ScreenSession.cs` and Android `ScreenSession.kt`, `PingBurstAsync` / `pingBurst`, since 2026-12-08). The RTT-jump burst runs inside the same guard (it calls `runBurst` / `RunBurstAsync` directly). Test counter: `BurstsRun` (Windows), `burstsRun` (Android).
 
 ### 3.5 RTT jump (C-11.4)
 
@@ -196,7 +196,9 @@ if N < 8 and clock.isSynced and rttJumped(pending, clock.rttMs)
 
 ### 3.6 Engine enable
 
-The engine is created disabled. On join the client connects, applies the welcome (which hands the anchor to the engine; it is stored but not acted on), runs the full burst, then sets `enabled = true` and starts the tick loop (`ScreenSession.cs:116,157-163`; `session.ts:166,207-212`). The engine is enabled even if that first commit failed (§20). During a reconnect the engine stays enabled and keeps playing on the last anchor.
+The engine is created disabled. On join the client connects, applies the welcome (which hands the anchor to the engine; it is stored but not acted on), runs the full burst, then sets `enabled = true` and starts the tick loop (`ScreenSession.cs:116,157-163`; `session.ts:166,207-212`). The engine is enabled even if that first commit failed (§20). During a reconnect the engine stays enabled and keeps playing on the last anchor. Leaving the screen switches the engine off again (every client; Windows and Android since 2026-12-08), so the player is no longer driven by a screen it left.
+
+A connection that closes during the join's burst (after the welcome, before the loop starts) is not ignored: a close by the theatre (4000, 4001) fails the join with its reason, and a drop starts the reconnect loop as soon as the loop runs ([[Reference-Lobby-and-Screens#15-network-loss-and-automatic-reconnect]]; every client since 2026-12-08).
 
 ### 3.7 Sleep and lock detection
 
@@ -638,7 +640,6 @@ Web has no CSV. Its diagnostics log (`src/core/diag.ts`) records zone changes, c
 
 | Topic | Windows | Web |
 |---|---|---|
-| Overlapping bursts | Allowed; share one sample list (`ScreenSession.cs:550-576`) | Second burst skipped while one runs (`session.ts:451-459`) |
 | Tick source | `PeriodicTimer` on the thread pool | Dedicated Worker timer, `setInterval` fallback |
 | Scheduled-start timer | `Task.Delay` | Main-thread `setTimeout` (may be throttled in background tabs) |
 | Buffering signal | mpv `paused-for-cache` only | HTML5 `seeking`, or playing with `readyState < HAVE_FUTURE_DATA` |
@@ -649,6 +650,9 @@ Web has no CSV. Its diagnostics log (`src/core/diag.ts`) records zone changes, c
 | `rtt` rounding | `Math.Round(x, 1)` (round half to even) | `Math.round(x × 10) / 10` | 
 
 The engine, rate controller, clock maths, status reporter and all constants are the same.
+
+Fixed on 2026-12-08 (no longer differences): overlapping bursts (Windows now skips a burst while one runs, as the web);
+the engine switched off on leave (Windows, as the web).
 
 Fixed on 2026-12-03 (no longer differences):
 
@@ -682,7 +686,7 @@ Fixed on 2026-12-03:
 
 1. **YouTube `InitialSeekLatency = 0.5` is never applied.** `seekLatency` is set from the settings only in the constructor, which uses the default settings. The settings setter doesn't touch it (`SyncEngine.cs:62,72-86`; `sync.ts:244,255-261`).
 2. **The engine is enabled even if the join burst got no pong.** With `isSynced = false` the offset is 0, so `theatreNow` is the local monotonic time, far below any anchor's `at`. A playing anchor then looks like a far-future scheduled start: the player stays paused in `Starting` until a later burst commits (up to 2 min) (`ScreenSession.cs:161-162`; `session.ts:209-210`).
-3. **Windows overlapping bursts.** A gap burst, the periodic burst or a reconnect burst can run at the same time as another. They share one sample list, so the first commit takes every sample and the second may commit nothing or a subset (`ScreenSession.cs:550-576,621,635`). The RTT-jump check reads the same shared list, so a light round can be judged on (or discard) another burst's samples. Web guards against this.
+3. *(Fixed 2026-12-08.)* Windows overlapping bursts: a gap, periodic or reconnect burst could run alongside another and mix samples into one commit. Windows (and the Android port) now skip a burst while one runs, as the web.
 4. **Late pongs leak into the next commit.** A pong that arrives more than 500 ms after its burst's last ping stays in the sample list until the next commit, up to 2 min later. Its high RTT usually keeps it out of the best 3 (`ClockSync.cs:27-32`; `sync.ts:103-107`).
 5. **YouTube 0.5–1.5 s band.** The zone is `Correcting` and the status `catching` indefinitely, but nothing corrects it, because max deviation is 0 (`SyncSettings.cs:12-20`). This matches the spec's numbers, but the label is misleading.
 6. **Offset wording.** UI and comments say "positive plays later" (`ViewSettings.cs:23`, `SyncEngine.cs:97`, `MainWindow.xaml:744`, `sync.ts:230`, `ScreenView.tsx:1013,1066`). The code makes a positive offset run ahead of the timeline (earlier picture and sound).
@@ -694,6 +698,14 @@ Fixed on 2026-12-03:
     - Theatre `anchor.ts:37-44` (`reanchor()`) and `screen.ts:1069-1075` (`controllerKey()`) are unused.
     - `kino/protocol/README.md:195` (see §19.14).
 10. `tools/analyze-sync.mjs:14-16` treats every `#` line as the perturbation marker, including `# host seek to` and `# subtitles:` lines.
+
+Fixed on 2026-12-08 (found while porting the session to Android):
+
+- Overlapping bursts on Windows (item 3).
+- A drop during the join's burst was ignored on every client: the session looked joined but was offline, with no
+  reconnect and no `Closed`. It now reconnects (or, for a close by the theatre, the join fails).
+- Windows raised `Closed` twice when the theatre refused a reconnect (the socket's 4001 close and the failed attempt).
+- Windows left the engine enabled after leaving.
 
 Fixed on 2026-12-03:
 

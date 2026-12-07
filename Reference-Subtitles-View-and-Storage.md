@@ -495,7 +495,7 @@ Both clients have one switch for the final release:
 
 | | Windows | Web |
 |---|---|---|
-| Switch | `ReleaseDefaults.Production = false` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11`) | `PRODUCTION_DEFAULTS = false` (`kino-enhanced-web/src/core/release.ts:6`) |
+| Switch | `ReleaseDefaults.Production = true` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs`; from 0.2.0) | `PRODUCTION_DEFAULTS = true` (`kino-enhanced-web/src/core/release.ts`; from 2026-12-07) |
 | Default for sync details | `ShowSyncDetails => !Production` | `!production` |
 | Viewer's choice | `prefs.json` → `showSyncDetails` (`true`/`false`, absent until chosen); shown = choice ?? default (`LocalPrefs.cs:31-34`) | `kino.syncDetails` = `"1"` / `"0"`, absent until chosen (`release.ts:8-14`) |
 | Where chosen | "Show sync details over the video" (Picture and sound) | "Show sync details (drift and speed)" (Picture and sound) |

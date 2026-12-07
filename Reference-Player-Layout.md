@@ -190,7 +190,8 @@ The item title and the ping and theatre in the pill are hidden in compact layout
 
 Grid with three columns (`*`, `Auto`, `Auto`), padding 16,6,12,6, column spacing 12, background `#FF161616` windowed.
 
-**Left column** (stack, spacing 1):
+**Left column**: the Kino logo (`BrandLogo`, 32 × 32, `Assets/Kino.png` from the app folder, decoded at 64 px; hidden from
+screen readers; collapsed if the file is missing), then, 10 to its right, a stack (spacing 1):
 
 1. `TitleText`: the current item's name (in a screen) or the file name (solo); `"Kino"` when there is none. 16,
    SemiBold, ellipsis. Tooltip: the full name, none when the text is `"Kino"` (`MainWindow.Chrome.cs`, `UpdateTitle`).
@@ -812,12 +813,12 @@ while it plays, as in a screen (`useWakeLock`, `SoloView.tsx:116`).
 
 ## 20. Production defaults
 
-One switch per client decides what is on before the viewer chooses (`C-20.8`). Both are `false` today, so the
-diagnosis aids are on for testing.
+One switch per client decides what is on before the viewer chooses (`C-20.8`). Both are `true` (owner, 2026-12-07;
+Windows from 0.2.0), so the diagnosis aids are off until the viewer turns them on in Picture and sound.
 
 | | Windows | Web |
 |---|---|---|
-| Switch | `ReleaseDefaults.Production = false` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs:11`). | `PRODUCTION_DEFAULTS = false` (`kino-enhanced-web/src/core/release.ts:6`). |
+| Switch | `ReleaseDefaults.Production = true` (`kino-enhanced-windows/src/Kino.Core/ReleaseDefaults.cs`). | `PRODUCTION_DEFAULTS = true` (`kino-enhanced-web/src/core/release.ts`). |
 | Controls | `ShowSyncDetails = !Production`: the sync overlay's title and numbers. Hints for the viewer (pick your file, loading, waiting for the others, a length mismatch) show either way. | `syncDetailsShown(stored)`: the readout's drift and speed numbers. |
 | Viewer's choice | `LocalPrefs.ShowSyncDetails` (null until chosen) overrides it (`kino-enhanced-windows/src/Kino.Core/Media/LocalPrefs.cs:32-34`). | `localStorage["kino.syncDetails"]` = `"1"` or `"0"` overrides it (`release.ts:9-14`). |
 | Where the viewer chooses | `Show sync details over the video` in Picture and sound. | `Show sync details (drift and speed)` in Picture and sound. |
@@ -1027,7 +1028,7 @@ and light; Windows: 7 shots). Both gave 5/10. What was changed, and what was kep
 | Windows panel buttons of different widths, Close screen like the others | Fixed: full width; `Close screen…` in the critical colour |
 | Windows top bar jumped when `Lobby` became `Back to video` | Fixed: the button is at least 150 wide |
 | Times as `00:00:08` | Kept: hh:mm:ss on both is the rule (C-12.12) |
-| The sync details over the video, the theatre's host name in the pill | Kept: development builds only (`ReleaseDefaults`), and a test theatre with no directory name |
+| The sync details over the video, the theatre's host name in the pill | The sync details: off by default since 2026-12-07 (`ReleaseDefaults`). The host name: only a test theatre with no directory name |
 | Two accents (gradient play and seek, purple elsewhere) | Fixed later (owner, 2026-12-07): no gradients; play, seek and the main actions are flat primary |
 | Windows blue title bar | Kept: it is the system's accent title bar setting |
 | Windows Visibility switch `Public`/`Private` | Kept: the switch says which state it is in |

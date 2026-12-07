@@ -115,8 +115,9 @@ A Screen DO processes messages one at a time, so screen state never has races.
 ### 4.2 Discovery: `servers.json`
 Clients load the theatre list dynamically from a config file served as Cloudflare static assets (Pages, which now
 deploys as a static-assets Worker). Requests are free and unlimited. It lives at
-`https://kino-directory.srie.workers.dev/servers.json`, and its source is `directory/` in the main repo. The same
-Worker serves the website at its root (built from `site/`, the original Kino site reworked), the Windows download
+`https://kino.sriharan.me/servers.json` (the Worker `kino-directory`; its old address
+`https://kino-directory.srie.workers.dev` serves the same files for apps released before 2026-12-07), and its source
+is `directory/` in the main repo. Cloudflare deploys it from `main`. The same Worker serves the website at its root (built from `site/`, the original Kino site reworked), the Windows download
 page (`/download`), invite links (`/join`) and the YouTube page the Windows app embeds (`/yt`).
 
 ```json
@@ -815,7 +816,7 @@ Everything runs on Cloudflare's **free** plan. The design keeps usage low:
 | Platform | Repo | Status |
 |---|---|---|
 | Windows | `kino-enhanced-windows` | **Released** (0.1: installer and portable for x64, x86, ARM64) |
-| Web | `kino-enhanced-web` | **Live, in progress** at <https://kino-web.srie.workers.dev>: lobby, create/join, sync, player, playlist |
+| Web | `kino-enhanced-web` | **Live, in progress** at <https://app.kino.sriharan.me>: lobby, create/join, sync, player, playlist |
 | Android | `kino-enhanced-android` | On hold |
 | Linux | `kino-enhanced-linux` | On hold |
 
@@ -835,7 +836,7 @@ link to them. See [[Roadmap]].
   Chromium). Other formats get a clear message; remuxing and WebCodecs widen this later (README 18.13).
 - **YouTube:** the IFrame Player API directly, with the YouTube rules of §14.13.
 - **Invites:** the `/join#<theatre>/<code>` page offers both the desktop app and the browser (it tries the app first
-  on desktops). The web app also takes `https://kino-web.srie.workers.dev/#<theatre>/<code>` directly.
+  on desktops). The web app also takes `https://app.kino.sriharan.me/#<theatre>/<code>` directly.
 - **Tabs:** `?profile=<name>` gives a tab its own identity, so two tabs of one browser can be two viewers (testing).
 - **Identity:** the device secret lives in the browser's storage (per browser profile).
 

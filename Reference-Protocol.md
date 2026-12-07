@@ -106,7 +106,7 @@ viewer id      = first 12 hex chars of the theatre key
 
 ## 4. Directory: servers.json
 
-**URL:** `https://kino-directory.srie.workers.dev/servers.json` (`win/src/Kino.Core/Net/TheatreDirectory.cs:25`, `web/src/core/net.ts:20`).
+**URL:** `https://kino.sriharan.me/servers.json`, then `https://kino-directory.srie.workers.dev/servers.json` (the same Worker; apps released before 2026-12-07 use only this one) (`win/src/Kino.Core/Net/TheatreDirectory.cs`, `DefaultUrl` and `FallbackUrl`; `web/src/core/net.ts`, `DIRECTORY_URLS`).
 **Headers:** `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`, `Content-Type: application/json; charset=utf-8` (`kino/directory/public/_headers`).
 
 ```json
@@ -840,7 +840,7 @@ Code is the truth in every case below.
 4. [[docs]] §11 and §22 give "5 wrong attempts per token per minute". The code also caps all wrong attempts on a screen at 30 per minute, and a `hello` without a password counts as a wrong attempt.
 5. [[docs]] §14.5 uses a `toggle{}` command. There is none: `play` and `pause` are separate (as §19.3 itself says).
 6. [[docs]] §19.3 lists `skip`, `playlist.*`, `item.ended`, `ready.*`, `chat.send`, `react`, `settings.update`, `leave`, `playlist`, `subs`, `chat`, `react` as "planned". All are implemented. The planned names differ from the real ones: `subs.share` is the HTTP `POST /screens/<code>/subs`, `ready.state` is `ready`, and `system` is a `chat` message with `kind: "system"`. §19.3 also omits `status`, `hold`, `hold.release`, `item.duration`, `code.regenerate`, `subs.unshare`, `chat.gif`.
-7. [[docs]] §11 gives the web invite link as `https://<domain>/join/<theatreId>/<code>`. Both clients generate `https://kino-directory.srie.workers.dev/join#<theatreId>/<code>` (fragment, not path).
+7. [[docs]] §11 gives the web invite link as `https://<domain>/join/<theatreId>/<code>`. Both clients generate `https://kino.sriharan.me/join#<theatreId>/<code>` (fragment, not path).
 8. `kino/protocol/README.md` §4.3 lists `Item.kind` as `"local"|"url"`; `"youtube"` is also used.
 9. `kino/protocol/README.md` §5 "Host away" says the acting host "re-anchors". Re-anchoring is ignored since 2026-12-01; the acting host only gains permissions.
 10. `kino/protocol/examples/server/error.json` uses the message "you don't have permission to control playback"; the theatre actually sends "you don't have permission: playback.toggle".

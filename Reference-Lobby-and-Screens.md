@@ -94,7 +94,9 @@ empty. Enter submits. Escape or a click on the backdrop cancels (`common.tsx:9-2
 
 ### 3.1 Where the list comes from
 
-The list is `https://kino-directory.srie.workers.dev/servers.json`, served as static assets with
+The list is `https://kino.sriharan.me/servers.json`; when that can't be reached, both clients try the same file at
+its old address, `https://kino-directory.srie.workers.dev/servers.json` (the same Worker, kept for apps released
+before 2026-12-07), then their cached copy, then the built-in list. It is served as static assets with
 `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300` (`kino/directory/public/_headers`). Format:
 
 ```json
@@ -288,7 +290,7 @@ keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
    ` · <n> ms` (when known); on the right a pill (`secondary-container`, a viewers icon) with `<viewers>/<max>`, or
    `Full`. Full rows are disabled (60% opacity). Codes are not shown in rows.
 10. **Footer:** `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
-    `Download Kino for Windows` (to `https://kino-directory.srie.workers.dev/download`), `Source`, and an `About`
+    `Download Kino for Windows` (to `https://kino.sriharan.me/download`), `Source`, and an `About`
     button (the About dialog, [§17](#17-update-checks-and-the-in-app-updater)).
 
 **Dropping files on the lobby** (`Lobby.tsx:67-90`): the whole window takes a drag that carries files; while it is
@@ -443,8 +445,8 @@ Initial screen state: `showDevices` on, `autoAdvance` on, buffering policy `keep
 | Form | Example | Parsed by |
 |---|---|---|
 | App link | `kino://join/aurora/7K3QXM` | Windows, web |
-| Invite page | `https://kino-directory.srie.workers.dev/join#aurora/7K3QXM` (also `/join/#…`) | Windows, web |
-| Web app | `https://kino-web.srie.workers.dev/#aurora/7K3QXM` (any `https://<host>/#…`) | Windows, web |
+| Invite page | `https://kino.sriharan.me/join#aurora/7K3QXM` (also `/join/#…`, and any host, so old `kino-directory.srie.workers.dev/join` links still work) | Windows, web |
+| Web app | `https://app.kino.sriharan.me/#aurora/7K3QXM` (any `https://<host>/#…`) | Windows, web |
 | Short | `aurora/7K3QXM` | Windows, web |
 | Fragment only | `#aurora/7K3QXM`, `#/aurora/7K3QXM`; also `https://<host>/#/aurora/7K3QXM` | Web only |
 
@@ -452,7 +454,7 @@ Parser (`InviteLink.cs:35-36`, `media.ts:129-137`): after trimming, the whole te
 `^(?:kino://join/|https://[^/#?\s]+/(?:join/?)?#|)(?<theatre>[a-zA-Z][a-zA-Z0-9-]{1,30})/(?<code>[0-9A-Za-z]{6})/?$`
 (the web adds `#\/?` alternatives). The theatre id is lower-cased; the code is normalised and must then be valid, else
 the text is not a link. Links built by the clients are always the invite-page form:
-`https://kino-directory.srie.workers.dev/join#<theatreId>/<CODE>` (`InviteLink.cs:12-15`, `media.ts:118`, `:140`).
+`https://kino.sriharan.me/join#<theatreId>/<CODE>` (`InviteLink.cs:12-15`, `media.ts:118`, `:140`).
 
 ### 8.3 The `/join` invite page
 
@@ -462,7 +464,7 @@ the text is not a link. Links built by the clients are always the invite-page fo
   upper-cased, `I`/`L`→`1`, `O`→`0`, and must then be valid.
 - Valid: heading `You're invited to a Kino screen`; the code in large monospace; `on theatre <Theatre>` (id with its
   first letter upper-cased); button `Open in the Kino app` (`kino://join/<id>/<CODE>`); button
-  `Watch in your browser` (`https://kino-web.srie.workers.dev/#<id>/<CODE>`); text `No app? Watch in your browser, or
+  `Watch in your browser` (`https://app.kino.sriharan.me/#<id>/<CODE>`); text `No app? Watch in your browser, or
   download Kino. In the app, you can also choose Join a screen and enter the code above.` and
   `Kino syncs playback only: everyone plays their own copy of the video.`
 - On a desktop user agent (not matching `Android|iPhone|iPad|Mobile`) the page navigates to the app link at once; the
@@ -583,7 +585,8 @@ How the clients use this:
 
 ## 10. Web routes and storage keys
 
-The web app is one page at `https://kino-web.srie.workers.dev/`.
+The web app is one page at `https://app.kino.sriharan.me/` (before 2026-12-07 `https://kino-web.srie.workers.dev/`,
+which still serves it; browsers keep storage per address, so the two don't share names or screens).
 
 | Part of the address | Effect | Source |
 |---|---|---|
@@ -1062,7 +1065,7 @@ Items where [[docs]] says something other than the code.
 9. **§10.4 Ping.** The spec says ping is measured when the lobby opens. Windows re-measures on lobby open only if it has
    no ping yet (and before creating if the last ping is older than 60 s). The web measures on every lobby mount.
 10. **§11 Web link** is listed as `https://<kino-pages-domain>/join/<theatreId>/<code>`. The real form is
-    `https://kino-directory.srie.workers.dev/join#<theatreId>/<code>` (§21.1 already says so).
+    `https://kino.sriharan.me/join#<theatreId>/<code>` (§21.1 already says so).
 11. **§11 Brute-force protection** has a second limit: 30 wrong passwords per screen per minute, besides 5 per token.
     Members and the owner skip the password check entirely, so their password is never verified.
 12. **§12 Latency bands.** Windows puts exactly 100 ms in the green band (≤ 100); the web and the spec put it in yellow

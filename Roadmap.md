@@ -38,7 +38,7 @@ Releases will be signed through **SignPath Foundation** (free for open-source pr
 pipeline already signs automatically once the SignPath project is approved and configured. Until then, SmartScreen asks
 first-time users to confirm.
 
-### Web client ([`kino-enhanced-web`](https://github.com/Sriharan-S/kino-enhanced-web), live at <https://kino-web.srie.workers.dev>)
+### Web client ([`kino-enhanced-web`](https://github.com/Sriharan-S/kino-enhanced-web), live at <https://app.kino.sriharan.me>)
 A browser client, so people can join a screen without installing anything. Done: tooling and hosting; protocol client,
 clock sync and the sync engine (the same algorithm and tests as Windows); HTML5 player with local files and links;
 lobby, create, join and invites; playlist and file matching; chat and reactions; screen settings and ready checks;

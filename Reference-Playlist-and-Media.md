@@ -709,14 +709,14 @@ Windows shows these as sticky toasts; Web shows them in the "Can't play here" ov
 
 ### 14.4 The player page and the Windows WebView2
 
-Windows can't embed YouTube from a local page (embeds need a real https origin), so it loads `https://kino-directory.srie.workers.dev/yt` (`YouTube.cs:22`), served from `kino/directory/public/yt.html`. The page does nothing in a normal browser; it talks only through `window.chrome.webview`.
+Windows can't embed YouTube from a local page (embeds need a real https origin), so it loads `https://kino.sriharan.me/yt` (`YouTube.cs:22`), served from `kino/directory/public/yt.html`. The page does nothing in a normal browser; it talks only through `window.chrome.webview`.
 
 WebView2 setup (`kino-enhanced-windows/src/Kino.App/YouTubePlayer.cs:68-86`):
 
 - Created on the first YouTube item, with user data in `%LOCALAPPDATA%\Kino\WebView2` (via `KinoPaths.For("WebView2")`).
 - Browser arguments: `--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling,MediaSessionService` (so the system media keys stay Kino's).
 - Dev tools, default context menus and the status bar are off. New windows are refused.
-- **Navigation guard**: any navigation whose URI doesn't start with `https://kino-directory.srie.workers.dev/` is cancelled, so a dropped file or a link aimed at the top frame can't replace the player.
+- **Navigation guard**: any navigation whose URI doesn't start with `https://kino.sriharan.me/` is cancelled, so a dropped file or a link aimed at the top frame can't replace the player.
 - Messages are accepted only from that origin.
 - The view is `IsHitTestVisible=false` and `IsTabStop=false` unless native controls are on. While a YouTube item is current, the libmpv window is hidden and paused, the engine's player is switched to YouTube, and a 500 ms timer updates the time display (`MainWindow.YouTube.cs:31-65`).
 

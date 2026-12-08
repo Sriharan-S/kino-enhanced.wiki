@@ -349,39 +349,45 @@ Pop-ups show in fullscreen too, on both clients (on Windows unless the side pane
   - Web uses `kind === "gif"`.
   - Windows uses `Gif` not being null.
 - The newest is at the bottom of the stack.
-- Clicking a pop-up's body opens the chat and clears **all** pop-ups. On web this also leaves fullscreen (`ScreenView.tsx:679-684`, `:230-234`). On Windows it opens the side panel on the Chat tab (`MainWindow.Chat.cs:249-255`). Both reset the unread count. Tooltip / title: "Open chat".
+- Clicking a pop-up's body opens the chat and clears **all** pop-ups. On web this also leaves fullscreen (`ScreenView.tsx:679-684`, `:230-234`). On Windows it opens the side panel on the Chat tab (`MainWindow.Chat.cs:249-255`). Both reset the unread count. Tooltip / title: "Open the chat"; its accessible name "*name*: *text*. Open the chat" (or "*name* sent a GIF. Open the chat").
 
-### 7.3 Placement (bottom right)
+### 7.3 Placement (bottom left)
 
-- **Web**: in a "corner stack" at `right: 12px; bottom: 12px`, z-index 7. Items are aligned to the right, 6 px apart, with a maximum width of `min(340px, 100% − 24px)`. Toasts sit **above** the pop-ups in the same stack (`ScreenView.tsx:669-687`, `styles.css:488-498`). In fullscreen, while the bars show, the whole stack moves up by 96 px (`translate: 0 -96px`) with a 200 ms `ease` transition, and moves back down when the bars fade (`styles.css:551-563`).
-- **Windows**: a windowed `Popup` holding a `StackPanel` (6 px spacing) (`MainWindow.xaml:549-551`). Its right edge is 16 px from the video's right edge (but its left edge stays at least 16 px from the video's left). Its bottom is 16 px plus the fullscreen bottom bar's real height (while the bar shows) above the video's bottom. It is measured at 360 wide (`MainWindow.Chat.cs:350-359`, `MainWindow.xaml.cs:361-379`). It is placed again when a GIF finishes loading and the stack's size changes (`MainWindow.Chat.cs:344-347`).
+The owner's design (2026-12-08), the same on every client: the bubbles stack at the **bottom left** of the video, newest
+at the bottom.
 
-### 7.4 Text pop-up
+- **Web**: `.chat-pops` at `left: 16px; bottom: 16px`, z-index 7, items aligned left, 6 px apart, at most
+  `min(320px, 80%)` wide (`ScreenView.tsx` `ChatPops`, `styles.css`). In fullscreen, while the bars show, it moves up
+  120 px with the corner stack, and back down when they fade.
+- **Windows**: the windowed `ChatPopPopup` (a `StackPanel`, 6 px spacing), its left edge 16 px from the video's left and
+  its bottom 16 px plus the fullscreen bottom bar's height (while it shows) above the video's bottom
+  (`MainWindow.Chat.cs` `LayoutChatPops`). It is placed again when a GIF loads and the stack's size changes.
+- **Android**: see §14a.
 
-| | Web (`ScreenView.tsx:1119-1125`, `styles.css:1259-1287`) | Windows (`MainWindow.Chat.cs:293-315`) |
-|---|---|---|
-| Card | background `rgb(10 12 24 / 0.82)`, text `#e8eaf6`, shadow, 1 px card border, radius 12 px, padding 6 6 6 10 | background `#D8181A26` (about 85 % opaque), radius 8, padding 10,6,6,6, at most 340 wide |
-| Name | bold, 0.8rem | SemiBold, 12, white |
-| Text | at most 3 lines (`-webkit-line-clamp: 3`), pre-wrap, breaks long words | wraps, at most 3 lines with ellipsis, white |
-| GIF that can't be shown | text "sent a GIF" | an empty text line (see §16) |
-| Mute button | an icon-only ghost button ("mute" icon, 16 px) at the right, opacity 0.7. Title "Mute pop-ups from *name* (their messages stay in the chat)", aria-label "Mute pop-ups from *name*" | a button with the text **"Mute"**, padding 8,2, dark theme, top-aligned at the right. Tooltip "Mute pop-ups from *name* (their messages stay in the chat)" |
-| Enter animation | `pop-in` 160 ms `ease-out`: from opacity 0 and 8 px to the right. None with reduced motion (`styles.css:1339-1350`) | none |
+### 7.4 The bubble
 
-### 7.5 GIF pop-up (no card)
+| | Every client |
+|---|---|
+| Surface | flat `#141218` at 85 % opacity (Windows `#D9141218`), radius 16, padding 8 × 12, at most 320 wide. No gradient, no border |
+| Avatar | a 28 circle filled with the person's colour, their initial in `#141218`, SemiBold, 13 |
+| Colour | `CHAT_PALETTE[fnv1a(viewerId) % 8]`; palette `#CFBDFF #FFB1C8 #FFB4A1 #FFC774 #C5E17A #7FDBB6 #83CFFF #B9C8FF`; FNV-1a 32-bit over the id's UTF-16 code units (start `0x811C9DC5`, multiply `0x01000193`, mod 2³²). No id: index 0. Checks: `"abc"` → `0x1A47E90B` → 3; `"0f9e8d7c6b5a"` → `0xEF22A651` → 1 (web `core/chatColors.ts`, Windows `Kino.Core/Chat/ChatColors.cs`, Android core) |
+| Initial | the first letter or digit of the name, upper-cased (`"  _9lives"` → "9", `"élan"` → "É"), else "?" |
+| Name | beside the avatar, on top: 12, SemiBold, in the person's colour, one line with ellipsis |
+| Message | below the name: 14, `#E6E1E9`, at most 3 lines with ellipsis; a GIF that can't be shown reads "sent a GIF" |
+| GIF | below the name, 4 above it: the GIF at most 160 × 120, radius 12 (Windows: a fixed box of the GIF's shape scaled into 160 × 120, set before it loads) |
+| Mute | a 28 round icon button (crossed bell; web the "mute" icon 16, Windows Segoe Fluent `RingerSilent` U+E7ED) on `#2B292F`, over the bubble's top right corner. Title "Mute pop-ups from *name* (their messages stay in the chat)", accessible name "Mute pop-ups from *name*" |
+| Mute shows | **only while the pointer is near the bubbles**: within 48 of the stack's box. It fades in and out in 120 ms and takes no clicks while hidden, so the area around the bubbles still takes the video's clicks. Web: the video box's `pointermove` sets `.near` on the stack; on touch screens (`hover: none`) the icon always shows. Windows: the video is its own window, so the cursor is read every 100 ms while pop-ups show (`UpdatePopsNear`). With keyboard focus it shows either way |
+| Enter animation | web `pop-in` 160 ms; Windows none |
 
-A GIF shows on its own, with no card behind it, and the sender's name on top of it.
+### 7.5 Text and GIF bubbles
 
-| | Web (`ScreenView.tsx:1108-1117`, `styles.css:1288-1329`) | Windows (`MainWindow.Chat.cs:264-292`, `:335-341`) |
-|---|---|---|
-| Size | the image at most 200 × 150, natural shape, radius 10 px, shadow | a fixed box set before the image loads: the GIF's shape scaled to fit 180 × 130 (it can grow to fill the box). 180 × 130 when the size is unknown. `UniformToFill`. Outer radius 10 |
-| Name | bottom-left, 6 px in, 0.75rem white on `rgb(0 0 0 / 0.55)`, padding 1 × 6 px, radius 6 px | bottom-left, margin 6, 12 white on `#8C000000`, padding 6,1, radius 6 |
-| Mute button | the same icon button, top-right 4 px in, on `rgb(0 0 0 / 0.55)`. **Hidden until hover or keyboard focus** | the button **"🔕"**, padding 4,0, margin 4, top-right, on `#8C000000`, always visible |
-| Shown as a GIF if | `kind === "gif"` and the URL passes `isGifLink` | the URL parses as an absolute URI |
+Both are the same bubble (§7.4): a GIF bubble has the GIF where the text would be. Before 2026-12-08 a GIF showed on its
+own with the name over it, and Windows had a "Mute" text button.
 
 ### 7.6 Interaction with toasts
 
-- Web: toasts and pop-ups share the bottom-right corner stack. Toasts are on top and pop-ups below (`ScreenView.tsx:669-687`).
-- Windows: toasts are centred at the bottom of the video (§12.2). When the toast column would reach within 8 px of the pop-ups' left edge, the toasts are lifted by the pop-up stack's height plus 8 px (`MainWindow.Toasts.cs:85-94`, `MainWindow.xaml.cs:377-378`). They are lowered again when pop-ups go (`MainWindow.Chat.cs:329`).
+- Web: toasts stay in the bottom-right corner stack; the pop-ups have their own stack at the bottom left.
+- Windows: toasts are centred at the bottom of the video (§12.2). When the toast column would reach within 8 px of the pop-ups' right edge, the toasts are lifted by the pop-up stack's height plus 8 px (`MainWindow.Toasts.cs:85-94`, `MainWindow.xaml.cs:377-378`). They are lowered again when pop-ups go (`MainWindow.Chat.cs:329`).
 
 ---
 
@@ -413,7 +419,7 @@ A moderator's chat-mute is a different thing: the theatre enforces it, and it is
 | Place | Web | Windows |
 |---|---|---|
 | A message in the Chat tab | on hover or focus of someone else's message: **Mute pop-ups** (only when neither is set; title "No pop-ups from them; their messages stay here") and **Hide** (title "Hide their messages, GIFs and reactions on this device") (`Chat.tsx:177-196`) | right-click a non-system message from someone else: a menu headed by their name (disabled), with toggles **"Mute chat pop-ups (only for you)"** and **"Hide their chat (only for you)"** (`MainWindow.Chat.cs:376-398`) |
-| A pop-up | the mute button (sets `mute`) (§7.4) | the **Mute** / **🔕** button (sets `mute`) |
+| A pop-up | the mute icon, near the pop-ups (sets `mute`) (§7.4) | the mute icon, near the pop-ups (sets `mute`) |
 | The viewers list | the row's **⋯** menu (aria-label "Actions for *name*"), section **"Only for you"**: **"Mute chat pop-ups"** / **"Unmute chat pop-ups"** and **"Hide their chat"** / **"Show their chat"**. Section **"Screen"** follows when there are moderation actions (`Viewers.tsx:318-329`). Not offered on your own row, or on "Away:" co-host rows | click the row: the viewer menu ends (after a separator) with the same two toggles. Not offered on your own row (`MainWindow.Viewers.cs:145-150`) |
 | "Show them" | the end of the message list: "*n* message(s) from people you hid." and the link **Show them**. It removes every `hide` in this screen, including people who have left (`Chat.tsx:81-88`, `quiet.ts:46-51`) | the row above the reaction bar: "*n* message(s) from people you hid." and the link **Show them**, which does the same (`MainWindow.Chat.cs:61-76`, `LocalPrefs.cs:139-143`) |
 

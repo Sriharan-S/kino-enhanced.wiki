@@ -641,6 +641,7 @@ A toast is sticky (stays until dismissed or the item changes) when its text star
 | CORS refusal, network error, timeout | none |
 
 - Resume positions for links are keyed by the URL on both clients.
+- **Android** (2026-12-08): libmpv (`loadfile`), as Windows. https is verified: FFmpeg has no system certificate store on Android, so the app ships Mozilla's CA bundle (curl's `cacert.pem` as an asset, pinned by its SHA-256 in `CaBundleTest`), copies it to `files/mpv/cacert.pem` when it differs and sets `tls-ca-file` and `tls-verify=yes` (mpv-android's way; `MpvPlayer.ensureCaBundle`). A link that ends in an error says the web's `This link didn't play here. The server may refuse it (private, expired, or blocked on your network), or it may be a web page rather than a video file.` (a file keeps `This file couldn't be played. Try another copy of it.`). No `HEAD` probe yet. Device test (CI emulator, `ScreenDeviceTest.online_links_play`): an https MP4 loads and plays within 30 s.
 
 ## 14. YouTube items
 
@@ -775,6 +776,7 @@ Android plays YouTube items with the same IFrame player, on the same page (`http
 | The player page didn't load | `The YouTube player couldn't be loaded (blocked on this network?).` (the web's text) |
 
 - **Title lookup** for links added on Android: as [§14.2](#142-title-lookup), 10 s, `YouTube video {id}` on any failure (`YouTube.title`).
+- **On CI's emulator** (`ScreenDeviceTest.online_links_play`, 2026-12-08): the WebView, the page and the bridge work (the item gets cued), but YouTube answers play with error 150 (`The owner of this YouTube video doesn't allow it to be played in other apps.`) for Big Buck Bunny, which plays on the web and in Kino for Windows. A browser user agent (without `; wv`) made no difference, so it is left as it was; YouTube limits players on cloud machines, so the test accepts "plays, or says why it can't", as the web's browser test. Whether YouTube plays on a phone is to be checked by hand.
 - **Not yet checked on a phone:** whether YouTube keeps playing while Kino is in the background (the WebView's page may be paused by the system). Checked by unit and screenshot tests, not by hand.
 
 ## 15. Playing alone (outside a screen)

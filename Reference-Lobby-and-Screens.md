@@ -1030,6 +1030,36 @@ checksum or signature checked before anything runs).
 
 ---
 
+### 17a. Android (2026-12-08)
+
+`kino-enhanced-android`: `core/.../updates/Updates.kt`, `Updater.kt` (ported from Windows with its tests);
+`app/.../update/UpdateController.kt`, `ApkInstaller.kt`; `ui/lobby/UpdateUi.kt`.
+
+- **Source:** GitHub releases of `Sriharan-S/kino-enhanced-android` (`releases/latest`, `User-Agent: Kino/<version>`);
+  the version is the app's `versionName` (`kinoVersion` in `gradle.properties`). Only that repository's
+  `/releases/download/` links are trusted; the file must match `SHA256SUMS.txt`.
+- **Which file:** `Kino-<version>-<abi>.apk` for the first entry of `Build.SUPPORTED_ABIS` the release carries
+  (arm64-v8a, armeabi-v7a, x86_64, x86). None: `This release has no file for this device; download it from the release
+  page.`
+- **When:** 5 s after start and every 6 h while Kino runs; failed automatic checks are silent. The dialog is offered only
+  while the lobby is shown (never in a screen or over a join), once per version per launch, never for a skipped
+  version. The lobby card `Kino <v> is available` / `You have <current>.` / `Update`; the footer `Kino <current>` (with
+  ` · <v> available`) and `Check for updates` (`Checking…` while it runs). A manual check opens the dialog without
+  `Skip this version`, or says `Kino is up to date` / `You have the latest version, <v>.` or `Couldn't check for updates`
+  / `Check your connection and try again.`.
+- **Dialog:** notes as plain text (selectable, 260 dp scroll); `Skip this version` · `Later` · `Update now`. Without
+  permission to install apps, `Allow Kino to install updates` explains it and opens
+  `Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES` for Kino (`Open settings` / `Cancel`); back in Kino with it allowed,
+  the download starts by itself. `Updating to Kino <v>` with `Downloading… n%` and Cancel (Back cancels too), into
+  `cacheDir/updates/` (`.part` until checked; emptied at the next start; a 30 s stall stops it). Then a
+  `PackageInstaller` session (`REQUEST_INSTALL_PACKAGES`) committed to the non-exported `.update.UpdateReceiver`,
+  which starts Android's confirmation: `Confirm the update when Android asks. Kino closes while it installs; open it
+  again afterwards.` (Android doesn't restart the app.) Failures say why (`There isn't enough free space…`,
+  `…it may be signed differently (as test builds are).`, `The update doesn't work on this device.`, …) with
+  `Open release page`. Windows' download error texts are kept word for word.
+- **After an update:** `Kino updated to <v>` / `You had <old>.` / `What's new` once (not on a first run).
+- **Stored:** SharedPreferences `kino`, keys `skippedVersion` and `lastVersion`. No `checkForUpdates` switch.
+
 ## 18. Constants
 
 | Constant | Value | Where |

@@ -188,6 +188,8 @@ The buttons are enabled when the viewer may add links and the text is a YouTube 
 
 Enter in the input submits the form, which acts as **Add**. **Open now** is a plain button (`type="button"`) and acts only when clicked (`ScreenView.tsx:1633-1669`).
 
+**Android** (`kino-enhanced-android/app/src/main/kotlin/me/sriharan/kino/ui/screen/AddLinkDialog.kt`, `ScreenController.addLink`). The web's dialog and rules: **Add a link…** in the Playlist tab (next to **Open files…**) and on the empty-screen overlay, both shown only with `playlist.add_external`. The dialog has the web's title, help, placeholder, permission and YouTube texts; its buttons are **Cancel** · **Open now** · **Add** (primary), enabled when the text is a YouTube link or id or matches `^https?://\S+$` (`LinkItems.isAddable`); the keyboard's Done acts as **Add**. On submit: YouTube → the title is looked up first ([§14.2](#142-title-lookup), 10 s; the notice `Looking up the YouTube video…` shows meanwhile), then `{kind:"youtube", name:title, url: watch URL}`; otherwise `name` = the last non-empty path segment, URL-decoded, cut to 200 characters, else the host name (`LinkItems.name`), and `duration` is `null` (no probe, as Windows; the host's player fills it in, [§13](#13-link-items)). **Open now**, or no current item → `load`; else `playlist.add` at the end. A refusal shows in the notice under the video. Checked by unit and screenshot tests, not by hand.
+
 ### 4.5 Natural sort
 
 Used for the order of picked files, folder contents and drops. Only the files of one batch are sorted. The theatre always appends a batch at `at` (default the end) and never re-sorts the playlist.

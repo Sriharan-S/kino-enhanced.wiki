@@ -535,6 +535,8 @@ them back and keeps them.
 
 ---
 
+**Android** (`ui/screen/ScreenUi.kt` `videoTaps`, 2026-12-08). One tap on the video plays or pauses for everyone (with `playback.toggle` and an item) once no second tap follows (Compose's double-tap timeout, 300 ms as Windows); a double tap toggles fullscreen and doesn't play or pause. Buttons, banners and overlays over the video keep their taps. In fullscreen a tap while the bars are hidden only brings them back; while they show it is the same tap. Over a YouTube item the layer above the WebView passes the taps to the video area (unless YouTube's controls are on). Alone, a tap plays or pauses the local player (no double tap: the player alone has no fullscreen button).
+
 ## 13. Keyboard shortcuts
 
 Same rules on both clients: `kino-enhanced-windows/src/Kino.Core/Media/Shortcuts.cs:53-77` and
@@ -560,6 +562,8 @@ Windows' buttons are disabled; the web doesn't take the keys at all (`soloShortc
 `SoloView.tsx:219-267`). On the web, seeks go from the `<video>`'s current time, which moves at once, so quick presses
 add up without the 2 s rule; Home seeks to 0 once the file is loaded. The same focus rules apply, and no shortcut
 works while a `.dialog` is open.
+
+**Android** (`core/.../media/Shortcuts.kt`, a port of Windows' rules; `ui/screen/PlayerKeys.kt`). With a hardware keyboard, the same table (F11 too; Esc only in fullscreen). The screen's area takes focus when it appears and reads the keys the focused control didn't take: a text field keeps what it types, a button Space and Enter, a slider or list its arrows, so the focus rules hold without a list of control types. Ctrl, Alt and Meta turn shortcuts off. Relative seeks (keys and the ±10 s buttons) build on the last target for 2 s and stay within 0 and the length; Home sets that target to 0; a held arrow seeks at most every 250 ms (`RelativeSeek`). ↑/↓ change Kino's volume by 5 and leave mute alone (Windows). N/P need `playback.skip`. Alone: Space/K, the seeks, Home, ↑/↓ and M act on the local player; F, N and P do nothing. The phone's own volume buttons stay the system's.
 
 **When shortcuts do not apply.**
 

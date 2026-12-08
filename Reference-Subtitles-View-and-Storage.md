@@ -516,7 +516,7 @@ is given (several instances on one PC, for testing).
 
 | What | Path | Format | Limits / eviction |
 |---|---|---|---|
-| App settings (all profiles) | `<root>\settings.json` | JSON, camelCase, indented: `giphyApiKey` (string or null; falls back to env `KINO_GIPHY_KEY`), `checkForUpdates` (default true) (`Kino.Core/Chat/GifSearch.cs:70-97`) | — |
+| App settings (all profiles) | `<root>\settings.json` | JSON, camelCase, indented: `checkForUpdates` (default true), `skippedVersion`, `lastVersion` (`Kino.Core/Chat/GifSearch.cs`, `KinoSettings`). A `giphyApiKey` left from before 2026-12-08 is removed on load | — |
 | Device secret | `<root>\<profile>\device.key` | 32 raw random bytes; recreated if missing or not 32 bytes (`Kino.Core/Identity/DeviceIdentity.cs:17-32`) | — |
 | Preferences | `<root>\<profile>\prefs.json` | JSON (below); written to `prefs.json.tmp` then moved over; unreadable → fresh defaults (`LocalPrefs.cs:147-174`) | see below |
 | Theatre directory cache | `<root>\servers.json` | the directory file ([[Reference-Lobby-and-Screens]]) | — |
@@ -555,7 +555,7 @@ join as a new viewer each time, and your name and settings won't be kept. Allow 
 | `kino.name` | the display name | — | `ui/App.tsx:20,54,293` |
 | `kino.member` | JSON array of screen ids joined before, newest first | 100 | `ui/App.tsx:28-43` |
 | `kino.servers` | cached directory | — | `core/net.ts:28` |
-| `kino.giphyKey` | the viewer's GIPHY key | — | `ui/Chat.tsx:9` |
+| `kino.giphyKey` | removed when the chat loads (each viewer's own GIPHY key until 2026-12-08; Kino's key is now the Worker's secret) | — | `ui/Chat.tsx` |
 | `kino.view` | JSON ViewSettings `{ zoom, panX, panY, aspect, fit }` (defaults) | — | `core/view.ts:85` |
 | `kino.view.file.<media key>` | JSON ViewSettings (override) | no limit | `core/view.ts:86` |
 | `kino.volume` | `"0.35"` etc. | absent at 1 | `core/view.ts:124-133` |
@@ -579,7 +579,7 @@ are not kept: after a reload the viewer picks them again.
 
 No protocol message carries: picture settings, volume, mute, boost acceptance, the audio track, the personal sync
 offset, the subtitle choice, timing offset or style, resume positions, chat mute/hide choices, the sync-details choice,
-the GIPHY key (it goes only to GIPHY), the update-check setting, or the device secret (the theatre only ever sees
+Kino's GIPHY key (it goes only to GIPHY; on the web it never leaves the Worker), the update-check setting, or the device secret (the theatre only ever sees
 per-screen tokens derived from it: hex HMAC-SHA256(secret, screenId)). The diagnostics log is never uploaded.
 
 What is shared, as the web About says: "Your name, the kind of device, your sync status and ping, chat and reactions,

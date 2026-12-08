@@ -9,8 +9,8 @@ Kino Enhanced is a cross-platform synced media player. Viewers sync playback; no
   [[Reference-Protocol]] · [[Reference-Sync]] · [[Reference-Lobby-and-Screens]] · [[Reference-Player-Layout]] ·
   [[Reference-Playlist-and-Media]] · [[Reference-People-and-Roles]] · [[Reference-Chat-and-Notices]] ·
   [[Reference-Subtitles-View-and-Storage]]
-- **[Website](https://kino.sriharan.me)** · **[Download Kino for Windows](https://kino.sriharan.me/download)** or **[use it in your browser](https://app.kino.sriharan.me)**
-- **[Roadmap and checklist](https://github.com/Sriharan-S/kino-enhanced/blob/main/ROADMAP.md)**: progress tracking (with the [Windows](https://github.com/Sriharan-S/kino-enhanced-windows/blob/main/ROADMAP.md) and [Web](https://github.com/Sriharan-S/kino-enhanced-web/blob/main/ROADMAP.md) checklists)
+- **[Website](https://kino.sriharan.me)** · **[Download Kino for Windows](https://kino.sriharan.me/download#windows)** · **[Download Kino for Android](https://kino.sriharan.me/download#android)** · **[use it in your browser](https://app.kino.sriharan.me)**
+- **[Roadmap and checklist](https://github.com/Sriharan-S/kino-enhanced/blob/main/ROADMAP.md)**: progress tracking (with the [Windows](https://github.com/Sriharan-S/kino-enhanced-windows/blob/main/ROADMAP.md) and [Web](https://github.com/Sriharan-S/kino-enhanced-web/blob/main/ROADMAP.md) checklists; Android's column is in the master roadmap)
 
 | Term | Meaning |
 |---|---|

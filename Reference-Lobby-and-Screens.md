@@ -290,7 +290,8 @@ keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
    ` · <n> ms` (when known); on the right a pill (`secondary-container`, a viewers icon) with `<viewers>/<max>`, or
    `Full`. Full rows are disabled (60% opacity). Codes are not shown in rows.
 10. **Footer:** `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
-    `Download Kino for Windows` (to `https://kino.sriharan.me/download`), `Source`, and an `About`
+    `Get Kino for Windows or Android` (to `https://kino.sriharan.me/download`, which opens on this device's platform),
+    `Source`, and an `About`
     button (the About dialog, [§17](#17-update-checks-and-the-in-app-updater)).
 
 **Dropping files on the lobby** (`Lobby.tsx:67-90`): the whole window takes a drag that carries files; while it is

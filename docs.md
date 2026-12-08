@@ -87,8 +87,8 @@ Kino Enhanced is a cross-platform **synced media player** for two or more people
 | `kino-enhanced` | Theatre Worker code, **protocol spec**, docs, master TODO | Active |
 | `kino-enhanced-windows` | Windows client | Active |
 | `kino-enhanced-linux` | Linux client | On hold |
-| `kino-enhanced-android` | Android client | On hold |
-| `kino-enhanced-web` | Web client | On hold |
+| `kino-enhanced-android` | Android client | Active (0.1.0 released 2026-12-08) |
+| `kino-enhanced-web` | Web client | Active (live at <https://app.kino.sriharan.me>) |
 
 The **protocol spec** in `kino-enhanced` is the single contract. Every client declares the protocol version it implements (see [§19](#19-protocol)).
 
@@ -117,8 +117,9 @@ Clients load the theatre list dynamically from a config file served as Cloudflar
 deploys as a static-assets Worker). Requests are free and unlimited. It lives at
 `https://kino.sriharan.me/servers.json` (the Worker `kino-directory`; its old address
 `https://kino-directory.srie.workers.dev` serves the same files for apps released before 2026-12-07), and its source
-is `directory/` in the main repo. Cloudflare deploys it from `main`. The same Worker serves the website at its root (built from `site/`, the original Kino site reworked), the Windows download
-page (`/download`), invite links (`/join`) and the YouTube page the Windows app embeds (`/yt`).
+is `directory/` in the main repo. Cloudflare deploys it from `main`. The same Worker serves the website at its root (built from `site/`, the original Kino site reworked), the download
+page for Windows and Android (`/download`), the downloads themselves (`/get/`, §21), invite links (`/join`) and the
+YouTube page the Windows app embeds (`/yt`).
 
 ```json
 {
@@ -587,8 +588,8 @@ Each native client builds its own Kino player UI on top of a proven playback eng
 |---|---|---|---|
 | **Windows** | C# / .NET + WinUI 3 | **libmpv** | **Active** |
 | Linux | C++ / Qt 6 (QML) | libmpv | On hold |
-| Android | Kotlin + Jetpack Compose | libmpv (as in mpv-android) | On hold |
-| Web | TypeScript | HTML5 video / MSE + WebAssembly demux/remux + WebCodecs | On hold |
+| Android | Kotlin + Jetpack Compose | libmpv (`dev.jdtech.mpv:libmpv`) | **Active** (0.1.0) |
+| Web | TypeScript + React | HTML5 video (MSE and WebAssembly remuxing later) | **Active** (live) |
 
 ### 15.2 Required engine capabilities
 Every engine must provide:
@@ -732,7 +733,7 @@ Timing offset (±ms), font, size, colour, outline colour and width, background b
 | **History** | The Screen DO keeps the last 100 messages. Late joiners receive them in the snapshot. |
 | **Rate limit** | 5 messages per 5 s per viewer *(tunable)* |
 | **Reactions** | A quick emoji set, optionally floating over the video. Never stored. |
-| **GIFs** | The client searches **GIPHY** directly with a free API key that each user enters once; it is stored only on their device. **Only the GIF URL is sent.** The theatre accepts URLs only from allow-listed GIF media hosts (GIPHY, Tenor, KLIPY). A pasted GIF link works without a key. |
+| **GIFs** | Search uses **GIPHY** with Kino's own key: built into the Windows and Android apps from a repository secret, and for the web kept as a Cloudflare Worker secret behind the app's own `/api/gifs`. Nobody enters a key. **Only the GIF URL is sent** to the screen. The theatre accepts URLs only from allow-listed GIF media hosts (GIPHY, Tenor, KLIPY). A pasted GIF link works without a key. |
 | **System messages** | Joins, leaves, role changes, host handover, item changes, subtitle shares |
 | **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
 | **Pop-ups** | While the chat isn't in view (another tab, a closed panel, or fullscreen), others' messages and GIFs pop up over the bottom right of the video for a few seconds (at most 3), fullscreen included. Clicking one opens the chat. |
@@ -818,14 +819,26 @@ Everything runs on Cloudflare's **free** plan. The design keeps usage low:
 |---|---|---|
 | Windows | `kino-enhanced-windows` | **Released** (0.1: installer and portable for x64, x86, ARM64) |
 | Web | `kino-enhanced-web` | **Live, in progress** at <https://app.kino.sriharan.me>: lobby, create/join, sync, player, playlist |
-| Android | `kino-enhanced-android` | On hold |
+| Android | `kino-enhanced-android` | **Released** (0.1.0, 2026-12-08: one signed APK per processor type, Android 8 and later, in-app updates; YouTube and other parts still to come) |
 | Linux | `kino-enhanced-linux` | On hold |
 
 All platforms can join the same screen, because they all speak the same protocol.
 
-**Releases** are published from each platform's own repo by its CI (Windows: tag `v<version>` → GitHub Release with
-version-less file names, so `releases/latest/download/<file>` always gets the newest). The main README and the download page
-link to them. See [[Roadmap]].
+**Releases** are published from each platform's own repo by its CI: a tag `v<version>` builds, checks and publishes a
+GitHub Release with `SHA256SUMS.txt` (Windows: version-less file names such as `Kino-Setup-x64.exe`; Android:
+`Kino-<version>-<abi>.apk`, signed with the release key). **Visitors download from kino.sriharan.me, not GitHub**
+(owner decision 2026-12-08): the directory Worker (`directory/worker.js`) answers
+
+- `/get/<app>/latest/<file>`: a 302 to the newest stable release's file, `/get/<app>/<tag>/<file>`. Android names
+  may leave the version out (`Kino-arm64-v8a.apk`);
+- `/get/<app>/<tag>/<file>`: the file, streamed from GitHub Releases (Range passes through, so downloads resume),
+  as an attachment with its type (`.apk` as `application/vnd.android.package-archive`); nothing is stored;
+- `/get/<app>/latest.json`: version, date, the release notes link and the files with sizes and `/get/` URLs (from
+  GitHub's API, cached 10 minutes).
+
+`<app>` is `windows`, `android` or `linux`; tags must look like `v1.2.3` (or `v1.2.3-beta.1`) and file names are plain.
+The download page, the main README and the website use only these; the in-app updaters still download from GitHub
+Releases and check `SHA256SUMS.txt`. See [[Roadmap]].
 
 ### 21.1 Web client
 - **Stack:** TypeScript, React and Vite; static files served free by Cloudflare (a static-assets Worker, like the directory).

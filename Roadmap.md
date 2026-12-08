@@ -13,7 +13,8 @@ Where Kino Enhanced is and what comes next. Behaviour is specified in [[docs]]. 
 
 ### Theatres (backend)
 - Cloudflare Workers and Durable Objects on the free plan, deployed to separate accounts: **Aurora** and **Nova**.
-- Theatre list (`servers.json`), join page and download page served from the directory site.
+- Theatre list (`servers.json`), join page, download page and the downloads themselves (`/get/`) served from the
+  directory site, kino.sriharan.me.
 - Everything in the spec's protocol (§19): screens, sync anchors, roles and permissions, handover, moderation, playlists,
   chat, subtitles, buffering policy, ready checks, reconnect grace, abuse limits.
 - CI: unit tests and an end-to-end smoke test on every push.
@@ -24,6 +25,15 @@ Where Kino Enhanced is and what comes next. Behaviour is specified in [[docs]]. 
 - Tagged releases built by GitHub Actions, with an in-app update notice.
 
 ## In progress
+
+### Android 0.1 ([`kino-enhanced-android`](https://github.com/Sriharan-S/kino-enhanced-android), [download](https://kino.sriharan.me/download#android))
+Kotlin, Jetpack Compose and libmpv, Android 8 and later. Released 2026-12-08 as 0.1.0: one signed APK per processor
+type, from kino.sriharan.me, with in-app updates. Done: the core (protocol, clock sync, sync engine, with the Windows
+tests), the lobby, the screen (player, fullscreen, in the background with a media notification), invites and App
+Links, chat with GIFs, subtitles, audio and picture, people and roles. Next, one after another: YouTube, "Add a
+link", folders and "Match my files", resume positions and watching alone, diagnostics and About, touch gestures and
+keyboard shortcuts, device tests against a theatre in CI. Tested in CI (unit, screenshot, emulator and live theatre
+tests), not yet on a phone by hand.
 
 ### Player controls (Windows and Web done)
 The owner moved these ahead of the rest (2026-12-01): a new player layout with icons (title, viewers, screen, ping and
@@ -67,7 +77,6 @@ Tested: two browsers in one screen on Aurora stay within a few milliseconds thro
 - **Own YouTube player** (yt-dlp + libmpv on Windows): not yet planned; the official YouTube player stays the plan.
 
 ## On hold
-- **Android** (Kotlin / Compose + libmpv)
 - **Linux** (C++ / Qt 6 + libmpv)
 
 ## Last: Layout and Design Language rework

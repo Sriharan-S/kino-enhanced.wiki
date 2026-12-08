@@ -216,16 +216,29 @@ On web, the bottom bar's chat button leaves fullscreen first, because the side p
 
 ### 5.1 How it works
 
-GIF search goes from the client **directly to GIPHY**. The theatre has no GIF search proxy and never sees a search. It only receives the chosen GIF's URL, size and title in `chat.gif` (`kino-enhanced-web/src/core/chat.ts:83-95`; `kino-enhanced-windows/src/Kino.Core/Chat/GifSearch.cs:11-30`; theatre routes in `kino/theatre/src/index.ts:20-93`, which have no GIF route). Each user enters their own free GIPHY API key. It is stored only on their device.
+GIF search uses **Kino's own GIPHY key** (owner decision 2026-12-08). Nobody enters a key: there is no key setting on
+any platform, and a key someone saved before is deleted on first start. The theatre has no GIF search proxy and never
+sees a search; it only receives the chosen GIF's URL, size and title in `chat.gif` (theatre routes in
+`kino/theatre/src/index.ts`, which have no GIF route). Pasted GIF links ([§5.3](#53-allowed-gif-hosts-and-pasted-links))
+and GIFs from others work with or without search.
 
-| | Web | Windows |
-|---|---|---|
-| Key storage | `localStorage["kino.giphyKey"]` (`Chat.tsx:9`) | `%LOCALAPPDATA%\Kino\settings.json`, property `giphyApiKey` (per Windows user, not per profile). If none is saved, the environment variable `KINO_GIPHY_KEY` is used (`GifSearch.cs:70-99`) |
-| Remove the key | **Remove key** button (`Chat.tsx:284-296`) | not offered |
-| When it searches | as you type, 350 ms after the last change; trending at once when the box is empty. The previous request is cancelled (`Chat.tsx:234-242`) | on Enter in the search box; trending when the picker first opens with a key (`MainWindow.Chat.cs:402-415`) |
-| HTTP timeout | browser default | the app's shared `HttpClient` (`MainWindow.Chat.cs:434`); a `GiphyClient` built without one uses 8 s (`GifSearch.cs:18`) |
+| | Web | Windows | Android |
+|---|---|---|---|
+| Where the key lives | The Worker secret `GIPHY_API_KEY` of `kino-web` (Cloudflare dashboard). The browser calls the app's own `GET /api/gifs?q=<query>` (same origin); the Worker adds the key, asks GIPHY and returns only the parsed results (`worker/gifs.ts`). The key never reaches the browser | Built into the release from the repository secret `GIPHY_API_KEY` (`release.yml` sets `KINO_GIPHY_API_KEY`; `Kino.App.csproj` turns it into assembly metadata, read by `BuildKeys.Giphy`). The app calls GIPHY directly | Built into the APK from the repository secret `GIPHY_API_KEY` (`KINO_GIPHY_API_KEY` → `BuildConfig.GIPHY_API_KEY`). The app calls GIPHY directly |
+| Without the key | The picker opens and says "GIF search isn't available here. Pasting a GIPHY or Tenor GIF link still works." (the Worker answers 503; the Vite dev server has no Worker, so it says the same) | No GIF button (local and fork builds) | No GIF button (local and fork builds) |
+| Old key | `localStorage["kino.giphyKey"]` is removed when the chat loads (`Chat.tsx`) | `giphyApiKey` is removed from `settings.json` on load (`KinoSettings.FromJson`) | the saved `giphyApiKey` preference is deleted on start |
+| When it searches | as you type, 350 ms after the last change; trending at once when the box is empty. The previous request is cancelled (`Chat.tsx`) | on Enter in the search box; trending when the picker first opens (`MainWindow.Chat.cs`) | 350 ms after typing stops; trending when empty |
+| HTTP timeout | browser default | the app's shared `HttpClient`; a `GiphyClient` built without one uses 8 s (`GifSearch.cs`) | the app's OkHttp client (10 s) |
 
-**Request** (both clients): `GET https://api.giphy.com/v1/gifs/trending?api_key=…&limit=24&rating=pg-13`, or `GET https://api.giphy.com/v1/gifs/search?api_key=…&q=<query>&limit=24&rating=pg-13&lang=en` (`chat.ts:84-91`, `GifSearch.cs:20-24`). The query is trimmed.
+**The web's `/api/gifs`** (`kino-enhanced-web/worker/gifs.ts`, tests `test/gifs.test.ts`): `GET` only (else 405);
+no key → 503 `{"error":"unavailable"}`; a request from another site (an `Origin` that isn't the app's, or
+`Sec-Fetch-Site` other than `same-origin` or `none`) → 403; the query is trimmed and cut to 50 characters; GIPHY's
+answer is never passed through (an error becomes 502 `{"error":"upstream","status":<GIPHY's status>}`); results are
+cached per data centre for 10 minutes per lower-cased query. The app keeps only results whose preview and GIF pass the
+allow-list ([§5.3](#53-allowed-gif-hosts-and-pasted-links)). Only `/api/*` runs the Worker script
+(`run_worker_first`); every other request is a free static-asset request.
+
+**Request to GIPHY** (all three): `GET https://api.giphy.com/v1/gifs/trending?api_key=…&limit=24&rating=pg-13`, or `GET https://api.giphy.com/v1/gifs/search?api_key=…&q=<query>&limit=24&rating=pg-13&lang=en`. The query is trimmed.
 
 **Parsing a result** (`chat.ts:64-81`, `GifSearch.cs:32-48`):
 
@@ -241,14 +254,12 @@ GIF search goes from the client **directly to GIPHY**. The theatre has no GIF se
 
 | Element | Text |
 |---|---|
-| Header | **GIFs**, then **API key** (when a key is saved) and **✕** (aria-label "Close") |
-| Key form | "GIF search uses GIPHY with your own free API key (from developers.giphy.com). It is stored only in this browser. Pasting a GIPHY or Tenor GIF link into chat works without a key." The link goes to `https://developers.giphy.com/dashboard/` |
-| Key input placeholder | "GIPHY API key"; buttons **Remove key** (when a key exists) and **Save** (disabled while empty) |
+| Header | **GIFs** and **✕** (aria-label "Close") |
 | Search placeholder | "Search GIPHY (trending when empty)" |
 | Loading | "Loading…" |
 | No results | "No GIFs found." |
-| Bad key (HTTP 401/403) | "GIPHY didn't accept that API key." |
-| Other HTTP error | "GIPHY search failed (*status*)." |
+| No key on the server, or not JSON | "GIF search isn't available here. Pasting a GIPHY or Tenor GIF link still works." |
+| Other HTTP error | "GIF search failed (*status*)." |
 | Footer | "Powered by GIPHY" |
 
 Grid: 3 columns, 88 px rows, 4 px gap, scrolls, at least 120 px high. Each cell is a button with `object-fit: cover` and an accent border on hover (`styles.css:865-892`). Clicking one sends it and closes the picker.
@@ -259,8 +270,8 @@ Grid: 3 columns, 88 px rows, 4 px gap, scrolls, at least 120 px high. Each cell 
 |---|---|
 | Search placeholder | "Search GIFs" |
 | Search box header | "Trending"; "Searching “*query*”…" while searching; cleared after a search; "No GIFs found" when there are none |
-| Key row (no key saved) | "GIF search uses GIPHY, which needs a free API key (developers.giphy.com → Create an app → API). It stays on this PC. You can also paste a GIF link into the message box." Input placeholder "GIPHY API key" (180 wide), button **Save** |
-| Bad key (401/403) | "GIPHY rejected the API key. Check it and save it again." The key row opens again |
+| Under the box | "Powered by GIPHY" (12, 70 % opacity) |
+| Key refused (401/403) | "GIF search isn't working right now. You can paste a GIF link into the message box instead." |
 | Network, timeout or JSON error | "Couldn't reach GIPHY. You can paste a GIF link into the message box instead." |
 
 Tiles are 80 × 60 `UniformToFill`, in a `GridView` at most 220 high. Clicking one closes the picker and sends it.
@@ -662,9 +673,10 @@ rules and limits as Windows and the web, with these Android specifics:
   and `Hide their chat` as toggles; badges `pop-ups muted` / `chat hidden` in the viewers list; `n message(s) from
   people you hid.` with **Show them**. Stored in SharedPreferences `kino_chat`, key `chatQuiet` (Windows' JSON shape),
   at most 200 screens; per device (no profiles).
-- **GIFs:** the user's own GIPHY key, stored only on the phone (`kino_chat` / `giphyApiKey`, no environment fallback),
-  with Remove key and a re-ask when GIPHY rejects it; search 350 ms after typing stops, trending when empty, 3
-  columns, `Powered by GIPHY`. Calls use the app's OkHttp client (10 s).
+- **GIFs:** Kino's own GIPHY key, built in (`BuildConfig.GIPHY_API_KEY`, [§5.1](#51-how-it-works)); no key setting, and
+  a key saved before 2026-12-08 (`kino_chat` / `giphyApiKey`) is deleted. No GIF button without a built-in key. Search
+  350 ms after typing stops, trending when empty, 3 columns, `Powered by GIPHY`. Calls use the app's OkHttp client
+  (10 s).
 - **In-chat notice:** an error within 3 s of a chat action shows in red for 4 s; a rate limit reads `Slow down a
   little.`; other theatre texts become a sentence.
 
@@ -672,7 +684,7 @@ rules and limits as Windows and the web, with these Android specifics:
 
 This compares [[docs]] with the code.
 
-1. **§18 GIFs:** the spec is accurate: the client searches GIPHY directly. There is **no GIF search proxy** in the theatre. Windows also reads a key from the `KINO_GIPHY_KEY` environment variable, which the spec doesn't mention (`GifSearch.cs:86`).
+1. **§18 GIFs:** there is **no GIF search proxy** in the theatre. Windows and Android search GIPHY directly with Kino's built-in key; the web asks its own Worker (`/api/gifs`), which holds the key ([§5.1](#51-how-it-works)).
 2. **§18 Reactions:** "optionally floating over the video". Reactions always float. Neither client has an option to turn them off. The spec doesn't give the 10 per 5 s reaction limit (`kino/theatre/src/chat.ts:9`) or the cap of 6 on screen.
 3. **§18 Permissions:** "Chat-muted viewers can't send". Chat-muted viewers also can't send GIFs or react (`kino/theatre/src/screen.ts:483`, `:511`).
 4. **§18 System messages:** the spec lists "joins, leaves, role changes, host handover, item changes, subtitle shares". The theatre also posts kicks, bans, co-host changes, acting host, "The host is back", hold start and release, and ready-check results (§11).

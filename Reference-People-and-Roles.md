@@ -675,6 +675,31 @@ These are places where [[docs]] says one thing and the code does another.
 | Chat name colours by role | yes | no |
 | Banned join text | `You are banned from that screen.` | `You can't join this screen.` |
 
+## 14a. Android (2026-12-08)
+
+`kino-enhanced-android/app/.../ui/screen/PeopleUi.kt`, `RolesUi.kt`, `SettingsUi.kt`, `Banners.kt`, `PeopleRoute.kt`;
+rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overrides, the ready tally).
+
+- **Viewers tab:** Invite…, Ready check (with `screen.ready_check`, off while a check is open), Roles (with
+  `roles.manage` or `roles.assign`). Order as Windows (rank, co-host place, name); the count includes reconnecting
+  viewers (as Windows). Row: a colour dot (host: primary; co-host or acting host: the Co-host role's colour; else the
+  top custom role's; else outline), the name, a chat-muted icon, badges (you, host, acting host, co-host #n, custom
+  roles with dots, highest first; `pop-ups muted` / `chat hidden` from the chat), then the status, a ping band dot
+  (green under 100 ms, yellow to 250, red above) with `N ms` or `– ms`, and the device as text when Show devices is
+  on. Reconnecting viewers: `reconnecting…` at 50% opacity. Away co-hosts: `Away: <name>` (a menu for the host only).
+- **Per-viewer sheet** (a bottom sheet): host items, Roles, Permissions…, moderation, then `Only for you` (mute
+  pop-ups, hide chat). The web's labels (`Make co-host`, `Move up (takes over sooner)`, `Make host…`, `Chat-mute`,
+  `Kick`, `Ban…`) and confirmations (Ban, Make host); Kick asks nothing; Make host only for connected viewers (web).
+- **Roles and overrides, settings:** full-screen pages; confirmations are dialogs with Cancel/Keep and a filled
+  error-colour confirm. Settings open from the gear in the top line (`Screen settings`), for everyone (read-only
+  without `screen.settings`); one `settings.update` with only what changed, auto-advance and buffering policy
+  separately (as Windows); New code (with `screen.invite`) and Close screen (host) ask first. A theatre refusal within
+  4 s of such an action shows in the open page and as a notice.
+- **Banners** at the top centre of the video (8 dp in portrait, 72 dp in fullscreen): the ready check (`<by> asks:
+  ready?`, `n of m ready · s s`, the countdown from the theatre's clock, 4 times a second; the result for 5 s, only for
+  a check this view saw open) and the hold (`Waiting for A, B…` with `Resume anyway` with `playback.toggle`).
+- **Playlist row menu** (a bottom sheet): Play now, Move up, Move down, Remove from playlist, each with its permission.
+
 ## 15. Known issues and open points
 
 - **Kicked viewers skip the password** of a private screen on rejoin (`kino/theatre/src/screen.ts:321`). This follows from member records being permanent. It may or may not be intended.

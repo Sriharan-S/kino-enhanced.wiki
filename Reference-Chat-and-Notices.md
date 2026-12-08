@@ -638,6 +638,36 @@ When the socket drops without a final rejection, playback continues on the last 
 
 ---
 
+## 14a. Android (2026-12-08)
+
+`kino-enhanced-android/app/src/main/kotlin/me/sriharan/kino/ui/screen/ChatUi.kt`, `ChatModel.kt`, `ChatOverlay.kt`;
+rules in `core/src/main/kotlin/me/sriharan/kino/core/chat/` (`ChatRules.kt`, `GiphyClient.kt`, `ChatQuiet.kt`). The same
+rules and limits as Windows and the web, with these Android specifics:
+
+- **List:** name and time headers (24- or 12-hour as the phone is set); a message from the same sender within 120 s
+  has no header (as Windows); system lines centred, italic, with a time (as the web). GIFs animate (Coil 3), fit
+  220 × 180 and are never enlarged; one from a host not on the allow-list reads `(a GIF from a host Kino doesn't
+  show)`. Empty: `No messages yet. Say hello!`. The list follows new messages only while it is at the bottom.
+- **Input:** 500 characters, cleaned as the theatre does; `n left` after 400; a message that is only a GIF link is
+  sent as a GIF. Muted or without permission the controls are disabled (the web's way), with `You are muted in this
+  screen.` / `You can't chat in this screen.`. No Enter-to-send: the box takes new lines; Send sends.
+- **Reactions:** the 8 as a bar between the list and the input; received ones rise 40 dp and fade over 3 s, at most 6,
+  with the sender's name; with Android's "Remove animations" they fade without rising (as Windows). Placed as on
+  Windows (centre at 8–78% of the width, left of the pop-ups when there is room), 12 dp above the video's bottom.
+- **Pop-ups:** while the Chat tab isn't selected, or in fullscreen: bottom right of the video, 12 dp in, at most
+  min(340 dp, width − 24 dp) wide, at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bar's height while it shows.
+  The Chat tab shows the unread count (`99+` above 99). A tap opens the Chat tab (leaving fullscreen) and clears the
+  pop-ups and the count; each pop-up has a mute button (`Mute pop-ups from <name>`, at least 40 dp).
+- **Mute or hide, only for you:** long-press a message, or the viewer's sheet (`Only for you`): `Mute chat pop-ups`
+  and `Hide their chat` as toggles; badges `pop-ups muted` / `chat hidden` in the viewers list; `n message(s) from
+  people you hid.` with **Show them**. Stored in SharedPreferences `kino_chat`, key `chatQuiet` (Windows' JSON shape),
+  at most 200 screens; per device (no profiles).
+- **GIFs:** the user's own GIPHY key, stored only on the phone (`kino_chat` / `giphyApiKey`, no environment fallback),
+  with Remove key and a re-ask when GIPHY rejects it; search 350 ms after typing stops, trending when empty, 3
+  columns, `Powered by GIPHY`. Calls use the app's OkHttp client (10 s).
+- **In-chat notice:** an error within 3 s of a chat action shows in red for 4 s; a rate limit reads `Slow down a
+  little.`; other theatre texts become a sentence.
+
 ## 15. Differences from the spec
 
 This compares [[docs]] with the code.

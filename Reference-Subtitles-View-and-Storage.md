@@ -587,6 +587,33 @@ the names and lengths of files you add to the playlist, links you add, and subti
 
 ---
 
+### 7a. Android (2026-12-08)
+
+`kino-enhanced-android`: `app/.../ui/screen/MediaController.kt`, `MediaUi.kt`, `data/MediaPrefs.kt`; rules in
+`core/.../media/` (`SubtitleStyle.kt`, `ViewSettings.kt`, `PlayerPrefs.kt`, `Subtitles.kt`) and
+`core/.../sync/SyncReadout.kt`. Bottom sheets `Subtitles`, `Audio track`, `Picture and sound` (C-23.6.3).
+
+- **Stored:** SharedPreferences `kino`, key `player`: JSON with `defaults`, `perFile`, `syncOffsetMs` (one global
+  value, as the web), `volume`, `boostAccepted`, `showSyncDetails` (absent until chosen; the release default is off,
+  `ReleaseDefaults.PRODUCTION = true` in core), `subtitles` and `subtitleOffsets`. `perFile` is keyed by the web's
+  media key `{name}|{round(duration)}` (a link: its URL; else the item id); `subtitleOffsets` by `file:{subtitle name}`
+  or `track:{mediaKey}#{id}`; a 0 offset is removed; each map keeps at most 500 entries. Never backed up or sent.
+- **Subtitle files:** shared ones are cached at `cacheDir/subs/<code>/<id>.<format>`, your own at
+  `cacheDir/subs/own/<itemId>/<name>`; the `subs` folder is deleted on leaving. The choice is kept in memory per
+  item. Re-choosing your own file selects its track again instead of adding a duplicate (§11 #15 avoided).
+- **Look:** no font choice; libmpv gets a `subfont.ttf` copied once into `filesDir/mpv` (a system Roboto or Noto,
+  else Lexend), with `config=yes` and `config-dir`, because libass on Android may have no font otherwise. Timing
+  label `Timing (+ = later)` with −0.1 s / +0.1 s / Reset.
+- **Picture:** `video-zoom`, `video-aspect-override`, `keepaspect`, `panscan`, `video-pan-x/y` (the web's overhang
+  rule, §11 #3), applied again when the surface size or the picture's aspect changes. "Reset to defaults" follows the
+  spec (Windows' §11 #5 avoided); unticking "Remember…" works as on Windows (the web's §11 #4 avoided).
+- **Sound:** Kino's own level (0–200, above 100% only after the boost question, Windows' texts) on top of the phone's
+  volume keys, which are untouched; mute in the sheet (not saved). Note: `Kino's own level, on top of the phone's
+  volume buttons. Above 100% only after you allow it.` A call or another app's sound mutes Kino here and unmutes it
+  after, without undoing the viewer's own mute.
+- **Sync details** over the video (top left; in fullscreen under the top bar while it shows): `Viewer · In sync`,
+  `drift +0.012 s · 1.0040× · rtt 61 ms`.
+
 ## 8. Diagnostics log
 
 Used to trace sync problems after the fact: anyone in a screen saves one from each device.

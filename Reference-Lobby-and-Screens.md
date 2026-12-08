@@ -668,9 +668,11 @@ portable copy does not take over the scheme from another Kino that is registered
 ignored (links then don't open the app).
 
 **Android** (`kino-enhanced-android/app/src/main/AndroidManifest.xml`): `MainActivity` (single top) takes
-`kino://join/<theatre>/<CODE>` and `https://kino.sriharan.me/join…` (`VIEW`, `BROWSABLE`). The `https` filter is not
-verified yet (App Links need the release key's SHA-256 in `kino.sriharan.me/.well-known/assetlinks.json`), so on
-Android 12 and later the invite page opens in the browser, whose `Open in the Kino app` (`kino://`) opens the app. An
+`kino://join/<theatre>/<CODE>` and `https://kino.sriharan.me/join…` (`VIEW`, `BROWSABLE`, `autoVerify`). The `https`
+filter is an App Link: `kino.sriharan.me/.well-known/assetlinks.json` (in `kino/directory/public`) names
+`me.sriharan.kino` and the release key's SHA-256 (2026-12-08), so an app signed with the release key opens invite-page
+links itself. Debug builds (another key) fall back to the browser, whose `Open in the Kino app` (`kino://`) opens the
+app. An
 invite is joined as on Windows ([§9.3](#93-invite-links)): on that theatre, or every theatre when it isn't listed; one
 that arrives before the theatre list has loaded waits for it (`LobbyViewModel.openInvite`).
 

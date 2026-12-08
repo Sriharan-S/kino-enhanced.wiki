@@ -692,7 +692,9 @@ Both clients drive the official IFrame Player API with YouTube's own controls hi
 
 - Windows: the audio track menu shows only a toggle item `Show YouTube's controls (quality, captions)` during YouTube items (`MainWindow.Chrome.cs:210-224`). With it on, the WebView2 takes the mouse.
 - Web: the audio track button is replaced by a gear button (icon `settings`, tooltip `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-label` `YouTube's controls`, `aria-pressed`) (`ScreenView.tsx:955-964`). With it on, the frame takes the mouse.
-- Turning it on or off destroys and rebuilds the player at the same video and time, playing or cued as before (Web `youtube.ts:189-210`; Windows page `yt.html:45-60`).
+- Turning it on or off destroys and rebuilds the player. Windows and Android (page `yt.html`): `loadVideoById` (playing) or `cueVideoById` (paused) at the same time, in one call. Web (`youtube.ts` `setNativeControls`, since 2026-12-08): the video is cued paused and the sync engine resumes it on the shared timeline (its "should be playing but isn't" step seeks to the shared time plus its seek delay and plays), because a resume at the old time lands late.
+- **Never seek or play while a cue is pending** (web, since 2026-12-08): between `cueVideoById` and the video's cued (or playing/paused) state, `seek` keeps only the last target and `setPaused(false)` only records the wish; both are sent once it is cued. YouTube answers a seek or play sent in that gap with error 2 and then plays anyway; before this fix the web showed "This YouTube link isn't valid" and its overlay blocked the video.
+- **Error grace** (web): a player error is reported only if the same video doesn't reach cued, playing or paused within 2 s (`ERROR_GRACE_MS`); otherwise it is logged (`<id> ready after an error: ignored`) and dropped.
 
 Otherwise the YouTube area never takes the mouse or focus, so clicks reach the video area (play/pause, double-click fullscreen) and keys stay Kino's shortcuts.
 

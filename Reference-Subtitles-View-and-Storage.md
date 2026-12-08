@@ -665,6 +665,12 @@ YouTube video ids do appear.
 
 ---
 
+### 8.3 Android
+
+The same ring (`kino-enhanced-android/core/src/main/kotlin/me/sriharan/kino/core/Diag.kt`: 3000 entries, in memory, Windows' line format and scrubbed keys), kept from app start. **Save diagnostics…** is at the end of Screen settings under `Diagnostics`, for everyone, with the text `A text log of what this phone received, sent and did in this screen (no chat, no file names). It stays on this phone until you save it.` It opens the system's save dialog (`CreateDocument`, `text/plain`) with Windows' file name `kino-diagnostics-{code}-{local yyyyMMdd-HHmmss}.txt` and writes the log with four header lines (`DiagReport`): `Kino for Android {version} (Android {release}, API {sdk}, {manufacturer} {model})` · `Android System WebView {version or "not available"}` · `screen {code} · theatre {name} · me {id6} ({host|acting host|viewer})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {0} ms`. Then the notice `Saved {count} entries to {file name}.` (or `Couldn't save the diagnostics ({reason}).`). Checked by unit and screenshot tests, not by hand.
+
+---
+
 ## 9. Versions, update checks and About
 
 ### 9.1 Windows
@@ -712,6 +718,10 @@ Lobby footer text: "Kino syncs playback only; video never leaves your device. Pr
 Source · About".
 
 ---
+
+### 9.3 Android About
+
+The lobby's footer has **About** (next to the version line and **Check for updates**, [[Reference-Lobby-and-Screens#17a-android-2026-12-08]]); it opens `About Kino` (`ui/lobby/AboutUi.kt`), the web's dialog: `Kino for Android, version {version}.`; the licence (GNU GPL 3 or later), source (`kino-enhanced-android`), theatres and docs (`kino-enhanced`) and `What's new` links; `Stays on this device` (the web's text plus `where you left each video`); `Shared with the theatre and your screen` (the web's); `Credits`: mpv and FFmpeg through libmpv; Jetpack Compose and AndroidX, OkHttp, kotlinx.serialization and Coil (Apache 2.0); Material Symbols and Lexend; YouTube's own player and GIF search by GIPHY; theatres on Cloudflare Workers. **Close**. Not reachable from a screen, as on the web.
 
 ## 10. Differences from the spec
 

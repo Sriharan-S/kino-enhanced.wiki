@@ -386,6 +386,38 @@ The overlay hides when the drag leaves `.screen`. On drop:
    extension (`isMediaFile`) → `pickFor(current item, file)`. A lone subtitle (or any other file) goes to step 5.
 5. Otherwise → `offerFiles(files, addToPlaylist: may add, openNow: there is no current item)`.
 
+### 7.3 Android: Open with Kino and Share to Kino
+
+Sources: `kino-enhanced-android/core/.../media/Incoming.kt` (the rules and texts, unit-tested),
+`app/.../Received.kt` (reading the intent), `MainActivity.kt` `KinoApp`, `ScreenController.kt` `receiveFiles` /
+`receiveLink`, `AndroidManifest.xml` (C-13.6, 2026-12-09). A phone has no drag and drop from a file manager, so
+Android takes files and links from other apps instead:
+
+- **Ways in:** `VIEW` of a `content:` video or audio file (**Open with**), `SEND` of one video or audio file or of
+  `text/plain`, `SEND_MULTIPLE` of video or audio files (**Share**). The URIs come from `EXTRA_STREAM`, else the
+  intent's ClipData. `MainActivity` is `singleTask`: Kino is one task, so what is shared while it runs reaches the
+  screen it is in (`onNewIntent`); otherwise Kino starts with it. Several files of mixed types (a video and its
+  `.srt`) are usually shared as `*/*`, which Kino doesn't claim, so they can't be shared together.
+- **Files** follow Windows' drop rules ([§7.1](#71-windows), `Incoming.decide`), first that applies, counting the media
+  files (by extension or a `video/` / `audio/` type; subtitle files among them are kept for "Next to the video",
+  C-17.2): none → in a screen the notice `Nothing to add: share video or audio files with Kino (or a link).` (or, with
+  only subtitle files, `Subtitle files are offered under Subtitles when their video plays.`), in the lobby the
+  message `Those aren't video or audio files.`; not in a screen → the first (natural order) plays alone
+  ([§15.3](#153-android)); one file while the current item is local with no file here → it becomes your copy (as
+  **Choose file…**), notice `Using {file} as your copy of {item}.`; with `playlist.add` → added (files already on
+  the playlist only matched), notice `Added {file}.` / `Added {n} files.` / `Added {n} file(s); {k} already on the
+  playlist.` / `Already on the playlist: matched as your copy.` (`…copies.`); otherwise matched only, `Matched {m}
+  of {l} items.`.
+- **Text:** an invite in it (any form the join box takes, also inside a message such as Kino's own invite text) joins
+  it, as an invite link does; else its first `http`/`https` link (trailing `.,);!?` left off): in a screen, with
+  `playlist.add_external`, it is added as **Add a link…** does (played at once when nothing plays; YouTube with its
+  title), notice `Added {name} to the playlist.`; without it `You don't have permission to add links in this
+  screen.`; alone, a direct link plays here and a YouTube link says `YouTube videos play only in a screen. Create
+  one; it can be just you.` in the lobby. Neither: `Kino can open video links and invites; there's neither in what
+  was shared.`
+- **Access:** a shared file can be read while Kino's activity lives (Android's grant for that intent); nothing is
+  copied, and the grant isn't kept, so after Kino is closed the file must be shared or picked again.
+
 ## 8. Reorder, remove, play, previous and next
 
 ### 8.1 Reorder

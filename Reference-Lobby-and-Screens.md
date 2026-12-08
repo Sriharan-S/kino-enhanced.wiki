@@ -696,7 +696,7 @@ At every start (first instance only), Kino writes `HKCU\Software\Classes\kino`: 
 portable copy does not take over the scheme from another Kino that is registered and still exists on disk. Failures are
 ignored (links then don't open the app).
 
-**Android** (`kino-enhanced-android/app/src/main/AndroidManifest.xml`): `MainActivity` (single top) takes
+**Android** (`kino-enhanced-android/app/src/main/AndroidManifest.xml`): `MainActivity` (single task since 2026-12-09, so a share or an invite from another app reaches the running Kino; before, single top) takes
 `kino://join/<theatre>/<CODE>` and `https://kino.sriharan.me/join…` (`VIEW`, `BROWSABLE`, `autoVerify`). The `https`
 filter is an App Link: `kino.sriharan.me/.well-known/assetlinks.json` (in `kino/directory/public`) names
 `me.sriharan.kino` and the release key's SHA-256 (2026-12-08), so an app signed with the release key opens invite-page

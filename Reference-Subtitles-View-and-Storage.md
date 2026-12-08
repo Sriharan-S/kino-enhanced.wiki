@@ -119,6 +119,22 @@ them; they match when the bases are equal, or when the subtitle base with one tr
 `.xxx-yy` (letters only) removed equals the video base. `Film.srt`, `film.EN.srt`, `Film.pt-br.srt` match `Film.mkv`;
 `Film.eng.forced.srt` and `Film.English.srt` don't. The first match in the kept list is offered.
 
+**Android** (C-17.2, 2026-12-09; rules `core/.../media/Subtitles.kt` `BesideSubtitles`, `SubtitleChoices.options`;
+`app/.../ui/screen/ScreenController.kt` `withoutSubtitles` / `keepBeside`, `player/FolderFiles.kt`,
+`MediaController.kt` `setBeside`). The web's rule and texts: `Next to the video: {name}` after the shared files and
+before `Your file`, never turned on by itself; choosing it reads the file as **Load a file…** does, so it becomes
+`Your file: {name}` (and is shared when `Share with everyone` is ticked) and the offer goes. Only for a local item
+whose file is loaded here. Android apps can't look next to a file they were given (a `content://` URI grants that one
+file only), so the subtitle file must reach Kino with the video:
+- picked together in **Open files…** or **Match my files…** (the picker also offers `application/x-subrip`,
+  `text/vtt`, `text/x-ssa` and `text/x-ass` files; a provider that types `.srt` otherwise hides it there);
+- in the folder of **Add folder…** or **Match a folder…** (top level, by extension `.srt .vtt .ass .ssa`);
+- shared or opened with Kino together with the video (C-13.6).
+Files are kept per screen (a later one with the same name replaces it; all forgotten on leaving). Only subtitle files
+picked: `Subtitle files are offered under Subtitles when their video plays.` (6 s). **Choose file…** for one item and
+playing alone take one video file, so they bring no subtitle file. libmpv's own `sub-auto` can't see next to a
+`content://` file either.
+
 ### 1.3 Sharing a file with the screen
 
 **Who:** the "Also share with viewers" check box is shown only with `subtitles.share` (Windows also needs a current

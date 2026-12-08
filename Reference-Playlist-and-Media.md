@@ -148,6 +148,8 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 | Files taken | Top level only, extension in the media list | Top level only (relative path has at most 2 segments), media extension, natural order (`media.ts:192-196`); plus top-level `.srt/.vtt/.ass/.ssa` files for subtitles |
 | Empty | Status `No media files in that folder.` | Error `Those aren't video or audio files.` (from `offerFiles`) |
 
+**Android** (`ScreenController.offerFolder`, `player/FolderFiles.kt`, `core/media/FolderMedia.kt`). **Add folder…** (with `playlist.add`) and **Match a folder…** (everyone) open the system folder picker (a document tree). Top level only; a file counts when its extension is in the media list ([§12.1](#121-media-extensions)) or its MIME type starts with `video/` or `audio/` (the web's rule); natural order. Empty: notice `No media files in that folder.` Files are then offered as Windows' `OfferFilesAsync` ([§4.1](#41-files)): sorted by name, `Reading {i} of {n}: {name}` / `Reading {name}…` while read (a file read before in this screen is reused), all kept as candidates, the playlist matched at once, files mapped to an item of the same name not added again, the rest added in chunks of 100. **Match my files…** (a multi-file picker) and **Match a folder…** only match: notice `Matched {m} of {l} items.` or `There are no files on the playlist to match yet.`, cleared after 6 s if unchanged (the web). Both sit in the Playlist tab's `Your copies:` row, shown once the playlist has local items. The folder grant lasts while Kino runs; nothing is kept. Checked by unit and screenshot tests, not by hand.
+
 ### 4.3 Probing lengths
 
 | | Windows `MediaProbe` | Web `probeDuration` |

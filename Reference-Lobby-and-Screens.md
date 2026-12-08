@@ -270,6 +270,8 @@ keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
    - something open alone: `Playing alone:` (muted), the title in bold (at most 40 characters wide, ellipsis, tooltip
      the full title), `·` **Back to video** (tonal small) `·` **Close** (text small), and for a file `A screen you
      create now starts with it.` (muted). **Close** stops it and empties the player.
+   - **Android** (2026-12-08, `ui/lobby/AloneUi.kt`): the same row under **Join one**, texts and rules (no drop; the
+     buttons wrap). See [[Reference-Playlist-and-Media#153-android]].
 6. **Screens** heading (Title Large emphasized) with a refresh icon button (title and name `Refresh`) at the right.
 7. **Filter row:** an M3 search bar (56 high, full rounding, `surface-container-high`, a search icon; placeholder
    `Search screens, hosts or codes`), then three filter-chip selects (32 high, corner 8, outlined): `All screens` /

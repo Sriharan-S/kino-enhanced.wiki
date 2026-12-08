@@ -750,6 +750,27 @@ The runtime version (or `not installed`) is also written at the top of the saved
 
 Web uses the IFrame API directly in the page (`https://www.youtube.com/iframe_api`, loaded once), mounted as a `div.yt-box` over the video box; `PlaybackSwitch.use()` pauses the other player and hides the inactive element (`kino-enhanced-web/src/player/switch.ts:22-30`).
 
+### 14.5 Android
+
+Android plays YouTube items with the same IFrame player, on the same page (`https://kino.sriharan.me/yt`), in an Android `WebView` (`kino-enhanced-android/app/src/main/kotlin/me/sriharan/kino/player/YouTubePlayer.kt`). The page is unchanged: it was written for WebView2's `window.chrome.webview`, and Android gives it that object.
+
+- **Bridge.** A `WebMessageListener` named `kinoBridge` and a document-start script, both for the origin `https://kino.sriharan.me` only (androidx.webkit `addWebMessageListener`, `addDocumentStartJavaScript`). The script defines `window.chrome.webview` with `postMessage(m)` (sends `JSON.stringify(m)` through `kinoBridge`) and `addEventListener("message", f)` (calls `f({data})` with each parsed command), then posts `{type:"hello"}` so the app has a reply channel before `ready`. Commands and reports are those of [§14.4](#144-the-player-page-and-the-windows-webview2). Messages are taken only from the main frame at that origin.
+- **WebView setup.** Made on the first YouTube item, with the application context, and kept for the rest of the screen. JavaScript and DOM storage on; `mediaPlaybackRequiresUserGesture = false` (the engine starts the video, as Windows' autoplay policy); file and content access off; no new windows. Navigation guard: a main-frame navigation to anything not under `https://kino.sriharan.me/` is refused (YouTube's frame is a subframe). If the renderer crashes or is killed, the WebView is dropped (Kino keeps running) and the item shows `YouTube stopped working here. Open the item again. Your own files still play.`
+- **Touch.** Unless YouTube's own controls are on, a layer over the WebView takes every touch, so taps reach Kino's video area; the WebView isn't focusable and is hidden from accessibility. With the controls on, it takes touches.
+- **Native controls.** As on Windows: during a YouTube item the Audio track sheet shows only the switch `Show YouTube's controls (quality, captions)`; turning it on or off rebuilds the player at the same video and time.
+- **Engine.** A `PlaybackSwitch` (as Windows) routes the engine to libmpv or the YouTube player; YouTube items use `SyncSettings.YouTube`. libmpv is stopped while a YouTube item is current. `YouTubeClock` (`core/media/YouTubeClock.kt`) holds the §14.3 rules: position extrapolated from the 200 ms reports while `PLAYING`, capped at the duration, `null` before any report; paused/buffering as in the table; the item counts as loaded at `CUED`, `PLAYING` or `PAUSED` after the load. After a `load`, `time` reports are ignored until the player reports a state, so the old video's reports can't mark the new one loaded.
+- **Sound.** Kino's volume capped at 100, and Kino's mute (the viewer's own, or a call taking the audio).
+- **End and errors.** `item.ended` once per item ([§10.2](#102-youtube)) at `ENDED`, on an IFrame error, an invalid link, or when the player can't run here; on an error the loaded-item id is cleared, as Windows. Texts are Windows' ([§14.3](#143-player-and-sync)), shown in the video area's `Can't play here`. Android's own:
+
+| Case | Text |
+|---|---|
+| The WebView lacks `WEB_MESSAGE_LISTENER` or `DOCUMENT_START_SCRIPT` (an old Android System WebView) | `YouTube items need a newer Android System WebView. Update it and open the item again. Your own files still play.` |
+| No WebView, or it failed to start | `YouTube couldn't start on this phone ({message}). Your own files still play.` |
+| The player page didn't load | `The YouTube player couldn't be loaded (blocked on this network?).` (the web's text) |
+
+- **Title lookup** for links added on Android: as [§14.2](#142-title-lookup), 10 s, `YouTube video {id}` on any failure (`YouTube.title`).
+- **Not yet checked on a phone:** whether YouTube keeps playing while Kino is in the background (the WebView's page may be paused by the system). Checked by unit and screenshot tests, not by hand.
+
 ## 15. Playing alone (outside a screen)
 
 Both clients can play a file or a link on this device without joining a screen, with the local options (picture,

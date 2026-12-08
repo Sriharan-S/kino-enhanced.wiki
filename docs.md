@@ -698,7 +698,8 @@ only" keeps them for one file (a link by its address, a file by name and length)
 override, or, without one, resets the defaults. The web remembers volume but not mute, and has no volume boost yet.
 
 **Display.** While a screen plays, the display is kept awake (Windows: libmpv; web: the Screen Wake Lock API, asked
-for again when the tab comes back); it may sleep while paused.
+for again when the tab comes back; Android: `keepScreenOn` on the screen's view while the player plays); it may sleep
+while paused.
 
 ---
 

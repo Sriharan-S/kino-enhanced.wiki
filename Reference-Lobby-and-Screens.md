@@ -667,6 +667,13 @@ At every start (first instance only), Kino writes `HKCU\Software\Classes\kino`: 
 portable copy does not take over the scheme from another Kino that is registered and still exists on disk. Failures are
 ignored (links then don't open the app).
 
+**Android** (`kino-enhanced-android/app/src/main/AndroidManifest.xml`): `MainActivity` (single top) takes
+`kino://join/<theatre>/<CODE>` and `https://kino.sriharan.me/join…` (`VIEW`, `BROWSABLE`). The `https` filter is not
+verified yet (App Links need the release key's SHA-256 in `kino.sriharan.me/.well-known/assetlinks.json`), so on
+Android 12 and later the invite page opens in the browser, whose `Open in the Kino app` (`kino://`) opens the app. An
+invite is joined as on Windows ([§9.3](#93-invite-links)): on that theatre, or every theatre when it isn't listed; one
+that arrives before the theatre list has loaded waits for it (`LobbyViewModel.openInvite`).
+
 ---
 
 ## 12. In a screen: top bar, leave, lobby while in a screen
@@ -760,6 +767,14 @@ private with no password → `Set a password to make the screen private.`. Max v
 toggle changed or a password was typed); `password` (when private and non-empty); `hidden` (always sent while the
 toggle is Private); `maxViewers`; `showDevices`. Auto-advance and buffering policy go as separate `settings.update`
 messages. The password box is cleared after Save. There is no "Saved" confirmation.
+
+### 13.1a Android invite dialog
+
+`Invite…` at the top of the Viewers tab (`ScreenUi.kt`, `InviteDialog.kt`). Title `Invite people`: `Screen code`
+and the code (Headline Medium, monospace, wide spacing); `Invite link (opens the Kino app, or the browser)` and the
+invite-page link; for a private screen `This screen is private: people also need its password.`. Buttons: `Done`,
+`Copy link` (copies the message), `Share…` (Android's share sheet, title `Invite people`). The message is Windows':
+`Join my screen on Kino: <link> (code <CODE>)`, or `… (code <CODE>; ask me for the password)` when private.
 
 ### 13.2 Web invite dialog
 

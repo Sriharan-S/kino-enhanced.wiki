@@ -496,6 +496,16 @@ No gradients (owner, 2026-12-07): both bars lie on one flat colour, with no extr
 |---|---|---|
 | Top and bottom bar | Black at alpha 153 (`#99000000`, 60%). | `rgb(0 0 0 / 0.6)`. |
 
+### Android
+
+Landscape is fullscreen (`ScreenUi.kt`, `FullscreenUi`): the video fills the display, the system bars are hidden
+(swipe shows them for a moment), and the top line and the controls lie over the video on the same flat 60% black
+scrim. The fullscreen button locks landscape (`SENSOR_LANDSCAPE`); its exit button and Back lock portrait; leaving the
+screen releases the lock. In portrait the video is 16:9 at the top with the controls under it and the Viewers,
+Playlist and Chat tabs below (C-23.6.3). Hiding follows the web's rules: 3000 ms after the last tap while playing,
+fade out 200 ms and in 100 ms; a tap only brings the bars back (it doesn't play or pause); the screen pausing brings
+them back and keeps them.
+
 ### Hiding
 
 | Rule | Windows | Web |

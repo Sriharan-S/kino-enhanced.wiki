@@ -1087,7 +1087,17 @@ checksum or signature checked before anything runs).
   `…it may be signed differently (as test builds are).`, `The update doesn't work on this device.`, …) with
   `Open release page`. Windows' download error texts are kept word for word.
 - **After an update:** `Kino updated to <v>` / `You had <old>.` / `What's new` once (not on a first run).
-- **Stored:** SharedPreferences `kino`, keys `skippedVersion` and `lastVersion`. No `checkForUpdates` switch.
+- **Stored:** SharedPreferences `kino`, keys `skippedVersion` and `lastVersion` (shared by every profile). No
+  `checkForUpdates` switch.
+- **`update_required`** (C-19.5, 2026-12-09; `UpdateController.updateRequired`, called by `LobbyViewModel` when a join
+  or create fails with it and by `ScreenController` when a screen ends with it). The lobby's message card keeps
+  Windows' text (join: `This version of Kino is too old for that theatre. Please update.`; session end: `This version
+  of Kino is too old for the theatre. Download the latest version.`) and the update card above it says `Update Kino to
+  join` / `That theatre needs a newer version than <current>. Kino <v> is ready to install.` with **Update** (the
+  update dialog, without `Skip this version`). With no newer release known yet a check starts at once; until it finds
+  one the card reads `That theatre needs a newer version than <current>.` with **Get Kino**, which opens
+  `https://kino.sriharan.me/download#android`. Once a release is known the dialog opens by itself in the lobby (also
+  for a skipped version, and after the screen has been left). Dismissing the card ends this.
 
 ## 18. Constants
 

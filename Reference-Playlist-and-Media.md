@@ -862,6 +862,19 @@ and subtitle timing are stored as in a screen ([[Reference-Subtitles-View-and-St
 
 The player's layout alone is in [[Reference-Player-Layout]] (§3, §6 and §24).
 
+### 15.3 Android
+
+Sources: `kino-enhanced-android/core/src/main/kotlin/me/sriharan/kino/core/media/Solo.kt` and `ResumePositions.kt` (rules), `app/.../ui/screen/ScreenController.kt` (the player alone, resume, the hand-over), `app/.../ui/solo/SoloScreen.kt` (the player), `app/.../ui/lobby/AloneUi.kt` (the lobby row and the Play a link dialog).
+
+- **Ways in:** the lobby's watch-alone row, as the web's ([[Reference-Lobby-and-Screens#5-lobby-web-layout]] item 5): `Watch alone:` **Open a file** (the system's single-file picker, video and audio) · **Play a link** (the web's dialog, texts and rules: a full `http`/`https` link with a host; a YouTube link or id shows `YouTube videos play only in a screen. Create one; it can be just you.` and **Play** stays off). In the player, **Open a file** replaces what plays.
+- **Playing:** the same libmpv player as in a screen, with no engine or theatre; it plays at once (as Windows). The player alone: a top bar (**Lobby** with the `leave` icon, the title, `Playing alone`, **Open a file**), the video (16:9; filling the height in landscape), the seek row, ±10 s and play/pause; no side panel and no sheets yet (picture, subtitles and sound alone are still to come). A load error shows `Can't play here` with **Open another file…**.
+- **Resume:** when the file is ready, its key is made as the web's (`{file name}|{round(length)}`, or the link; the same key as a screen item's) and a stored position applies unless it is within 15 s of the end. Android has no Home key, so the toast reads `Resumed at {m:ss}` with **Start over** (seek to 0), for 5 s.
+- **Lobby while it is open:** **Lobby**, or Back, shows the lobby and pauses it (the web, not Windows), remembering whether it was playing; the row then reads `Playing alone: {title}` · **Back to video** (plays on if it was playing) · **Close**, and for a file `A screen you create now starts with it.`
+- **Open before joining:** after a create or a join succeeds, the solo player is closed before the screen's player starts; a file is offered once to the screen as Open now ([§4.1](#41-files)), added only if the playlist is empty, else only matched; a link stays behind. If the join fails nothing changes.
+- **Resume positions** ([§11](#11-resume-positions)): the web's rules (`ResumePositions`): stored in the app's own preferences (`kino_resume`, never backed up), saved every 5 s — alone while not paused, in a screen while the anchor plays and the current item is loaded here (YouTube items too), with the player's length, else the item's; under 10 s an older position is kept; within 15 s of the end it is removed; 500 entries, the oldest going first; 0.1 s. Also saved when the lobby is shown, when it is closed or handed to a screen, and when Kino's player is torn down. In a screen the web's bottom banner: `You were at {m:ss} last time.` · **Resume from {m:ss}** · ✕ (`Dismiss`), under the same conditions, re-checked every second.
+
+Checked by unit and screenshot tests, not by hand.
+
 ## 16. Windows and Web side by side
 
 | Topic | Windows | Web |

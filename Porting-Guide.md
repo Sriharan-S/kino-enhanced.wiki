@@ -76,10 +76,17 @@ The order the web port followed, which worked:
   (C-21.7 in the master roadmap). The automated version is `scripts/cross-sync.mjs` in kino-enhanced-web: it runs Kino for
   Windows and headless browsers in one screen on a live theatre and compares positions on the PC's clock; a new
   client needs a sync log with wall-clock times (Windows: `--synclog`, column `unix_ms`) to join it.
+- A device test of the real app against a local theatre, with a second viewer as a plain session in the test: Android's
+  `ScreenDeviceTest` (CI starts `wrangler dev` on the runner; the emulator reaches it as `http://10.0.2.2:8787`, passed
+  as the instrumentation argument `kinoTheatre`; only debug builds allow that cleartext address).
 - The platform's release checklist.
 
 ## Platform traps already found
 
+- **Android WebView and WebView2 differ in their bridge:** Kino's YouTube page talks through `window.chrome.webview`; Android
+  defines that object itself with a document-start script over a `WebMessageListener`, both for Kino's origin only
+  ([[Reference-Playlist-and-Media#145-android]]).
+- **A dialog window with a text field never lets Robolectric go idle:** screenshot the dialog's card on its own.
 - **Native video surfaces cover other views** (Windows "airspace"): anything over the video must be its own window or
   layer above it, and must not take the mouse unless it means to. Plan overlays from the start.
 - **Embedded web views bring their own behaviour:** WebView2 navigated away when a file was dropped on it, and took the

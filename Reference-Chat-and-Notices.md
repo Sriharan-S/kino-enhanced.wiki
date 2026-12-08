@@ -670,11 +670,26 @@ rules and limits as Windows and the web, with these Android specifics:
   screen.` / `You can't chat in this screen.`. No Enter-to-send: the box takes new lines; Send sends.
 - **Reactions:** the 8 as a bar between the list and the input; received ones rise 40 dp and fade over 3 s, at most 6,
   with the sender's name; with Android's "Remove animations" they fade without rising (as Windows). Placed as on
-  Windows (centre at 8–78% of the width, left of the pop-ups when there is room), 12 dp above the video's bottom.
-- **Pop-ups:** while the Chat tab isn't selected, or in fullscreen: bottom right of the video, 12 dp in, at most
-  min(340 dp, width − 24 dp) wide, at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bar's height while it shows.
-  The Chat tab shows the unread count (`99+` above 99). A tap opens the Chat tab (leaving fullscreen) and clears the
-  pop-ups and the count; each pop-up has a mute button (`Mute pop-ups from <name>`, at least 40 dp).
+  Windows (centre at 8–78% of the width), 12 dp above the video's bottom, right of the pop-ups when there is room; they
+  draw over the pop-ups where both meet (the narrow portrait video).
+- **Pop-ups** (the bubble of §7.4, since 2026-12-08; `ChatOverlay.kt` `Pop`, colours `core/chat/ChatColors.kt`): while
+  the chat isn't in view (another tab, or fullscreen with the chat panel closed): bottom left of the video, 12 dp in,
+  at most min(320 dp, 80 % of the video's width), at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bottom bar's
+  height while it shows, and kept below the top bar (72 dp) then. A stack taller than the video grows upwards and loses
+  the oldest at the top, so the newest always shows. The Chat tab shows the unread count (`99+` above 99).
+  **Tap** a bubble: the Chat tab, or in fullscreen the chat panel (fullscreen stays); this clears the pop-ups and the
+  count. **Long-press**: a menu with `Mute pop-ups from <name>` (a phone has no hover, so no button on the bubble).
+  TalkBack reads `<name>: <message>` or `<name> sent a GIF`, with the actions `Open the chat` and the mute.
+- **Typing** (owner report 2026-12-08): the screen is edge to edge; its bottom is padded by the navigation bar or the
+  keyboard, whichever is taller (`ScreenUi.kt` `BottomInsets`, the player alone too). While the keyboard is up on the
+  Chat tab, the top line, the controls, the notices and the tab row are hidden: the video stays at the top, the list
+  shrinks and scrolls to the newest message, and the input sits right above the keyboard.
+- **Fullscreen chat panel:** a Chat button in the fullscreen controls (before fullscreen's own; the chat icon with the
+  unread badge, `Chat` / `Chat, n unread`) opens a panel on the right: min(360 dp, 45 % of the width), the surface
+  colour (flat), `Chat` and a close button (`Close the chat`) above the Chat tab itself (messages, reactions, input).
+  The video keeps the rest. The chat counts as in view while the panel is open; pop-ups show while it is closed. With
+  the keyboard up only the panel's input moves up (its bottom is padded by the keyboard). Compose sets
+  `IME_FLAG_NO_FULLSCREEN` on every text field, so a landscape keyboard never covers the panel with its own text box.
 - **Mute or hide, only for you:** long-press a message, or the viewer's sheet (`Only for you`): `Mute chat pop-ups`
   and `Hide their chat` as toggles; badges `pop-ups muted` / `chat hidden` in the viewers list; `n message(s) from
   people you hid.` with **Show them**. Stored in SharedPreferences `kino_chat`, key `chatQuiet` (Windows' JSON shape),

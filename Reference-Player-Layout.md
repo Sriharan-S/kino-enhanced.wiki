@@ -9,8 +9,8 @@ below; this page only says where they sit. Android and Linux clients should matc
 platform-specific. Sizes are DIP on Windows and CSS px on the web. Sources are cited as `repo/path:line`.
 
 **Redesign (Phase 23, 2026-12-04).** Both clients now use the original Kino's layout and brand (see
-`kino/design/README.md`): the room pill in the middle of the top bar, an **icon rail** at the right edge that drives
-the side panel (which can be folded), and the original's colours. The web is Material 3 Expressive (Lexend, M3
+`kino/design/README.md`): the room pill in the middle of the top bar, the side panel's tabs (an icon rail at the right edge until 2026-12-08/09; now in the bottom bar, section 10) that
+drive the side panel (which can be closed), and the original's colours. The web is Material 3 Expressive (Lexend, M3
 colour roles and shapes, Material Symbols, the play button and seek bar in flat primary; no gradients anywhere, owner
 2026-12-07); Windows keeps native WinUI controls with the original's colours as its accent. This page describes that
 layout; screenshots before and after are in `kino/design/audit/`.
@@ -57,7 +57,7 @@ The window is one `Grid` (`Root`) with three rows (`kino-enhanced-windows/src/Ki
 | Row | Height | Content |
 |---|---|---|
 | 0 | Auto | `TopBar` (top bar, `MainWindow.xaml:44`) |
-| 1 | * | `StageGrid`: video column (`*`), side-panel column (`SideColumn`, width 0 or 290) and the rail column (`Auto`: `SideRail`, 76 wide, `MainWindow.xaml:297`). The lobby, roles and screen-settings pages also live in this row and cover it. |
+| 1 | * | `StageGrid`: video column (`*`) and side-panel column (`SideColumn`, width 0 or 290). No rail since 0.3.0 (2026-12-09, the owner's request): the panel's tabs are in the bottom bar (section 10). The lobby, roles and screen-settings pages also live in this row and cover it. |
 | 2 | Auto | `TransportBar` (bottom bar: seek row, then button row) |
 
 Over the video there are only windowed popups (section 15). The bars use `RequestedTheme="Dark"` and the brush
@@ -90,18 +90,19 @@ Labels in `[ ]` are buttons; `( )` are notes. Icons are named in section 21.
 ```
 +-------------------------------------------------------------------------------------------------------+
 | Item title (16, SemiBold)          ( ● Movie night  3 viewers  42 ms  Aurora )  [⚙] [Open] [Lobby] [Leave] |
-+-----------------------------------------------------------+-------------------------+---------------+
-| (sync overlay, 16,16)  (notice / ready check, top centre) | Viewers (Subtitle)      | [Viewers (3)] |
-|                                                           |                         | [Playlist]    |
-|              native video window (libmpv)                 | side panel, 290 DIP,    | [Chat (2)]    |
-|                                                           | closed by default       |               |
-|  (reactions)        (toasts, bottom centre)  (chat pops)  |                         |   [fold]      |
-+-----------------------------------------------------------+-------------------------+---------------+
++---------------------------------------------------------------------------+---------------------------+
+| (sync overlay, 16,16)  (notice / ready check, top centre)                 | Viewers (Subtitle)    [✕] |
+|                                                                           |                           |
+|              native video window (libmpv)                                 | side panel, 290 DIP,      |
+|                                                                           | closed by default         |
+|  (chat pops, bottom left)   (toasts, bottom centre)   (reactions)         |                           |
++---------------------------------------------------------------------------+---------------------------+
 | 00:12:34   ======|=========|==============o=======================   01:45:00                        |
-| [Play][Back10][Fwd10][Prev][Next]  [Vol]--o-- (100)                     [Audio][CC][Options][Full]    |
+| [Play][Back10][Fwd10][Prev][Next]  [Vol]--o-- (100)   [Viewers³][Playlist¹][Chat²] | [Audio][CC][Options][Full] |
 +-------------------------------------------------------------------------------------------------------+
 ```
-The panel tabs (web: at the right of the bottom bar; Windows: the rail) show only in a screen.
+The panel tabs (web and Windows: in the bottom bar, left of the right-hand group behind a divider) show only in a
+screen.
 
 ### Windows, fullscreen
 
@@ -111,11 +112,11 @@ The panel tabs (web: at the right of the bottom bar; Windows: the rail) show onl
 |#3 viewers | Movie night | 42 ms (dot) Aurora                                                   #| flat scrim, black 60%
 |  (sync overlay, below the bar)    (notice, below the bar)                                        |
 |                                                                                                  |
-|                     video, full window (side panel hidden, app buttons hidden)                  |
+|          video, full window (side panel closed on entry, a tab opens it beside the video)       |
 |                                                                                                  |
 |                     (toasts)                                            (chat pop-ups)          |
 |#00:12:34   ======|=========|==============o=======================   01:45:00                  #| bottom bar in a popup,
-|#[Play][Back10][Fwd10][Prev][Next]  [Vol]--o--            [Audio][CC][Options][Exit]            #| flat scrim, black 60%
+|#[Play][Back10][Fwd10][Prev][Next]  [Vol]--o--  [Viewers][Playlist][Chat] | [Audio][CC][Options][Exit] #| flat scrim, black 60%
 +------------------------------------------------------------------------------------------------+
   After 3 s without input while playing: both bars fade out, the pointer hides, overlays move to the edges.
 ```
@@ -123,18 +124,20 @@ The panel tabs (web: at the right of the bottom bar; Windows: the rail) show onl
 ### Web, windowed (viewport 840 px or wider)
 
 ```
-+---------------------------------------------------------------------+--------+---------------------+
-| Item title     ( ● (lock) Movie night  3 viewers  ● 42 ms  Aurora )  [⚙] [Leave] | (Viewers)  | Viewers (Title L) |
-+---------------------------------------------------------------------+ Playlist|                    |
-|              (hold banner / ready check, top centre, 16 px)          | Chat 4 | side panel, 360 px, |
-|                         <video> or YouTube frame                    |        | foldable            |
-| (reactions)   (bottom banners, centre)       (toasts, chat pop-ups) |        |                     |
-+---------------------------------------------------------------------+        |                     |
-| 00:12:34  ====primary=====o-------------------  01:45:00            |        |                     |
-| (PLAY) [Back10][Fwd10][Prev][Next] [Vol]-o- [In sync]  [Audio][CC][Options][Full] | [fold] |         |
-+---------------------------------------------------------------------+--------+---------------------+
++------------------------------------------------------------------------------+---------------------+
+| Item title   ( ● (lock) Movie night  3 viewers  ● 42 ms  Aurora )  [⚙] [Leave] | Viewers (Title L) [✕]|
++------------------------------------------------------------------------------+                     |
+|              (hold banner / ready check, top centre, 16 px)                  | side panel, 360 px, |
+|                         <video> or YouTube frame                            | closable            |
+| (chat pop-ups, bottom left)  (bottom banners, centre)  (toasts) (reactions)  |                     |
++------------------------------------------------------------------------------+                     |
+| 00:12:34  ====primary=====o-------------------  01:45:00                     |                     |
+| (PLAY) [Back10][Fwd10][Prev][Next] [Vol]-o- [In sync]                        |                     |
+|     ([Viewers³]) [Playlist¹] [Chat⁴] | [Audio][CC][Options][Full]             |                     |
++------------------------------------------------------------------------------+---------------------+
 ```
-(PLAY) is the 56 px primary play button; ( … ) is the room pill; the rail item in ( ) is the selected one.
+(PLAY) is the 56 px primary play button; ( … ) is the room pill; the panel tab in ( ) is the open one. The bottom bar
+is one row; it is drawn on two here only for width.
 
 ### Web, fullscreen (the `.stage` element is fullscreen)
 
@@ -352,7 +355,7 @@ Chat or Playlist button. Audio track stays disabled. Subtitles is always enabled
 no offset number after the icon, and class `on` only when the picture is not the default; its popover is in
 [section 8](#8-picture-and-sound). Fullscreen is the same.
 
-Web: Viewers, Playlist and Chat are tabs at the right end of the bottom bar (2026-12-08, section 10). Windows: they are rail items (section 10). **Unread badge:**
+Web and Windows: Viewers, Playlist and Chat are tabs in the bottom bar, just left of the right-hand group (Audio, Subtitles, Picture and sound, Fullscreen) behind a divider (web 2026-12-08, moved left of the group 2026-12-09; Windows 0.3.0; section 10). Android: the same in fullscreen (0.3.3). **Unread badge:**
 see section 10. What counts as unread: [[Reference-Chat-and-Notices]].
 
 ---
@@ -454,19 +457,22 @@ rebuilt each time it opens.
 
 ## 10. Side panel and rail
 
-Windows keeps the original Kino's arrangement: an icon **rail** at the right edge picks what the side panel shows; the
-panel can be folded so the video takes the room. Clicking the open tab's rail item does nothing (Material's rule); only
-the fold button folds. The web has no rail on wide screens since 2026-12-08 (the owner's request): the same three tabs
-sit at the right end of the bottom bar, and the panel has a ✕.
+No client has a rail beside the video any more (the owner's requests, 2026-12-08 and 2026-12-09): Viewers, Playlist
+and Chat are icon tabs in the bottom bar, **just left of the right-hand group** (audio, subtitles, picture and sound,
+fullscreen), with a thin divider between: `… [Viewers][Playlist][Chat] | [Audio][CC][Options][Full]`. One opens the
+side panel on it, another switches it; the panel has a ✕ (close) at its top right, and with the panel closed the video
+takes the whole width. On the web and Windows, clicking the open tab does nothing (Material's rule); on Android it
+closes the panel (a phone has no pointer to reach the ✕ quickly). Web on narrow screens and Android in portrait keep
+the tab row under the video instead.
 
 | | Windows | Web |
 |---|---|---|
-| Rail | `SideRail` (`MainWindow.xaml:297`): right edge of the stage, 76 wide, padding 6,10, `LayerFillColorAltBrush`, 1 px left border `CardStrokeColorDefaultBrush`. Items use `RailButton` (62 × 56, corner 8, transparent): an icon over an 11 px label. Order: **Viewers** (badge: connected viewers), **Playlist**, **Chat** (badge: unread), then at the bottom the fold button (`FontIcon` `E89F` ClosePane / `E8A0` OpenPane, name and tooltip `Fold the side panel` / `Open the side panel`). The open tab's item gets `SubtleFillColorSecondaryBrush` and the accent text colour; others the secondary text colour (`MainWindow.Chrome.cs`, `UpdateRail`). Shown only in a screen and not in fullscreen. | **Wide (840 px and up):** `.tabs.panel-tabs` (`PanelTabButtons` in `ScreenView.tsx`), after the fullscreen button, behind a 1 px `outline-variant` divider: three icon buttons, `role="tab"` in a `role="tablist"` named `Side panel` (one tab stop; Left/Right move and open; `aria-selected` only while the panel is open on it; `aria-controls="side-panel"`). Each has a hidden label (`Viewers`, `Playlist`, `Chat`) and a 16 px badge at its top right: Viewers and Playlist counts in `surface-container-highest`, Chat unread (class `unread`) in the accent, `99+` above 99. Icons `viewers`/`viewersFilled`, `playlist`, `chat`/`chatFilled`; the open one is `secondary-container`. Title `<label>: open in the side panel` (or `<label>` when open). A mouse click lets go of focus, so Space plays or pauses again. **Narrow:** `nav.tabs.rail` as a horizontal navigation bar under the video (as before), and the panel tabs and ✕ are hidden. |
-| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. A title (`SideTitle`, Subtitle style) with the count: `Viewers (n)`, `Playlist (n)` (or `Playlist (empty)`, `Playlist (n) · w need attention`) or `Chat`; the panels no longer repeat it (2026-12-04). The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A head (`.side-head`): the title (`.side-title`, Title Large, padding 20 20 8: `Viewers`, `Playlist` or `Chat`) and a ✕ icon button (`close`, aria-label and title `Close the side panel`). `id="side-panel"`; `hidden` when closed (not under 840 px, where it always shows). |
+| Panel tabs | `PanelTabs` (`MainWindow.xaml`, in `TransportBar`'s right-hand `StackPanel`, first): three `PlayerButton`s (`ViewersTabButton`, `PlaylistButton`, `ChatButton`; names `Viewers`, `Playlist`, `Chat`, or `Chat, n unread`) with icons `Viewers`, `Playlist`, `Chat`, then a 1 × 24 `DividerStrokeColorDefaultBrush` border with margin 6,0. Each icon has an `InfoBadge` at its top right (margin 0,-8,-10,0): Viewers the connected count and Playlist the item count (`AttentionValueInfoBadgeStyle`), Chat the unread (default). The open tab's button gets a fixed `#1FFFFFFF` fill and `SystemAccentColorLight2` text (the bar is always dark, so not the app theme's brushes); the others clear to the style's. Tooltip `<label>: open in the side panel`, or `<label>` when open (`MainWindow.Chrome.cs`, `UpdateRail`). Shown only in a screen, fullscreen too. | **Wide (840 px and up):** `.tabs.panel-tabs` (`PanelTabButtons` in `ScreenView.tsx`), right after the bar's spacer and before the YouTube-controls / audio button, behind a 1 px `outline-variant` divider on its right (`margin-right` and `padding-right` 8 px): three icon buttons, `role="tab"` in a `role="tablist"` named `Side panel` (one tab stop; Left/Right move and open; `aria-selected` only while the panel is open on it; `aria-controls="side-panel"`). Each has a hidden label (`Viewers`, `Playlist`, `Chat`) and a 16 px badge at its top right: Viewers and Playlist counts in `surface-container-highest`, Chat unread (class `unread`) in the accent, `99+` above 99. Icons `viewers`/`viewersFilled`, `playlist`, `chat`/`chatFilled`; the open one is `secondary-container`. Title `<label>: open in the side panel` (or `<label>` when open). A mouse click lets go of focus, so Space plays or pauses again. **Narrow:** `nav.tabs.rail` as a horizontal navigation bar under the video (as before), and the panel tabs and ✕ are hidden. |
+| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. A head row: a close button at the right (`SideCloseButton`, 32 × 32, `FontIcon` `E711`, name and tooltip `Close the side panel`, takes no focus) and a title (`SideTitle`, Subtitle style) with the count: `Viewers (n)`, `Playlist (n)` (or `Playlist (empty)`, `Playlist (n) · w need attention`) or `Chat`; the panels no longer repeat it (2026-12-04). The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A head (`.side-head`): the title (`.side-title`, Title Large, padding 20 20 8: `Viewers`, `Playlist` or `Chat`) and a ✕ icon button (`close`, aria-label and title `Close the side panel`). `id="side-panel"`; `hidden` when closed (not under 840 px, where it always shows). |
 | Initially | Folded. | Open on Viewers, unless it was folded last time (`localStorage["kino.panel"] = "0"`). |
-| Open / fold | Rail items, the pill's viewer count and a chat pop-up open the panel on that tab (`OpenSideTab(tab, toggle: false)`, `MainWindow.Chrome.cs:152`); the fold button folds it, or reopens it on the last tab (`OnFoldSideClick`). Opening Chat clears unread and focuses the message box. | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab and remember it open; another tab switches it; the ✕ closes it and remembers that (`localStorage["kino.panel"] = "0"`). |
-| Fullscreen | Entering fullscreen folds the panel and hides the rail, remembering the width; leaving restores both. | The panel is outside the fullscreen element; the panel tabs are in the bottom bar there too, and opening one leaves fullscreen first. |
-| Leaving a screen | Folds; the rail hides. | The whole view unmounts. |
+| Open / fold | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab (`OpenSideTab(tab, toggle: false)`); the close button folds it (`OnSideCloseClick`). Opening Chat clears unread and focuses the message box. | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab and remember it open; another tab switches it; the ✕ closes it and remembers that (`localStorage["kino.panel"] = "0"`). |
+| Fullscreen | Entering fullscreen folds the panel, remembering the width; leaving restores it (unless it was opened meanwhile). The tabs stay in the bottom bar (in its popup): one opens the panel beside the video, inside fullscreen, and the bars shrink to the video's width. | The panel is outside the fullscreen element; the panel tabs are in the bottom bar there too, and opening one leaves fullscreen first. |
+| Leaving a screen | Folds; the panel tabs hide. | The whole view unmounts. |
 
 Tab contents: [[Reference-People-and-Roles]] (Viewers), [[Reference-Playlist-and-Media]] (Playlist),
 [[Reference-Chat-and-Notices]] (Chat).
@@ -504,7 +510,21 @@ Landscape is fullscreen (`ScreenUi.kt`, `FullscreenUi`): the video fills the dis
 (swipe shows them for a moment), and the top line and the controls lie over the video on the same flat 60% black
 scrim. The fullscreen button locks landscape (`SENSOR_LANDSCAPE`); its exit button and Back lock portrait; leaving the
 screen releases the lock. In portrait the video is 16:9 at the top with the controls under it and the Viewers,
-Playlist and Chat tabs below (C-23.6.3). Hiding follows the web's rules: 3000 ms after the last tap while playing,
+Playlist and Chat tabs below (C-23.6.3).
+
+**Android fullscreen's side panel** (0.3.3, `ScreenUi.kt` `PanelTabButtons`, `FullscreenPanel`): the controls' right
+end is `[Viewers][Playlist][Chat] | [Picture and sound][Exit fullscreen]` (subtitles and audio stay at the left, as in
+portrait). The tabs are icon buttons (descriptions `Viewers, n`, `Playlist, n`, `Chat, n unread`, or the bare label
+with nothing to count) with Material badges: the viewer and item counts in `surfaceContainerHighest`, unread chat in
+the error colour (`99+` above 99); the open one is filled `secondaryContainer`. The divider is 1 × 24 dp, the content
+colour at 30%, 4 dp each side. A tab opens the panel on the right, `min(360 dp, 40%)` wide: a header (the tab's name,
+Title Medium, and a ✕ `Close the side panel`) over the same Viewers, Playlist or Chat tab as in portrait; the keyboard
+pushes only the panel's input up. Another tab switches it; the open one or the ✕ closes it; a pop-up opens it on Chat.
+The chat counts as in view only with the panel on Chat. With the panel open the video is narrow: below 560 dp the
+control row's buttons take 40 dp (`LocalMinimumInteractiveComponentSize`) instead of 48, and below 460 dp the ±10 s
+buttons go (the seek bar stays), so no button is squeezed out.
+
+Hiding follows the web's rules: 3000 ms after the last tap while playing,
 fade out 200 ms and in 100 ms; a tap only brings the bars back (it doesn't play or pause); the screen pausing brings
 them back and keeps them.
 
@@ -914,7 +934,7 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | Video background | black | `#000` |
 | Accent | `SystemAccentColor` = primary tone 40 `#64558F`; light ramp tones 60–80, dark 30–10 | `primary` `#CFBDFE` / `#64558F` |
 | Gradients | none (owner, 2026-12-07) | none: the play button, the seek bar's played part, the lobby headline and Create are flat `primary` (`on-primary` on fills) |
-| Selected (rail, current playlist row) | `SubtleFillColorSecondaryBrush`, accent text | `primary-container` `#4C3E75` / `#E8DDFF` |
+| Selected (panel tab, current playlist row) | `SubtleFillColorSecondaryBrush`, accent text | `primary-container` `#4C3E75` / `#E8DDFF` |
 | Ping good / fair / poor | `#6CCB5F` / `#FCE100` / `#FF99A4`; grey unknown | `success` `#6ECB5A` / `#2B6A1E`, `warning` `#F2C063` / `#7A5900`, `error` |
 | Fullscreen scrim | black 60% ("Scrim" above) | black 60% ("Scrim" above) |
 | Chapter ticks | `#C8FFFFFF` | n/a |
@@ -970,7 +990,7 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | Empty title | `Kino` | `Nothing playing` |
 | Viewer count in top bar | All listed viewers, connected or not. | Connected only. |
 | Private-screen lock in top bar | No. | Yes. |
-| Side panel | Rail + panel, folded by default, 290; folded in fullscreen. | Rail + panel, open by default (remembered), 360; not in fullscreen. |
+| Side panel | Tabs in the bottom bar + panel, folded by default, 290; folded on entering fullscreen, can open inside it. | Tabs in the bottom bar + panel, open by default (remembered), 360; not in fullscreen. |
 | Chapter marks and chapter names | Yes. | No. |
 | Volume boost | Up to 200% after a one-time yes. | No. |
 | ↑ / ↓ and mute | Volume keys leave mute alone. | ↑ unmutes, ↓ to 0 mutes. |

@@ -700,6 +700,20 @@ rules and limits as Windows and the web, with these Android specifics:
   (10 s).
 - **In-chat notice:** an error within 3 s of a chat action shows in red for 4 s; a rate limit reads `Slow down a
   little.`; other theatre texts become a sentence.
+- **Notices** (C-19.4, 2026-12-09; rules `core/.../NoticeStack.kt`, unit-tested; `ScreenController.kt` `showNotice`,
+  `ScreenUi.kt` `Notices`), Windows' toast rules: a timed notice stays **6 s**; a sticky one (a codec the device can't
+  decode, a picked file whose length differs from the host's) stays until **Dismiss** or until another item becomes
+  current; at most **3** (a 4th removes the oldest); the same text again replaces the old one and restarts its time;
+  all are cleared on leaving. Every theatre `error` in the screen that doesn't end it (all but `closed`, `kicked`,
+  `banned`, `full`, `wrong_password`, `update_required`) is a timed notice, as a sentence (`You don't have
+  permission: playback.seek.`); the chat's red line and an open page's error line show as well (the web shows its toast
+  as well as the in-chat notice). The other notices: adding and matching files (`Matched n of m items.`, `Already on
+  the playlist.`, `Added n; k already on the playlist.`, `No media files in that folder.`), a failed add or link,
+  diagnostics saved or not. Work in progress (`Reading i of n: <file>`, `Looking up the YouTube video…`) is a line of
+  its own above them, not a notice. Where: in portrait under the controls (above the tabs), full width; in fullscreen
+  over the video, bottom right, 16 dp in, at most 320 dp wide, 12 dp above the bottom bar while it shows. Flat
+  `secondaryContainer`, radius 12 dp, a polite live region for TalkBack. Errors that stop the video (`Can't play
+  here`) stay in the video area until resolved (§9.2 of [[Reference-Playlist-and-Media]]).
 
 ## 15. Differences from the spec
 

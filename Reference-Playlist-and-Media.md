@@ -622,6 +622,33 @@ libmpv runs with `hwdec=auto-safe` and log messages at level `warn` (`kino-enhan
 
 A toast is sticky (stays until dismissed or the item changes) when its text starts with `Can't play` or contains `codec` (`kino-enhanced-windows/src/Kino.App/MainWindow.Toasts.cs:99-100`). Sticky toasts are cleared on every item change. Windows has no up-front format check.
 
+### 12.5 Android codecs and playback errors
+
+Sources: `kino-enhanced-android/core/.../media/PlaybackProblems.kt` (the rules, unit-tested), `app/.../player/MpvPlayer.kt`
+(libmpv's log observer and end-of-file event), `app/.../ui/screen/ScreenController.kt` and `ScreenUi.kt` `VideoMessage`.
+
+- **Decoding (C-15.1):** libmpv `dev.jdtech.mpv:libmpv` 1.1.0, whose FFmpeg has the decoders for H.264, HEVC, AV1
+  (also dav1d), VP8, VP9, MPEG-2, MPEG-4, VC-1, AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus, Vorbis and MP3, and the
+  Matroska/WebM, MP4/MOV, AVI, MPEG-TS, FLV, ASF, Ogg and HLS demuxers (checked in the library's `libavcodec.so` and
+  `libavformat.so`). `hwdec=mediacodec,mediacodec-copy` for `h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1`, falling back
+  to software when the phone's decoder won't take the file. Not every codec has been played on a device.
+- **Log:** libmpv's messages at `warn` and above are read while a source loads. `Failed to initialize a decoder for
+  codec '<x>'` (every decoder failed) names the codec at once in a notice that stays until **OK** (or, from C-19.4, the
+  next item): `This file's picture uses` (module `vd`) / `This file's sound uses` (`ad`) / `This file uses` + ` the
+  <name> codec, which Kino can't decode on this device. Try another copy of the file.` The rest of the file may still
+  play. FFmpeg names are shown as people know them (`hevc` → `HEVC (H.265)`, `eac3` → `E-AC-3 (Dolby Digital
+  Plus)`, `truehd` → `Dolby TrueHD`, `dts`/`dca` → `DTS`, …; others as they are). `Could not open codec` is only
+  remembered, and forgotten on `Falling back to software decoding`: a hardware decoder that won't open logs it before
+  libmpv falls back (unlike Windows, which shows it at once).
+- **End of file with an error:** the video area's `Can't play here` (with `Choose another copy…` for a local item)
+  shows, first that applies: the codec message above; `A codec in this file couldn't be opened. Try another copy of the
+  file.`; for a link the web's link text (C-14.11); `MPV_ERROR_UNKNOWN_FORMAT` (−17): `Kino doesn't recognise this
+  file's format: it may not be a video, or it may be damaged. Try another copy of the file.`; −16: `This file has no
+  picture or sound Kino can play. Try another copy of the file.`; −13: `This file couldn't be opened. Try another copy
+  of it.`; otherwise `This file couldn't be played (<mpv_error_string>). Try another copy of it.` The item is then not
+  loaded here, so this viewer reports `nofile`.
+- **Playing alone:** the end-of-file text in `Can't play here`; the codec notice isn't shown there yet.
+
 ## 13. Link items
 
 - **Adding**: [§4.4](#44-links-and-youtube). Links need `playlist.add_external`.

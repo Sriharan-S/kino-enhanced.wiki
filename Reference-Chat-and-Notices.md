@@ -693,7 +693,7 @@ rules and limits as Windows and the web, with these Android specifics:
 - **Mute or hide, only for you:** long-press a message, or the viewer's sheet (`Only for you`): `Mute chat pop-ups`
   and `Hide their chat` as toggles; badges `pop-ups muted` / `chat hidden` in the viewers list; `n message(s) from
   people you hid.` with **Show them**. Stored in SharedPreferences `kino_chat`, key `chatQuiet` (Windows' JSON shape),
-  at most 200 screens; per device (no profiles).
+  at most 200 screens; per profile (`kino_chat.<profile>` for a profile other than the default, C-3.9).
 - **GIFs:** Kino's own GIPHY key, built in (`BuildConfig.GIPHY_API_KEY`, [§5.1](#51-how-it-works)); no key setting, and
   a key saved before 2026-12-08 (`kino_chat` / `giphyApiKey`) is deleted. No GIF button without a built-in key. Search
   350 ms after typing stops, trending when empty, 3 columns, `Powered by GIPHY`. Calls use the app's OkHttp client

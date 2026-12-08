@@ -593,7 +593,7 @@ the names and lengths of files you add to the playlist, links you add, and subti
 `core/.../media/` (`SubtitleStyle.kt`, `ViewSettings.kt`, `PlayerPrefs.kt`, `Subtitles.kt`) and
 `core/.../sync/SyncReadout.kt`. Bottom sheets `Subtitles`, `Audio track`, `Picture and sound` (C-23.6.3).
 
-- **Stored:** SharedPreferences `kino`, key `player`: JSON with `defaults`, `perFile`, `syncOffsetMs` (one global
+- **Stored:** SharedPreferences `kino` (`kino.<profile>` for a profile other than the default, C-3.9), key `player`: JSON with `defaults`, `perFile`, `syncOffsetMs` (one global
   value, as the web), `volume`, `boostAccepted`, `showSyncDetails` (absent until chosen; the release default is off,
   `ReleaseDefaults.PRODUCTION = true` in core), `subtitles` and `subtitleOffsets`. `perFile` is keyed by the web's
   media key `{name}|{round(duration)}` (a link: its URL; else the item id); `subtitleOffsets` by `file:{subtitle name}`

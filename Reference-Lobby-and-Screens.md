@@ -58,11 +58,37 @@ status, and the right to skip the password (see [§9.5](#95-passwords-and-member
 |---|---|---|---|
 | Windows | `<DataRoot>\<profile>\device.key`, 32 raw bytes. `DataRoot` is `%LOCALAPPDATA%\Kino`, or `Data\` next to `Kino.exe` when a file named `portable` sits next to the exe. | `--profile <name>`; default `default`. | A file whose length is not 32 is overwritten with a new secret. |
 | Web | `localStorage["kino.device"]`, or `localStorage["kino.device.<profile>"]` for `?profile=<profile>`. 64 lower-case hex characters. | `?profile=<name>`; default `default`. | Anything not matching `^[0-9a-f]{64}$` is replaced. If storage is blocked, a new secret is made on every page load (the viewer is a new person each visit). |
+| Android | The app's files folder: `device.key` for the default profile (where it was before profiles), `profiles/<name>/device.key` for another; 32 raw bytes; never backed up. | Chosen in the lobby (below) or at launch with the string extra `profile` (`adb shell am start -n me.sriharan.kino/.MainActivity --es profile 2`); default `default`. Kept until changed. | A file whose length is not 32 is overwritten with a new secret. |
 
 Sources: `kino-enhanced-windows/src/Kino.Core/KinoPaths.cs:12-19`, `DeviceIdentity.cs:19-31`,
 `kino-enhanced-web/src/core/identity.ts:16-21`, `kino-enhanced-web/src/core/net.ts:369-384`.
 
 Losing the secret loses host ownership and private-screen membership. There is no export or import.
+
+**Android profiles** (C-3.9, 2026-12-09; `core/.../identity/Profiles.kt`, `app/.../data/ProfileStore.kt`,
+`KinoApplication.kt`, `MainActivity.kt` `switchProfile`, `ui/lobby/LobbyDialogs.kt` `ProfileDialog`). As on Windows,
+a profile has its own secret **and** its own name, member list, chat mute/hide choices, picture/sound/subtitle settings
+and resume positions; the update state (`skippedVersion`, `lastVersion`) and the cached theatre list are shared.
+
+- **Names:** trimmed and lower-cased; 1–24 of `a-z`, `0-9`, `-`, `_`, starting with a letter or digit (they name
+  files); `default` is the default profile. Anything else is refused (the launch extra is then ignored).
+- **Stores:** the default profile keeps the stores Kino used before profiles (`device.key`, SharedPreferences `kino`,
+  `kino_chat`, `kino_resume`), so updating makes no one a new viewer; another uses `profiles/<name>/device.key`,
+  `kino.<name>`, `kino_chat.<name>` and `kino_resume.<name>`. Which one is in use, and the profiles made, are in
+  SharedPreferences `kino_profiles` (`current`, `known`).
+- **Choosing one:** the name dialog (the top bar's name button) shows `Profile` with the profile's name (`Default` for
+  the default) and **Switch…**, which opens `Profiles`: `Each profile is a separate viewer on this phone, with its own
+  name, screens and settings. Switching restarts Kino.`, a radio list (the default first, then the others in the order
+  they were made; the one in use marked ` (in use)`), and a `New profile` field (placeholder `e.g. 2`, help `Letters,
+  digits, - and _ (up to 24).`, red while the name isn't valid); `Cancel` · `Switch` (off for the profile in use or a
+  bad name). Switch starts the activity again in a new task (`FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`), so
+  the old screen controller and player are torn down; the lobby is the only place it is offered (playing alone, the
+  file closes).
+- **Shown:** another profile than the default is named in a chip after `Kino` in the lobby's top bar (accessible name
+  `Profile <name>`) and in Android's recent apps as `Kino — <name>` (Windows' window title).
+- **Limit:** Android runs one Kino at a time, so two profiles can't be in a screen together from one phone (Windows
+  runs one window per profile, the web one tab per profile). A second viewer for testing needs a second device or
+  emulator.
 
 **Web, blocked storage:** when `localStorage` can't be written, the lobby shows this message at the top
 (`kino-enhanced-web/src/ui/App.tsx:24-26`, `:57`):
@@ -1128,7 +1154,8 @@ Items where [[docs]] says something other than the code.
 13. **§19b Windows update check** runs 5 s after start and can be turned off with `checkForUpdates` in
     `settings.json`; the spec says "at launch".
 14. **§21.1 `?profile=`** gives a separate device identity only. On the web, the name (`kino.name`), the member list
-    (`kino.member`) and the settings are shared by all profiles of the browser.
+    (`kino.member`) and the settings are shared by all profiles of the browser. Android keeps them per profile, as
+    Windows, but runs one profile at a time ([§1](#1-device-identity)).
 
 ---
 

@@ -600,7 +600,7 @@ Clients report buffering only on state changes, never periodically.
 
 ### 14.13 YouTube rules
 The IFrame API supports play, pause and seek, but only coarse playback rates (0.25 steps), and ads can interrupt.
-- Rate correction is **disabled** for YouTube items. The dead zone is 0.5 s, and anything beyond 1.5 s gets a hard seek *(tunable)*.
+- Rate correction is **disabled** for YouTube items. The dead zone is 0.5 s, and anything beyond 1.5 s gets a hard seek *(tunable)*. Since speed can't close a smaller gap, a drift over 0.5 s (the median, as for rate correction) that lasts 6 s gets one hard seek (`stuckSeekMs`); the timer restarts after any seek or settings change.
 - An ad playing is treated as buffering.
 - **End of item:** the screen **waits for everyone to finish** before advancing. The host can **skip ahead** anyway.
 - **Quality:** YouTube no longer lets embedded players set the quality (the IFrame API's quality calls do nothing). YouTube picks it from the player's size and the connection, so fullscreen usually gets a higher one. Each viewer can bring back **YouTube's own controls** on their device (web: the gear button on the bar during YouTube items; Windows: the audio track menu); its gear menu then sets the quality and captions. Kino keeps that player on the shared timeline either way.
@@ -939,6 +939,7 @@ Releases and check `SHA256SUMS.txt`. See [[Roadmap]].
 | Initial seek latency | 300 ms (YouTube 500 ms) |
 | Paused seek tolerance | 0.05 s (YouTube 0.25 s), at most one seek every 500 ms |
 | YouTube dead zone / seek | 0.5 s / 1.5 s |
+| YouTube stuck seek | one seek after a drift over 0.5 s lasts 6 s (`stuckSeekMs`; 0 = off for files) |
 | Buffering report delay | 2 s |
 | Status report debounce | 1 s |
 | No new buffering hold after one ends | 10 s |

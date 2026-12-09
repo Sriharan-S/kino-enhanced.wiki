@@ -24,6 +24,7 @@ This page describes how a Kino client keeps its own player on the screen's share
 18. [Windows and Web differences](#18-windows-and-web-differences)
 19. [Differences from the spec](#19-differences-from-the-spec)
 20. [Possible bugs and stale comments](#20-possible-bugs-and-stale-comments)
+21. [Shared sync test vectors (C-11.22)](#21-shared-sync-test-vectors-c-1122)
 
 ---
 
@@ -59,7 +60,7 @@ All engine values live in one settings record. Windows and Web have the same val
 | RttJumpMinMs | 20 ms | — | `SyncSettings.cs:33` | `sync.ts:67` (`RTT_JUMP_MIN_MS`) | … and be at least this much higher, to count as a jump |
 | RttJumpCooldown | 10 000 ms | — | `SyncSettings.cs:34` | `sync.ts:68` (`RTT_JUMP_COOLDOWN_MS`) | At most one RTT-jump full burst per 10 s |
 | Tick | 250 ms | — | `SyncSettings.cs:37` | `sync.ts:33` | Engine tick |
-| Engine step cap | 1000 ms | — | `ScreenSession.cs:582` | `ticker.ts:24` | `dt` passed to the engine is clamped to [0, 1] s |
+| Engine step cap | 1000 ms | — | `ScreenSession.cs:582` | `ticker.ts:24` | `dt` passed to the engine is clamped to [0, 1] s; since 2026-12-09 the engine's `tick` clamps it too (a negative or non-finite `dt` counts as 0; Windows, web and Android) |
 | GapMs | 3000 ms | — | `ScreenSession.cs:579` | `ticker.ts:21` | A tick this late triggers a full clock burst |
 | DriftWindow | 5 samples | — | `SyncSettings.cs:38` | `sync.ts:34` | Median filter length |
 | Min samples before acting | min(3, DriftWindow) = 3 | — | hard-coded `SyncEngine.cs:233` | hard-coded `sync.ts:376` | Fewer → still Settling |
@@ -319,7 +320,7 @@ Pseudo-code of one step. The branches are checked strictly in this order; the fi
 ```
 step(dt):
     a = anchor
-    pos = player.position                         // null if nothing loaded
+    pos = player.position                         // null if nothing loaded; NaN (non-finite) counts as null
     if a is null:                                  return Idle(drift 0)
 
     // 1. NoFile — the anchor's item isn't the file loaded here
@@ -446,6 +447,9 @@ update(d, dt):                       // d in s (+ = ahead), dt in s
 
 - With defaults: ±5 % max, 0.5 %/s slew (0.125 % per 250 ms tick), gain 0.10/s, so 0.5 s behind asks for +5 %.
 - The `sqrt(2·S·|d|)` term brakes early so the controller lands on zero drift instead of overshooting (see [[docs]] §14.8).
+  With the default constants it is never the smallest of the three: `√(0.01·|d|) < 0.05` needs `|d| < 0.25` and
+  `√(0.01·|d|) < 0.1·|d|` needs `|d| > 1`. The gain term already brakes (below 0.5 s) and the cap rules above it, so
+  the brake matters only when the constants are tuned (vector `engine/rate-brake-term` overrides them to show it).
 - When `correcting` turns off, `want` is 0 and the speed eases back to 1.00× at the same slew.
 - `setSpeed` is called only if the change is at least 0.0005, or when returning exactly to 1.0. At 0.5 %/s the per-tick change (0.00125) is above that, so during a ramp every tick sets the speed.
 - `reset()` sets deviation 0 and correcting false (the speed itself is reset by the engine's `resetRate`).
@@ -471,7 +475,7 @@ Interface: `IPlayback` (`SyncEngine.cs:6-18`), `Playback` (`sync.ts:179-187`). E
 
 | Member | Meaning |
 |---|---|
-| `position` | Current position in s, or null if nothing is loaded |
+| `position` | Current position in s, or null if nothing is loaded. A non-finite value (`NaN`) counts as null (since 2026-12-09) |
 | `mediaDuration` | Length in s, or null if unknown or ≤ 0 |
 | `isPaused` | The player is paused |
 | `isBuffering` | The player can't play right now (see below) |
@@ -723,3 +727,43 @@ Fixed on 2026-12-03:
 
 - Whether QPC and `performance.now()` keep counting through system sleep on every target. The code doesn't assume either way; it re-syncs after any gap over 3 s.
 - How fast the default role set grants `playback.toggle` (and therefore "resume anyway"). See [[Reference-People-and-Roles]].
+
+## 21. Shared sync test vectors (C-11.22)
+
+Since 2026-12-09 the engine rules on this page are pinned by language-neutral JSON vectors in the main repo,
+`kino/protocol/sync-vectors/` (its README has the format, the runner rules and how to add one). 47 today: 33 `engine`
+(every zone, the dead zone and its 0.25 s inclusive edge, hysteresis, the rate ramp, cap, gain and brake terms, the
+minimum rate step, the median window, hard seeks with latency learning and the throttle, late and back-to-back anchors,
+scheduled starts, the personal offset while playing and paused, the item gate, enabling, stale anchors, settings
+switches, YouTube's band and stuck seek, buffering, waiting at the end, NaN positions, out-of-range `dt`), 7 `clock`
+(best 3 by RTT, blend or replace, few and rejected samples, pending and discard, ties, the RTT-jump table), 5 `status`
+(catching threshold, 2 s buffering, debounce and transients, waiting / no file / mismatch) and 2 `anchor`
+(`expectedAt`, and the theatre's start lead, play, pause, seek and load).
+
+| Runs them | Where |
+|---|---|
+| Web | `test/syncVectors.test.ts` (Vitest; the CI check job checks out `protocol`) |
+| Windows | `tests/Kino.Core.Tests/SyncVectorTests.cs` (xUnit theory) |
+| Android | `core/src/test/kotlin/me/sriharan/kino/core/sync/SyncVectorTest.kt` (parameterised JUnit) |
+| Theatre (anchor files) | `kino/protocol/sync-vectors/theatre.mjs`, in the kino CI's protocol job |
+
+Each runner finds the folder as the contract tests find `protocol/examples` (`KINO_PROTOCOL_DIR`, else a sibling
+checkout) and fails when it is missing in CI. Numbers match within 1e-6; zones use the web's names (`inSync`), so
+Windows and Android lower-case the first letter of their enum names. Changes under `protocol/sync-vectors/` don't
+deploy the theatres. A vector change is a behaviour change: update this page in the same change.
+
+Rules the vectors settled (the engines differed before):
+
+- **A non-finite position counts as none** (`Idle`; the item gate doesn't pause a player with no position). Before,
+  C# threw in the rate controller (`Math.Sign(NaN)`) and the web and Android carried `NaN` into the deviation.
+- **The engine clamps `dt` to 0–1 s**, a negative or non-finite one counting as 0. Before, C# and Kotlin threw on a
+  negative `dt` and the web moved the rate the wrong way; the sessions already clamped it, so nothing changes in use.
+- **Equal RTTs keep their arrival order** when the best 3 samples are picked (every engine's sort is stable).
+- **A pause anchor right after a scheduled-start seek** waits out the shared 500 ms paused-seek throttle before its hold
+  seek (`engine/scheduled-start-superseded`): the two branches share `lastPausedSeek`.
+- **The status during a step that changes nothing** (a disabled engine, a stale or same-`seq` anchor, a `set`) is the
+  previous one; before the first step it is `Idle` with seek latency 0.
+
+Pinned as they are although §20 lists them: YouTube's initial seek latency isn't applied on a settings switch (§20.1,
+`engine/settings-switch`); the YouTube 0.5–1.5 s band is zone `Correcting` at 1.00× (§20.5, `engine/youtube-stuck-seek`).
+Fixing either changes those vectors.

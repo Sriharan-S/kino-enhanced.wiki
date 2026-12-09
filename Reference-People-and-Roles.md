@@ -352,6 +352,7 @@ Windows row colour dot (`kino-enhanced-windows/src/Kino.App/ViewerRow.cs:46-49`)
 | `web` | `Web` | Globe, `Web browser` |
 
 Sources: `ViewerRow.cs:65`, `Viewers.tsx:20-44`. A Linux or Android client must send its own device value in `hello`.
+Android: the web's icons and names ([§14a](#14a-android-2026-12-08)).
 
 ### 6.6 Sync status text
 
@@ -685,8 +686,11 @@ rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overr
   viewers (as Windows). Row: a colour dot (host: primary; co-host or acting host: the Co-host role's colour; else the
   top custom role's; else outline), the name, a chat-muted icon, badges (you, host, acting host, co-host #n, custom
   roles with dots, highest first; `pop-ups muted` / `chat hidden` from the chat), then the status, a ping band dot
-  (green under 100 ms, yellow to 250, red above) with `N ms` or `– ms`, and the device as text when Show devices is
-  on. Reconnecting viewers: `reconnecting…` at 50% opacity. Away co-hosts: `Away: <name>` (a menu for the host only).
+  (green under 100 ms, yellow to 250, red above) with `N ms` or `– ms`. The device (C-10.3, 2026-12-09, as the web):
+  with Show devices on, a 14 dp monochrome icon before the name (the web's drawings: Windows logo, Tux, Android robot,
+  globe; `ui/DeviceIcons.kt`), its accessible name and long-press tooltip `Windows` / `Linux` / `Android` /
+  `Web browser` (`People.deviceLabel`); a device value Kino doesn't know has no icon and is named in line 2 instead
+  (`· Fridge`); none at all with Show devices off. Reconnecting viewers: `reconnecting…` at 50% opacity. Away co-hosts: `Away: <name>` (a menu for the host only).
 - **Per-viewer sheet** (a bottom sheet): host items, Roles, Permissions…, moderation, then `Only for you` (mute
   pop-ups, hide chat). The web's labels (`Make co-host`, `Move up (takes over sooner)`, `Make host…`, `Chat-mute`,
   `Kick`, `Ban…`) and confirmations (Ban, Make host); Kick asks nothing; Make host only for connected viewers (web).

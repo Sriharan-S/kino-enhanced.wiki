@@ -481,11 +481,11 @@ What counts as buffering differs per adapter:
 
 | Adapter | `isBuffering` | Source |
 |---|---|---|
-| Windows libmpv | mpv property `paused-for-cache` | `MpvPlayer.cs:31,67,288` |
+| Windows libmpv | 0.4.0 (C-12.9, spec §15.3): `paused-for-cache`, or `seeking`, or `core-idle` while not paused and not at the end (`eof-reached`); a pause or the last frame held by keep-open is never buffering (core-idle is true then too). A property that becomes unavailable (no file) counts as false. Before 0.4.0: `paused-for-cache` only | `Kino.Core/Media/PlayerState.cs`, `MpvPlayer.cs:32`, `:70-73`, `:279-310`; unit `SyncEngineTests` (`Buffering_comes_from_…`, `With_libmpvs_flags_…`) |
 | Web HTML5 | `hasMedia && (video.seeking || (!video.paused && readyState < HAVE_FUTURE_DATA))` | `html5.ts:33-35` |
 | YouTube (both) | state BUFFERING, or UNSTARTED while asked to play (an ad, or a click-to-play wall) | Windows `YouTubePlayer.cs:162`; Web `youtube.ts:235-237` |
 
-On Web every seek (including the engine's own) counts as buffering while the browser seeks. That puts the engine in `Buffering` (and disrupts it) for those ticks. On Windows a seek is not buffering unless mpv waits for its cache.
+On Web, and on Windows from 0.4.0, every seek (including the engine's own) counts as buffering while the player seeks. That puts the engine in `Buffering` (and disrupts it) for those ticks; the seek-latency calibration still measures the landing error after the settle. `buffering` is reported to the theatre only once it has lasted 2 s (`StatusReporter`), so ordinary seeks don't show. Before 0.4.0 a Windows seek was not buffering unless mpv waited for its cache.
 
 YouTube positions arrive every 200 ms and are extrapolated while playing: `t + (now − timeAt)`, capped at the duration (`YouTubePlayer.cs:150-153`; `youtube.ts:219-224`). `setSpeed` does nothing for YouTube.
 
@@ -643,7 +643,7 @@ Web has no CSV. Its diagnostics log (`src/core/diag.ts`) records zone changes, c
 |---|---|---|
 | Tick source | `PeriodicTimer` on the thread pool | Dedicated Worker timer, `setInterval` fallback |
 | Scheduled-start timer | `Task.Delay` | Main-thread `setTimeout` (may be throttled in background tabs) |
-| Buffering signal | mpv `paused-for-cache` only | HTML5 `seeking`, or playing with `readyState < HAVE_FUTURE_DATA` |
+| Buffering signal | mpv `paused-for-cache`, `seeking`, or `core-idle` while playing (0.4.0) | HTML5 `seeking`, or playing with `readyState < HAVE_FUTURE_DATA` |
 | Seek | mpv exact seek, no clamp | `currentTime`, clamped to duration |
 | Personal offset storage | Per view (default or per file) | One global value |
 | Sync CSV and test flags | Yes | No |

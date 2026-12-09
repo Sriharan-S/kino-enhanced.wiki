@@ -648,7 +648,7 @@ Every engine must provide:
 | Play / pause | `pause` |
 | Seek | `seek <s> absolute+exact` |
 | Smooth rate | `speed` + `audio-pitch-correction=yes` (scaletempo2) |
-| Buffering | `paused-for-cache` (Windows observes only this today; `core-idle` and `seeking` are roadmap C-12.9) |
+| Buffering | `paused-for-cache`, `seeking`, and `core-idle` while not paused (Windows from 0.4.0, C-12.9) |
 | End of file | `end-file` event / `eof-reached` |
 | Hardware decoding | `hwdec=auto-safe` |
 | Audio tracks | `aid` / `track-list` |

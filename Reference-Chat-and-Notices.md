@@ -544,14 +544,16 @@ Other web notices over the video are banners (`.banner`, top centre, or `.banner
 
 - A timed toast stays **6 s**. A sticky toast stays until **Dismiss** is pressed or the item changes (`ClearStickyToasts` on every item change, `MainWindow.xaml.cs:300`).
 - At most **3**: a 4th removes the oldest. The same text again replaces the old toast and restarts its time (`MainWindow.Toasts.cs:19-55`).
-- Look: background `#E6202020`, radius 8, padding 12,8,8,8, white wrapping text. Sticky toasts have a **Dismiss** button (padding 8,2, dark theme).
+- Look: background `#E6202020`, radius 8, padding 12,8,8,8, white wrapping text. Sticky toasts have a **Dismiss** button (padding 8,2, dark theme). A toast may have an action button before it (accent, dark theme; pressing it also closes the toast; 0.4.0, used by the resume offer) (`MainWindow.Toasts.cs:22-75`).
 - Placement: centred at the bottom of the video. Width `min(380, max(200, W − 32))`, left at least 16. Bottom 16 + the fullscreen bottom bar's height (while it shows), lifted above chat pop-ups when they would overlap (§7.6).
 - All toasts are cleared on leaving the screen (`MainWindow.xaml.cs:270`).
 
 | Toast text | Sticky | Source |
 |---|---|---|
-| a theatre error's `message`, as sent (e.g. "slow down a little", "you don't have permission: chat.gif"), when on the video page. On the Roles or Screen settings pages it shows next to the form instead | no | `MainWindow.xaml.cs:198-203`, `MainWindow.Viewers.cs:38-53` |
-| libmpv errors | yes if it starts with "Can't play" or mentions "codec", else no | `MainWindow.xaml.cs:91`, `MainWindow.Toasts.cs:99-100` |
+| a theatre error in plain words (0.4.0, C-19.1, `ErrorText.Describe`, §13.3): e.g. "Slow down a little.", "You don't have permission to do that (Send GIFs).", "Messages must be 1-500 characters.", when on the video page. On the Roles or Screen settings pages it shows next to the form instead. Before 0.4.0 the `message` as sent ("slow down a little") | no | `MainWindow.xaml.cs:202-208`, `MainWindow.Viewers.cs:44-60` |
+| "This link didn't play here. The server may refuse it (private, expired, or blocked on your network), it may be a web page rather than a video file, or the format isn't supported." for a link libmpv can't play; then, once the server has been asked (`LinkProbe.ExplainAsync`: HEAD, or the first byte when HEAD isn't allowed; 5 s), replaced by "The link answered *status reason*: the video isn't there any more." (404, 410) / "…: it may be private, expired, or blocked on your network." (other ≥ 400), "That link is a web page, not a video file. Use a direct link to the video itself (for example one ending in .mp4 or .webm)." (`text/html`), or "The link couldn't be reached (network error). Check the connection and try again." (no answer); a slow server keeps the first text (C-14.11, 0.4.0) | yes | `MainWindow.Toasts.cs:125-149`, `Kino.Core/Media/LinkProbe.cs` |
+| "You were at *m:ss* last time." with **Resume from *m:ss*** (accent; seeks the screen there) and **Dismiss**: in a screen, for someone with `playback.seek`, when the current item's file has a saved position and the screen is still under 10 s into it; it goes once the screen passes 10 s or the permission goes, and isn't offered again for that file after an answer (C-13.21, 0.4.0, the web's rule) | yes | `MainWindow.Player.cs:227-262`, `LocalPrefs.ResumeOffer` |
+| libmpv errors (a link's "Can't play" becomes the link text above) | yes if it starts with "Can't play" or mentions "codec", else no | `MainWindow.xaml.cs:96`, `MainWindow.Toasts.cs:125-152` |
 | YouTube player errors (e.g. "The owner of this YouTube video doesn't allow it to be played in other apps."); the item then counts as finished on this device | yes | `MainWindow.YouTube.cs:24`, `:106-113`, `YouTubePlayer.cs:228` |
 | "This YouTube link isn't valid." | yes | `MainWindow.YouTube.cs:75` |
 | "Resumed at *h:mm:ss* · Home restarts" (outside a screen; the web shows the same toast alone, see §12.1) | no | `MainWindow.Player.cs:54` |
@@ -641,7 +643,17 @@ After `closed`, `kicked` or `banned`, the web keeps the theatre's own message an
 | `update_required` | This version of Kino is too old for the theatre. Download the latest version. |
 | other | You left the screen ({reason}). |
 
-**In a screen:** non-fatal errors show the theatre's `message` exactly as sent, in lower case and with no full stop (§12.2).
+**In a screen (0.4.0, C-19.1):** non-fatal errors go through `ErrorText.Describe(code, message)`
+(`kino-enhanced-windows/src/Kino.Core/ErrorText.cs`; unit `ErrorTextTests`), also used for join refusals that carry a
+code (`FriendlyError`):
+
+| Code | Text |
+|---|---|
+| `rate_limited` | the theatre's message as a sentence (first letter upper-cased, a full stop added unless it ends in `.`, `!`, `?` or `)`), e.g. `Slow down a little.`; empty: `Too many attempts. Try again in a minute.` |
+| `forbidden` | `you don't have permission: <key>` → `You don't have permission to do that (<label>).` with the key's label from the permission catalogue (`Send GIFs`, `Seek`…), or without the brackets for a key Windows doesn't know; any other message as a sentence (`You are muted in this screen.`); empty: `You don't have permission to do that.` |
+| anything else | the message as a sentence, or the code when there is no message |
+
+Before 0.4.0 the message was shown exactly as sent, in lower case and with no full stop.
 
 ---
 
@@ -651,8 +663,8 @@ When the socket drops without a final rejection, playback continues on the last 
 
 | | Web | Windows |
 |---|---|---|
-| Own indicator | **"Reconnecting…"** in the warning colour, at the end of the top bar's screen line, after the theatre name (`ScreenView.tsx:520`, `styles.css:401-403`) | **"Reconnecting… (playback continues)"** in the top bar's status text, and **"Reconnecting…"** as the sync overlay's title. The next sync status update overwrites the overlay title (`MainWindow.xaml.cs:189-194`, `:328`) |
-| Cleared | when the welcome arrives | on `Reconnected`: the status text is emptied (`MainWindow.xaml.cs:195`, `:289-294`) |
+| Own indicator | **"Reconnecting…"** in the warning colour, at the end of the top bar's screen line, after the theatre name (`ScreenView.tsx:520`, `styles.css:401-403`) | 0.4.0 (C-19.3): **"Reconnecting…"** (`SystemFillColorCautionBrush` of the always-dark bar) at the end of the room pill, after the theatre name, with the pill's dot amber (`MainWindow.Chrome.cs:139-145`); **"Reconnecting… (playback continues)"** in the top bar's status text (`MainWindow.xaml.cs:296-301`); and the same line over the video in the sync overlay, shown even with the sync details off (title "Reconnecting…" with them on), set again on every sync tick so nothing overwrites it (`MainWindow.xaml.cs:338-345`). The overlay is a windowed popup over the video, and the pill is in the fullscreen top bar, so both show in fullscreen. Before 0.4.0 the overlay title was set once and the next tick overwrote it |
+| Cleared | when the welcome arrives | on `Reconnected` (and on the next tick for the overlay) (`MainWindow.xaml.cs:198-199`, `:296-301`) |
 | Others see | the viewer stays in the list with the detail "reconnecting…" (web `Viewers.tsx:180-183`; Windows `ViewerRow.cs:52`) for up to 60 s, then "{name} left" | the same |
 | Gave up | lobby message "The connection to the screen dropped and couldn't be restored within a minute." (`describeError`, `common.tsx:46`) | lobby message "The connection to the screen dropped and couldn't be restored within a minute." |
 

@@ -40,7 +40,7 @@ Citations are `repo/path:line`, with repos `kino-enhanced-windows`, `kino-enhanc
 ## 1. Subtitles
 
 Subtitles belong to one playlist item, never to the playlist. They work on local files and links; Kino offers none for
-YouTube items (web only; see [§11](#11-possible-bugs-and-windowsweb-inconsistencies) for Windows). Everything except a
+YouTube items (the web; Android; Windows from 0.4.0, where the Subtitles button is disabled for them). Everything except a
 shared file stays on the device.
 
 ### 1.1 Formats and parsing
@@ -110,7 +110,7 @@ is refused with "No subtitle lines found in {name}." (`Subtitles.tsx:44`). Shari
 | Source | Windows | Web |
 |---|---|---|
 | **Load a file…** | `FileOpenPicker`, starts in the Videos library, filter `.srt .vtt .ass .ssa` (`MainWindow.Subtitles.cs:171-182`). Becomes "Your file: {file name}" and is shown at once. Needs a loaded file ("Open a video first." otherwise). | Hidden `<input type="file" accept=".srt,.vtt,.ass,.ssa">` (`Subtitles.tsx:188-198`). Parsed at once; becomes "Your file: {name}" and is shown. |
-| **Same-named file next to the video** | Not offered by Kino. libmpv's default `sub-auto=exact` (Kino doesn't set it on the main player) loads `Film.srt` / `Film.en.srt` next to `Film.mkv` as an *external* track, which Kino's list leaves out (`MainWindow.Subtitles.cs:96`). The probe instance sets `sub-auto=no` (`Kino.Player/MediaProbe.cs:22`). | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:326-327`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:460`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:332-340`). Only for local items with a mapped file. Playing alone: a subtitle file dropped with the video and named after it is offered the same way (`soloPick`, `core/solo.ts:50-56`). |
+| **Same-named file next to the video** | From 0.4.0 (C-17.2): offered as "Next to the video: {name}" after the shared files and before "Your file", never turned on by itself: the main player sets `sub-auto=no` (`MpvPlayer.cs:62`; the probe instance already did, `MediaProbe.cs:22`). Windows can read the video's folder, so it looks there itself (top level, `.srt .vtt .ass .ssa`), with the web's name rule; an exact name wins over one with a language, then by name (`Kino.Core/Media/SubtitleFiles.cs`, unit `SubtitleTests`). Only for a local file that is loaded (in a screen: the current item's mapped file). Choosing it makes it "Your file: {name}" for that item, and the offer goes (`MainWindow.Subtitles.cs:103-108`, `:135-157`). Before 0.4.0 libmpv's default `sub-auto=exact` loaded it as an unlisted external track. | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:326-327`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:460`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:332-340`). Only for local items with a mapped file. Playing alone: a subtitle file dropped with the video and named after it is offered the same way (`soloPick`, `core/solo.ts:50-56`). |
 | **Embedded tracks** | Every non-external `sub` track from libmpv's `track-list`, as "In the file: {label}" (`MainWindow.Subtitles.cs:96-97`). Label = `title · LANG · codec` (empty parts skipped), or `Track {id}` (`MpvPlayer.cs:155-169`). | None: the web doesn't read text tracks from the file. |
 | **Shared by someone in the screen** | "Shared by {fromName}: {name}" for each shared file whose `itemId` is the current item (`MainWindow.Subtitles.cs:98-100`). | Same text (`Subtitles.tsx:151-161`). None when playing alone. |
 
@@ -240,7 +240,7 @@ Global (not per file), local only.
 | Colour | `#FFFFFF` | White `#FFFFFF`, Yellow `#FFE34D`, Cyan `#7FE8FF`, Green `#8CF08C`, Pink `#FF9EDB` | ComboBox "Colour" (labels) |
 | Size | 46 | 20–90 (libmpv `sub-font-size`, scaled to a 720-line video), step 1 | Slider "Size" |
 | Outline width | 3 | 0–8, step 0.5 | Slider "Outline" |
-| Outline colour | `#000000` | no control | — |
+| Outline colour | `#000000` | Black `#000000`, Dark grey `#404040`, Navy `#1A2A5A`, White `#FFFFFF`; anything not `#RRGGBB` → `#000000` (0.4.0, C-17.11, `SubtitleStyle.OutlineColours`) | ComboBox "Outline colour" (labels; disabled while the box is on) |
 | Background box | off | on/off (box instead of outline) | ToggleSwitch "Background box" |
 | Box opacity | 0.6 | 0–1, shown as 0–100 | Slider "Box opacity" |
 | Vertical position | 100 | 0 (top) – 100 (bottom of the picture) | Slider "Position (100 = bottom)" |
@@ -290,16 +290,16 @@ Stored as JSON `{ size, colour: "white"|"yellow", background }` under `kino.subS
 Opened from the Subtitles button in the bottom-right group ([[Reference-Player-Layout]]).
 
 **Windows** — a flyout, width 320, scrolls past 560 px height (`MainWindow.xaml:665-701`). Button tooltip
-"Subtitles: source, timing, look". Never disabled. In order:
+"Subtitles: source, timing, look". Disabled during YouTube items (0.4.0, C-17.13; accessible name `Subtitles (not for YouTube videos)`, and an open flyout closes; `MainWindow.YouTube.cs:39-42`): YouTube's captions are in its own controls (Audio menu). In order:
 
-1. Radio group header "Show": `Off` · `In the file: {label}` (each) · `Shared by {fromName}: {name}` (each, current item) · `Your file: {file name}`.
+1. Radio group header "Show": `Off` · `In the file: {label}` (each) · `Shared by {fromName}: {name}` (each, current item) · `Next to the video: {file name}` (0.4.0; hidden while that file is your file) · `Your file: {file name}`.
 2. Row: button "Load a file…" · check box "Also share with viewers" (only with `subtitles.share` and a current item).
 3. Button "Stop sharing this file" (only when the chosen shared file may be unshared), tooltip "Removes it for everyone; anyone showing it goes back to Off".
 4. Status line (hidden until used).
 5. "Only on this PC".
 6. Timing offset NumberBox.
 7. Row: Font · Colour.
-8. Size · Outline · Background box · Box opacity (enabled only while Background box is on, 2026-12-04) · Position (100 = bottom).
+8. Size · row: Outline · Outline colour (0.4.0; disabled while Background box is on) · Background box · Box opacity (enabled only while Background box is on, 2026-12-04) · Position (100 = bottom).
 
 The Windows Subtitles flyout starts with the title `Subtitles` and opens like Picture and sound: above its button, right-aligned, its height capped to the room above and scrolling ([[Reference-Player-Layout]] §8). The web card (`.subs-pop`) has the title `Subtitles` and a close icon button (`Close`); it closes on Esc or a press outside it and its button, and under 600 px it is a bottom sheet.
 
@@ -707,7 +707,15 @@ The same ring (`kino-enhanced-android/core/src/main/kotlin/me/sriharan/kino/core
   message `You have {current}.`, button "Download" opening the release page (`html_url`, else
   `https://github.com/Sriharan-S/kino-enhanced-windows/releases/latest`) (`MainWindow.xaml:364-369`). The version line
   becomes `Kino {current} · {new} available`.
-- **About:** none in the Windows client as of this code.
+- **About** (0.4.0, C-20.7, `MainWindow.About.cs`): `About` in the lobby's footer, after `Check for updates` (tooltip
+  `Version, licence, privacy and credits`). A `ContentDialog` `About Kino` (in the lobby, where the video window is
+  hidden; at most one dialog: not while the update dialog is open, and the update offer waits for it), scrolling past
+  440 px: `Kino for Windows, version {version}.`; `Free software under the GNU GPL, version 3 or later` (the repo's
+  `LICENSE`)`. Source: kino-enhanced-windows; theatres and docs: kino-enhanced. What's new` (`CHANGELOG.md`);
+  `Stays on this PC` (the web's text plus `where you left each video`); `Shared with the theatre and your screen` (the
+  web's); `Credits`: mpv and FFmpeg through libmpv (libmpv GPL v2 or later); .NET and the Windows App SDK (WinUI 3) and
+  Fluent System Icons by Microsoft (MIT); YouTube's own player in Microsoft Edge WebView2 and GIF search by GIPHY;
+  theatres on Cloudflare Workers. **Close**.
 
 ### 9.2 Web
 
@@ -758,16 +766,16 @@ says Windows observes only `paused-for-cache` for buffering (C-12.9).
 6. **§17.2** The system message is `{name} shared subtitles: {file} (for {item})`, not `{name} shared subtitles: {file}`.
    The theatre also limits 20 files per item and 100 per screen and file names to 120 characters; the spec doesn't say.
    Over-size uploads are refused with 400 (`bad_request`), not 413; the 413 is the clients' own pre-check.
-7. **§17.3** The web has no embedded option and adds "Next to the video"; Windows doesn't offer a same-named file by
+7. **§17.3** The web has no embedded option and adds "Next to the video" (Windows too from 0.4.0, looking in the video's folder itself). Before 0.4.0 Windows didn't offer a same-named file by
    name (libmpv may show it by itself). The choice is kept in memory only on both.
-8. **§17.4** Windows has no outline colour control; the web has only size, yellow/white and a background box (no
+8. **§17.4** Windows has an outline colour control from 0.4.0; the web has only size, yellow/white and a background box (no
    font, outline, opacity or position). The timing offset is per video file on Windows and per subtitle file name on
    the web (the master roadmap's C-17.10 says per subtitle file); its range is ±10 s on both.
 9. **§18a** The Windows text says "in this screen", but neither client clears the log between screens. "The same
    format" is not quite true: Windows lines start with a full UTC date and time, the web's with the UTC time only. The
    web's header names the bundle file, not the version.
 10. **§19b** Windows: the check runs 5 s after launch, can be turned off only in `settings.json`, and there is no About
-    page on Windows (C-20.7 asks for one).
+    page on Windows before 0.4.0 (C-20.7; [§9.1](#91-windows)).
 11. **§14.15 / labels** "Positive plays later" (both clients' texts): the engines put a positive offset *ahead* on
     the media timeline (`expected + offset`), which is what compensates a Bluetooth delay; "later" reads as the
     opposite.
@@ -778,14 +786,14 @@ says Windows observes only `paused-for-cache` for buffering (C-12.9).
 
 | # | What | Where |
 |---|---|---|
-| 1 | Windows: a same-named subtitle that libmpv auto-loads is external, so it isn't listed, and the Subtitles flyout shows "Off" while it is on screen. | `kino-enhanced-windows/src/Kino.App/MainWindow.Subtitles.cs:96,105-111` |
+| 1 | ~~Windows: a same-named subtitle that libmpv auto-loads is external, so it isn't listed, and the Subtitles flyout shows "Off" while it is on screen.~~ Fixed in 0.4.0: `sub-auto=no`, and the file is offered (C-17.2). | `MpvPlayer.cs:62` |
 | 2 | Windows: the shared-subtitle cache `%TEMP%\Kino\subs\<code>\<id>.<format>` is never cleared; a later screen that gets the same code would reuse an old file for the same id (`s1`, `s2`…). | `MainWindow.Subtitles.cs:71-77` |
 | 3 | Pan: Windows passes −1…1 straight to `video-pan-x/y` (a fraction of the whole picture; positive moves it right/down, so ±100% can push it largely off screen); the web moves by at most the overhang, and positive moves the picture left/up. Same slider, opposite direction and different reach. | `Kino.Player/MpvPlayer.cs:131-132`; `kino-enhanced-web/src/core/view.ts:78-80` |
 | 4 | Web: unticking "Remember for this file only" overwrites the device defaults with that file's settings. | `core/view.ts:104-109`, `ui/ScreenView.tsx:1225` |
 | 5 | Windows: "Reset to defaults" on a file with an override also wipes the global defaults (and the sync offset). | `MainWindow.Player.cs:123-130` |
 | 6 | Web: a pan set while zoomed stays saved when zoom returns to 100% and still applies in Fill (which has an overhang) with no slider shown. Windows zeroes pan at ≤ 100%. | `ui/ScreenView.tsx:1177`, `core/view.ts:78-80` |
 | 7 | Windows: subtitles aren't lifted above the fullscreen controls (the web lifts them 90 px). | `SubtitleStyle.cs:58`; `kino-enhanced-web/src/ui/styles.css:1170-1172` |
-| 8 | Windows: the Subtitles flyout (and its share box) stays usable on YouTube items (known, roadmap C-17.13). | `MainWindow.xaml:665-701` |
+| 8 | ~~Windows: the Subtitles flyout (and its share box) stays usable on YouTube items.~~ Fixed in 0.4.0 (C-17.13): the button is disabled for them. | `MainWindow.YouTube.cs:39-42` |
 | 9 | Web: ASS vector drawings (`{\p1}m 0 0 l …{\p0}`) show as text, since only the `{…}` tags are removed. | `core/subs.ts:79` |
 | 10 | ↑ unmutes on the web, not on Windows. | `ScreenView.tsx:395-398`; `MainWindow.Chrome.cs:545-547` |
 | 11 | Windows saves a volume change only with the next prefs write; after a crash with nothing playing it can be lost. | `MainWindow.Player.cs:151` |

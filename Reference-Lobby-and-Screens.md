@@ -107,7 +107,7 @@ and resume positions; the update state (`skippedVersion`, `lastVersion`) and the
 | Empty name at join/create | Joins as `Viewer` (not saved) (`MainWindow.xaml.cs:151-155`). | The name dialog opens first; the join or create continues after Save (`App.tsx:118-130`). | Rejected. |
 | Saved where | `prefs.json` in the profile folder, key `displayName` (`LocalPrefs.cs:21`, `:149`). Per profile. | `localStorage["kino.name"]` (`App.tsx:20`). **Not** per profile. | Stored per member per screen; updated on every `hello` and `name.set` (`screen.ts`). |
 | Saved when | When the name box loses focus, and at every join or create. Not saved when `--name` was given (`MainWindow.xaml.cs:63`, `:158-163`). | When the name dialog's Save is pressed (in the lobby or in a screen). | – |
-| When it applies | The name is read at join/create time. Changing it while in a screen does not rename you there; the reconnect logic keeps the name you joined with (`ScreenSession.cs:154`, `:199`). It applies at the next join. **To do (C-3.2):** rename in the screen with `name.set`, as the web does. | **In a screen (C-3.2, 2026-12-09):** on a theatre whose `welcome.features` lists `name.set`, your own row in the Viewers tab has `Change name…` (small ghost button, tooltip `Change your name`; `Viewers.tsx:194-198`). It opens the same name dialog. Save stores the name as usual and sends `name.set { name }` (`session.ts:595-601`); later `hello`s (reconnects) carry the new name. Without `name.set` the button isn't shown and a new name applies at the next join, as before. | `name.set` ([§2.1](#21-changing-the-name-in-a-screen-nameset)). |
+| When it applies | The name is read at join/create time. **In a screen (C-3.2, Windows 0.4.0):** on a theatre whose `welcome.features` lists `name.set` (`ScreenSession.Supports`), your own Viewers row has `Change name…` (a small link button, tooltip `Change your name`; `MainWindow.xaml:188`, `ViewerRow.RenameVisibility`). It opens the name form (below) in a windowed flyout (a dialog would sit under the video window). Save puts the name in the lobby's name box and saves it as above (not with `--name`), then sends `name.set` (`MainWindow.Viewers.cs:171-213`, `ScreenSession.SetNameAsync` `ScreenSession.cs:368-374`); later `hello`s (reconnects) carry it. Without `name.set` there is no button and a new name applies at the next join. | **In a screen (C-3.2, 2026-12-09):** on a theatre whose `welcome.features` lists `name.set`, your own row in the Viewers tab has `Change name…` (small ghost button, tooltip `Change your name`; `Viewers.tsx:194-198`). It opens the same name dialog. Save stores the name as usual and sends `name.set { name }` (`session.ts:595-601`); later `hello`s (reconnects) carry the new name. Without `name.set` the button isn't shown and a new name applies at the next join, as before. | `name.set` ([§2.1](#21-changing-the-name-in-a-screen-nameset)). |
 | Uniqueness | None. | None. | None. Identity is the token, not the name. |
 
 ### 2.1 Changing the name in a screen (`name.set`)
@@ -128,11 +128,18 @@ Theatre rules (`kino/theatre/src/screen.ts:432-451`, validation `protocol.ts` `n
 - Kept as they were: past chat messages (`name` is the name at the time), shared subtitles' `fromName`, a ready
   check's `by`, reactions already shown.
 
-**Windows and Android (to do):** show a way to change your name while in a screen only when `welcome.features`
+**Android (to do):** show a way to change your name while in a screen only when `welcome.features`
 contains `name.set`; send `{"type":"name.set","data":{"name":"<name>"}}`; keep the new name for later `hello`s
 (reconnects), and save it as the device's name. Texts as on the web: `Change name…` (tooltip `Change your name`) on
 your own row of the Viewers list, the name dialog as in the lobby. Errors arrive as `error` (`rate_limited`: show
 `Slow down a little.`).
+
+**Windows (0.4.0):** done as above. The name sent is cleaned as the theatre does (`ScreenSession.CleanName`,
+`ScreenSession.cs:355-362`: control characters dropped, runs of whitespace to one space, trimmed, cut to 32), and an
+unchanged name isn't sent. `rate_limited` shows as the toast `Slow down a little.` (`ErrorText.Describe`, see
+[[Reference-Chat-and-Notices]] §13.3). The form: title `Your name`, text `Shown to others in the screen. Up to 32
+characters.`, a box (placeholder `Name`, max 32, filled with the current name and selected), `Cancel` and `Save` (Save
+disabled while the trimmed text is empty); Enter saves. Live test `A_new_name_reaches_everyone_and_survives_a_reconnect`.
 
 **Web name dialog** (`App.tsx:414-438`): title `Your name`; text `Shown to others in the screen. Up to 32 characters.`;
 one input, placeholder `Name`, max length 32; buttons `Cancel` and `Save`. Save is disabled while the trimmed value is
@@ -195,12 +202,23 @@ or the exception message.
 
 Why-not texts:
 
-| Case | Windows text | Web text (`probeProblem`) |
+| Case | Windows text (`TheatreProbe.Problem`, `TheatreNetwork.cs:11-24`, Windows 0.4.0) | Web text (`probeProblem`) |
 |---|---|---|
-| No answer | `unavailable` (tooltip: the failure, e.g. `timed out`) | `unavailable (<failure>)`, or `unavailable` |
-| `minProtocol` above the client's | `unavailable` (tooltip: `ok`, see [§20](#20-known-bugs-and-inconsistencies)) | `needs a newer version of Kino (reload the page)` |
-| `protocol` below the client's | same as above | `out of date (runs an older protocol)` |
-| `status` not `ok` | `unavailable` (tooltip: the status) | `unavailable (<status>)` |
+| No answer | `unavailable (<failure>)`, or `unavailable` | `unavailable (<failure>)`, or `unavailable` |
+| `minProtocol` above the client's | `needs a newer version of Kino (check for updates)` (C-4.3) | `needs a newer version of Kino (reload the page)` |
+| `protocol` below the client's | `out of date (runs an older protocol)` | `out of date (runs an older protocol)` |
+| `status` not `ok` | `unavailable (<status>)` | `unavailable (<status>)` |
+
+Windows shows the text after the theatre's name in Create's theatre list (`<name> · <text>`, greyed out, tooltip
+`<name> can't be used right now: <text>.`; `MainWindow.Lobby.cs:145-166`), in the error if a picked theatre went bad
+(`<name> can't be used right now: <text>.`, `:182`), and on the lobby strip's badge (below). Before 0.4.0 Windows showed
+only `unavailable` (with `ok` as the tooltip for a protocol mismatch).
+
+**Lobby strip (C-4.4).** One badge per theatre. Windows (0.4.0, `LobbyView.Statuses`, `LobbyView.cs:39-55`;
+`MainWindow.Lobby.cs:219-247`): the problem from the theatre's last probe, else `unavailable (<failure>)` when its
+`/lobby` request failed; such a badge is at 50% opacity and reads `<name> · <problem>`, tooltip `<name> can't be used
+right now: <problem>.`; a healthy one reads `<name> · <ping> ms`. The strip is redrawn after every probe round
+(`MainWindow.Lobby.cs:115-136`). Web: the probe's `probeProblem`, else `unavailable (<lobby failure>)` (`Lobby.tsx:276-290`).
 
 **Fastest** = the usable probe with the lowest timed RTT; none if no probe is usable (`TheatreNetwork.cs:91-92`,
 `net.ts:255-257`).
@@ -210,7 +228,7 @@ Why-not texts:
 | Event | Windows | Web |
 |---|---|---|
 | App start / lobby first shown | Probe all once the list loads (`MainWindow.Lobby.cs:108-109`). | Probe all and fetch all lobbies every time the lobby mounts (also after leaving a screen) (`Lobby.tsx:56-62`). |
-| Lobby shown again | Lobby fetched; probe only if no ping is known yet (`MainWindow.Lobby.cs:70`, `:191`). | As above (mount). |
+| Lobby shown again | Probe, then lobby, each time the lobby page opens (it wasn't shown before; C-4.10, Windows 0.4.0, `MainWindow.Lobby.cs:48`, `:71`). Showing it while it is already shown (an error message) doesn't probe again. | As above (mount). |
 | Auto-refresh | Every 15 s while the lobby page is shown: lobby only, no probe (`MainWindow.Lobby.cs:18`, `:62-76`). Runs even when the window is minimised. | Every 15 s while `document.visibilityState === "visible"`: lobby only (`Lobby.tsx:19`, `:60`). |
 | Manual refresh | `Refresh` button: probe, then lobby. The button is disabled while a refresh runs; overlapping refreshes are skipped (`MainWindow.Lobby.cs:181-201`). | `↻` button: lobby and probe in parallel, no guard (`Lobby.tsx:218-227`). |
 | Before creating | If the last probe is older than 60 s, probe again first (`MainWindow.Lobby.cs:17`, `:167`). | No re-probe; the probes from lobby mount or the last `↻` are used. |
@@ -383,14 +401,18 @@ A private screen never shows it: the screen sends `null`, and `/lobby` blanks it
 (`index.ts:48`). The listing is updated when the current item changes (while the setting is on), when the setting
 changes, and when visibility changes. Older theatres leave the field out; treat absent as `null`.
 
-**Windows and Android (to do):** when a listing row has a non-empty `nowPlaying`, show `Now playing: <title>` on the
+**Android (to do):** when a listing row has a non-empty `nowPlaying`, show `Now playing: <title>` on the
 row (one line, ellipsis, the full title as tooltip or content description), and let the lobby search match it.
+
+**Windows (0.4.0):** `LobbyScreen.NowPlaying` (absent or `null` on older theatres); a row with a non-empty one shows a
+third line `Now playing: <title>` in the accent text colour, one line cut with an ellipsis, the whole title as its
+tooltip (`LobbyRow.NowPlaying`, `MainWindow.xaml` lobby template), and the search matches it (`LobbyView.cs:68`).
 
 **Merge:** rows from available theatres only; key `<theatreId>/<code>`; ping per [§3.3](#33-cadence).
 
 **Filter** (`LobbyView.cs:45-54`, `net.ts:331-343`): visibility (all/public/private), theatre, and search. Search is
-trimmed, case-insensitive, and matches if the name contains it, or the host name contains it, or the code equals it
-exactly. The web also matches when `nowPlaying` contains it (`net.ts:345`, 2026-12-09).
+trimmed, case-insensitive, and matches if the name contains it, or the host name contains it, or `nowPlaying` contains
+it (web `net.ts:345` since 2026-12-09, Windows 0.4.0), or the code equals it exactly.
 
 **Sort:**
 
@@ -635,12 +657,16 @@ How the clients use this:
   `LocalPrefs.MaxJoinedScreens`; `LocalPrefs.cs:85-102`). It adds the id, and saves the prefs, whenever a session is
   attached, after a join or a create (`MainWindow.xaml.cs:169-170`). For a remembered private screen it first joins
   without a password; if that fails with `wrong_password`, the refusal is not shown and the password prompt opens
-  ([§9.2](#92-private-screens-the-password-prompt); `MainWindow.Lobby.cs:350-353`, `:368-384`). The automatic reconnect
+  ([§9.2](#92-private-screens-the-password-prompt); `MainWindow.Lobby.cs:353-371`, `:384-400`). This is the same for a
+  join from a lobby row, a code or an invite: each resolves and then goes through `BeginJoinAsync` (C-6.8, checked
+  2026-12-09; live test `A_member_joins_a_private_screen_again_without_the_password`). Joining a screen you are already
+  in (the same `screenId` on the same theatre: the code you have may be an older one, §13) just shows it (Windows
+  0.4.0, `MainWindow.Lobby.cs:355-361`). The automatic reconnect
   also sends no password.
 
 ### 9.6 Join error texts
 
-| Code / case | Windows (`MainWindow.Lobby.cs:480-501`) | Web (`common.tsx:44-71`) |
+| Code / case | Windows (`MainWindow.Lobby.cs:497-508`, `FriendlyError`) | Web (`common.tsx:44-71`) |
 |---|---|---|
 | `wrong_password` | `Wrong password.` | `Wrong password.` (in the password dialog) |
 | `full` | `That screen is full.` | `This screen is full.` |
@@ -648,8 +674,8 @@ How the clients use this:
 | `closed` | `That screen has closed.` | `The screen has closed.` |
 | `not_found` | (HTTP 404 on resolve is "not found", [§9.1](#91-from-the-code-box)) | `That screen doesn't exist (any more).` |
 | `update_required` | `This version of Kino is too old for that theatre. Please update.` | `This theatre needs a newer version of Kino. Reload the page.` |
-| `rate_limited` | HTTP 429: `Too many attempts. Wait a few minutes and try again.`; in `hello`: the theatre's text | The theatre's text, else `Too many attempts. Try again in a minute.` |
-| `forbidden` | the theatre's text | the theatre's text, else `You don't have permission to do that.` |
+| `rate_limited` | HTTP 429: `Too many attempts. Wait a few minutes and try again.`; in `hello`: the theatre's text as a sentence (`ErrorText.Describe`, 0.4.0), else `Too many attempts. Try again in a minute.` | The theatre's text, else `Too many attempts. Try again in a minute.` |
+| `forbidden` | the theatre's text as a sentence; `you don't have permission: <key>` becomes `You don't have permission to do that (<label>).` (`ErrorText.Describe`, 0.4.0) | the theatre's text, else `You don't have permission to do that.` |
 | Network failure | `Couldn't reach the theatre. Check your connection and try again.` | `connection closed (<reason>)`, `couldn't connect` or `the theatre didn't answer` (raw) |
 | Other HTTP error | The theatre's message as a sentence (trimmed, first letter upper-cased, a full stop added unless it ends in `.`, `!`, `?` or `)`), e.g. `Private screens need a password (1-128 characters).` (`MainWindow.Lobby.cs:489`, `:493-500`). A body that isn't the theatre's error JSON: `Theatre returned <status>: <response body>` (raw) | the theatre's message |
 | Other | the exception message | the message |
@@ -758,7 +784,7 @@ that arrives before the theatre list has loaded waits for it (`LobbyViewModel.op
 | | Windows (`MainWindow.xaml:44-95`, `MainWindow.Chrome.cs:100-128`) | Web (`ScreenView.tsx:504-545`) |
 |---|---|---|
 | Title | Current item name, else `Kino` | Current item name, else `Nothing playing` |
-| Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot, screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`, only with `screen.invite`, since 2026-12-09; no tooltip otherwise), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
+| Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot (amber while reconnecting, 0.4.0), screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`; from 0.4.0 only with `screen.invite`, else `You are <role>`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`), then `Reconnecting…` (caution colour) while reconnecting (0.4.0, C-19.3). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`, only with `screen.invite`, since 2026-12-09; no tooltip otherwise), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
 | Viewer count | All listed viewers, **including** those in their reconnect grace | Connected viewers only |
 | Right side | Screen settings (icon only; shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video` (at least 150 wide, so the pill doesn't move), `Leave` (in a screen only) | Screen settings (icon only, title `Screen settings and diagnostics`, shown to everyone: read-only without permission), `Leave` (tonal) |
 
@@ -811,15 +837,22 @@ viewer (`disclose.ts:24-36`, `screen.ts:1314-1340`):
 
 **Every client:** show `Invite…`, the code, the links, the copy buttons, `New code` and the code in tooltips only when
 your own `permissions` contain `screen.invite`; close an open invite panel when you lose it. This check is the same on
-older theatres. **Windows and Android (to do):** Windows' `Invite & settings…` page keeps its settings part for everyone
+older theatres. **Android (to do):** Android's `Invite…` button is shown only with `screen.invite`.
+**Windows (0.4.0, `ScreenSession.CanInvite`):** the `Invite & settings…` page keeps its settings part for everyone
 but shows the `Invite` part (heading, code, link, copy buttons, `New code`) only with `screen.invite`; the room pill's
-tooltip leaves out `Screen code <CODE> · ` without it. Android's `Invite…` button is shown only with `screen.invite`.
+tooltip leaves out `Screen code <CODE> · ` without it (`MainWindow.Chrome.cs:125`); the Viewers panel's button reads
+`Screen settings…` without it (`MainWindow.Viewers.cs:37`); `Copy code`, `Copy invite link` and `New code` do nothing
+without it; the suggested diagnostics file name and its header say `screen` instead of the code. Losing the permission
+hides the part (and closes the `New code` menu) at once ([§13.1](#131-windows-invite-and-settings-page)). Live test
+`Only_invite_holders_get_a_new_code_and_the_others_still_reconnect`.
 
 ### 13.1 Windows invite and settings page
 
-Opened from `Invite & settings…` in the Viewers side panel (always present), or from the top bar `Screen settings`
+Opened from `Invite & settings…` (`Screen settings…` without `screen.invite`) in the Viewers side panel (always
+present), or from the top bar `Screen settings`
 (shown with `screen.settings` or `screen.invite`). Full page, 560 px wide max, scrolls
-(`MainWindow.xaml:476-526`, `MainWindow.Screen.cs:15-166`). Top to bottom:
+(`MainWindow.xaml:530-590`, `MainWindow.Screen.cs:15-185`). Top to bottom. Items 1-5 are the `Invite` part
+(`InvitePart`, `MainWindow.xaml:535`), shown only with `screen.invite` (`MainWindow.Screen.cs:54-63`):
 
 1. `Invite` heading.
 2. The code, Consolas 34, selectable.
@@ -843,6 +876,8 @@ Opened from `Invite & settings…` in the Viewers side panel (always present), o
 10. `Hide from lobby (join by code only)`, shown when Private.
 11. `Viewers' devices`: `Shown to everyone` / `Hidden`.
 12. `When an item ends`: `Play the next one` / `Stop`.
+12a. `Show what's playing in the lobby (public screens only)` (a check box), only where the theatre's `screen` has
+    `showNowPlaying` (feature `lobby.nowPlaying`, C-4.8, Windows 0.4.0; `MainWindow.Screen.cs:78`).
 13. `When someone is buffering`: `Wait for everyone` / `Keep playing`.
 14. `Save settings` (accent, only with permission) and `Done` (back to the video).
 15. `Diagnostics` heading; text `A text log of what this PC received, sent and did in this screen (no chat, no file
@@ -853,14 +888,16 @@ Without permission all fields are disabled. When a `screen` update arrives while
 change, a new code), the invite part is always redrawn, but the settings fields are refilled only if the form still
 shows the screen it was last filled from, or already shows the new values (after your own save). "Shows" means: the
 password box is empty, and the trimmed name, the Private toggle, max viewers (or an empty box), `Hide from lobby`
-(compared only when private), devices, auto-advance and buffering all match. Otherwise the unsaved edits are kept
+(compared only when private), devices, auto-advance, now playing (where offered) and buffering all match. Otherwise the
+unsaved edits are kept
 (`MainWindow.Screen.cs:72`, `:84-102`; `MainWindow.xaml.cs:187`).
 
 Save (`MainWindow.Screen.cs:112-134`): the name is trimmed; empty → `The screen needs a name.`. Turning a public screen
 private with no password → `Set a password to make the screen private.`. Max viewers is rounded and clamped to 2–25
 (empty keeps the current value). One `settings.update` carries only what changed: `name`; `visibility` (sent when the
 toggle changed or a password was typed); `password` (when private and non-empty); `hidden` (always sent while the
-toggle is Private); `maxViewers`; `showDevices`. Auto-advance and buffering policy go as separate `settings.update`
+toggle is Private); `maxViewers`; `showDevices`; `showNowPlaying` (only where offered, and only when changed).
+Auto-advance and buffering policy go as separate `settings.update`
 messages. The password box is cleared after Save. There is no "Saved" confirmation.
 
 ### 13.1a Android invite dialog
@@ -1015,8 +1052,12 @@ once the session is running. (Before 2026-12-08 every client ignored it, and the
 offline.)
 
 1. The client marks itself reconnecting:
-   - Windows top bar: `Reconnecting… (playback continues)`; the sync overlay title is set to `Reconnecting…` but the
-     next sync tick overwrites it;
+   - Windows (0.4.0, C-19.3): the top bar's status `Reconnecting… (playback continues)`, `Reconnecting…` (caution
+     colour) in the room pill with an amber dot (`MainWindow.Chrome.cs:139-143`, `MainWindow.xaml` `ReconnectingText`),
+     and the sync overlay's hint `Reconnecting… (playback continues)` shown even with the sync details off, kept on
+     every tick (`MainWindow.xaml.cs:338-345`); the overlay and the pill are over the video in fullscreen too. Before
+     0.4.0 the overlay title was set once and the
+     next sync tick overwrote it;
    - web top bar: `Reconnecting…` (warning colour).
 2. Playback continues on the last anchor; the engine keeps correcting locally. Status reports and periodic clock
    re-syncs are not sent. Commands sent meanwhile are dropped silently (sending needs an open socket).
@@ -1230,13 +1271,15 @@ Items where [[docs]] says something other than the code.
    doesn't count.
 7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". Resolved for the theatre and
    the web on 2026-12-09 (C-6.11): only holders get the current code and see the invite UI. A viewer without it still
-   has the code they connected with (they need it to reconnect), but never a newer one. Windows 0.3.0 and Android 0.3.3
+   has the code they connected with (they need it to reconnect), but never a newer one. Windows does the same from 0.4.0;
+   Android 0.3.3
    still show the invite UI to everyone, with the code they have.
 8. **§10.2 Listing fields.** "Currently playing title (optional, host setting)": the theatre and the web have it since
-   2026-12-09 (C-4.8, `showNowPlaying`, off by default, public screens only). Windows and Android don't show it yet.
+   2026-12-09 (C-4.8, `showNowPlaying`, off by default, public screens only), Windows from 0.4.0. Android doesn't show
+   it yet.
    Windows also shows the code in each row; the web does not.
-9. **§10.4 Ping.** The spec says ping is measured when the lobby opens. Windows re-measures on lobby open only if it has
-   no ping yet (and before creating if the last ping is older than 60 s). The web measures on every lobby mount.
+9. ~~**§10.4 Ping.**~~ Resolved in Windows 0.4.0: it pings each time the lobby page opens, as the spec and the web (and
+   before creating if the last ping is older than 60 s).
 10. ~~**§11 Web link**~~ Resolved 2026-12-09: the spec gives `https://kino.sriharan.me/join#<theatreId>/<code>`.
 11. ~~**§11 Brute-force protection**~~ Resolved 2026-12-09: the spec has both limits and says the owner and members
     are never asked.
@@ -1254,9 +1297,11 @@ Items where [[docs]] says something other than the code.
 
 Found by reading the code; none of these were reproduced by running the apps.
 
-1. **Windows incompatible-theatre text.** An incompatible theatre (protocol mismatch, status `ok`) shows tooltip `ok`.
-   Creating on it gives `<Name> is unavailable right now (ok).` (`MainWindow.Lobby.cs:151`, `:174`). The Windows
-   theatre strip shows such a theatre as available, because the strip reflects `/lobby` only.
+1. ~~**Windows incompatible-theatre text.**~~ Fixed in 0.4.0 (C-4.3, C-4.4): Create and the strip say why (`needs a
+   newer version of Kino (check for updates)`, [§3.2](#32-probes)), and the strip follows `/info` health. It was: an
+   incompatible theatre (protocol mismatch, status `ok`) showed tooltip `ok`.
+   Creating on it gave `<Name> is unavailable right now (ok).`, and the Windows
+   theatre strip showed such a theatre as available, because the strip reflected `/lobby` only.
 2. **Viewer count differs.** Windows counts viewers in their reconnect grace (`MainWindow.Chrome.cs:113`); the web
    counts connected viewers only (`kino-enhanced-web/src/ui/ScreenView.tsx:215`).
 3. **Web lobby row click on a screen that has gone** just refreshes the lobby silently (`kino-enhanced-web/src/ui/Lobby.tsx:97`);
@@ -1273,7 +1318,8 @@ Found by reading the code; none of these were reproduced by running the apps.
    Windows hides links for its `custom` theatre.
 8. **The `/join` page rejects upper-case theatre ids**, while both clients accept and lower-case them
    (`kino/directory/public/join.html:47`).
-9. **Windows `Reconnecting…` overlay title** is overwritten by the next sync tick, so only the top-bar text stays
+9. ~~**Windows `Reconnecting…` overlay title**~~ Fixed in 0.4.0 (C-19.3): the overlay keeps it on every tick, and the
+   room pill says it too. It was overwritten by the next sync tick, so only the top-bar text stayed
    visible (`MainWindow.xaml.cs:193`, `:328`).
 
 Fixed on 2026-12-03:

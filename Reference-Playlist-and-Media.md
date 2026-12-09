@@ -162,14 +162,15 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 
 ### 4.4 Links and YouTube
 
-**Windows** (`MainWindow.Playlist.cs:237-271`). **Add link…** (visible with `playlist.add_external`) shows an inline row under the list: a text box (placeholder `https://…/video.mp4`), **Add link** (accent) and **Cancel**. Enter in the box also adds.
+**Windows** (`MainWindow.Playlist.cs:246-292`). **Add link…** (visible with `playlist.add_external`) shows an inline row under the list: a text box (placeholder `https://…/video.mp4`), **Add link** (accent), **Open now** (0.4.0, C-13.10; tooltip `Play it now, after the current item`) and **Cancel**. Enter in the box adds; **Open now** acts only when clicked.
 
 1. Trim the text. It must parse as an absolute URI with scheme `http` or `https`; otherwise show the status `Enter a full https link: a YouTube video or a video file.` and keep the row open.
 2. Hide the row.
-3. If it is a YouTube link ([§14.1](#141-video-id-parsing)): look up the title ([§14.2](#142-title-lookup)), send `playlist.add` with `{kind:"youtube", name:title, duration:null, url:watch URL}`.
-4. Otherwise: `name` = the last path segment, URL-decoded, with `/` trimmed; if empty, the host name. Send `playlist.add` with `{kind:"url", name, duration:null, url}`. The length is filled in later by the host's player ([§13](#13-link-items)).
+3. If it is a YouTube link ([§14.1](#141-video-id-parsing)): look up the title ([§14.2](#142-title-lookup)); the item is `{kind:"youtube", name:title, duration:null, url:watch URL}`.
+4. Otherwise: `name` = the last path segment, URL-decoded, with `/` trimmed, cut to 200 characters (0.4.0); if empty, the host name. The item is `{kind:"url", name, duration:null, url}`. The length is filled in later by the host's player ([§13](#13-link-items)).
+5. **Open now** → `load` with the item (right after the current one, current, paused at 0; `ScreenSession.LoadAsync`); **Add link** → `playlist.add` at the end. Live test `Open_now_plays_a_link_or_a_YouTube_video_right_after_the_current_item`.
 
-There is no "Open now" for links on Windows, and items are always added at the end.
+Before 0.4.0 Windows had no "Open now" for links and always added them at the end.
 
 **Web** (`ScreenView.tsx:1623-1673`, `:467-474`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
 
@@ -531,20 +532,21 @@ Each client remembers where each file or link was left, on this device only.
 
 1. Ignore a non-finite position.
 2. If the length is known and `position ≥ length − 15` → delete the entry (finished).
-3. If `position < 10`: Windows deletes the entry; Web keeps whatever was saved before.
+3. If `position < 10`: keep whatever was saved before (Web; Windows from 0.4.0, before which it deleted the entry).
 4. Otherwise store it with the current time, then trim to 500.
 
 `ResumeAt` / `resumePosition` return the stored position only if it is ≥ 10 s.
 
 **When it is saved.**
 
-- Windows (`RememberPosition`, `MainWindow.Player.cs:201-208`): every 5 s, whenever a file or link is loaded in libmpv (`_viewKey` set) and libmpv is not paused, alone or in a screen. YouTube positions are not saved.
+- Windows (`RememberPosition`, `MainWindow.Player.cs:216-225`): every 5 s, whenever a file or link is loaded in libmpv (`_viewKey` set) and libmpv is not paused; in a screen only once the current item's own file is the one loaded (0.4.0). YouTube positions are not saved.
 - Web, alone (`SoloPlayer.save`, `kino-enhanced-web/src/player/solo.ts:125-130`): every 5 s while the `<video>` is not paused, once its key is known (a file's key needs its length, so from `loadedmetadata`); length = the `<video>`'s. Also once when the lobby is shown and when it is closed or handed to a screen, if it is playing then (`:98-103`, `:111-123`). YouTube can't play alone on the web.
 - Web, in a screen (`useResume`, `ScreenView.tsx:1242-1277`): every 5 s while the screen's anchor is playing and the current item is loaded here; length = the player's length, else the item's. YouTube items are saved too.
 
 **When it is used.**
 
-- Windows, alone: when the file finishes loading, seek to the stored position and toast `Resumed at {m:ss} · Home restarts` (`MainWindow.Player.cs:46-56`). Home seeks to 0. In a screen it is never applied or offered.
+- Windows, alone: when the file finishes loading, seek to the stored position and toast `Resumed at {m:ss} · Home restarts` (`MainWindow.Player.cs:46-56`). Home seeks to 0.
+- Windows, in a screen (0.4.0, C-13.21, the web's rule): never applied by itself. Offered when the current item (not YouTube) is loaded here, its file (`KeyFor(path)`) has a stored position, the viewer has `playback.seek`, they haven't answered the offer for this file in this screen, and the timeline's expected position is under 10 s (`LocalPrefs.ResumeOffer`, unit-tested). A sticky toast: `You were at {m:ss} last time.` · **Resume from {m:ss}** (accent; sends `seek` for everyone) · **Dismiss** ([[Reference-Chat-and-Notices]] §12.2). Re-checked on every sync tick (250 ms), so it goes once the item passes 10 s or the permission goes (`UpdateResumeOffer`, `MainWindow.Player.cs:227-262`). An item change clears it; leaving forgets the answers.
 - Web, alone: when the `<video>` has its metadata (`loadedmetadata`), the key is made (`soloKey`, `kino-enhanced-web/src/core/solo.ts:20-22`: `"{file name}|{round(length)}"` or the link, the same key as a screen item's, so a file left in a screen resumes alone and the other way round), and a stored position is applied unless it is within 15 s of the end (`soloResume`, `core/solo.ts:58-62`). The toast `Resumed at {m:ss} · Home restarts` shows for 5 s (`resumedNotice`, `core/solo.ts:65`; `kino-enhanced-web/src/player/solo.ts:133-143`; `kino-enhanced-web/src/ui/SoloView.tsx:95-101`). The time is `m:ss`, or `h:mm:ss` from an hour. Home seeks to 0.
 - Web, in a screen: never applied by itself. A bottom banner is offered when there is a stored position for the current item's key, the viewer has `playback.seek`, they haven't dismissed it for this key, the timeline's expected position is under 10 s, and no error is shown. Text: `You were at {m:ss} last time.` · **Resume from {m:ss}** (primary) · **✕** (`aria-label` `Dismiss`), in the `.bottom-banners` column (`ScreenView.tsx:621-631`). The condition is re-checked every second, so the offer disappears once the item passes 10 s. **Resume from** sends `seek` for everyone and hides the offer for this key.
 
@@ -652,7 +654,7 @@ libmpv runs with `hwdec=auto-safe` and log messages at level `warn` (`kino-enhan
 | Log line contains `Failed to initialize a decoder for codec '<x>'` | `This file uses the {x} codec, which Kino can't decode on this PC. Try another copy of the file.` |
 | Log line contains `Could not open codec` (any case) | `A codec in this file couldn't be opened. Try another copy of the file.` |
 
-A toast is sticky (stays until dismissed or the item changes) when its text starts with `Can't play` or contains `codec` (`kino-enhanced-windows/src/Kino.App/MainWindow.Toasts.cs:99-100`). Sticky toasts are cleared on every item change. Windows has no up-front format check.
+A toast is sticky (stays until dismissed or the item changes) when its text starts with `Can't play` or contains `codec` (`kino-enhanced-windows/src/Kino.App/MainWindow.Toasts.cs:150-152`). Sticky toasts are cleared on every item change. Windows has no up-front format check. A link that ends in an error shows the link texts instead ([§13](#13-link-items), 0.4.0).
 
 ### 12.5 Android codecs and playback errors
 
@@ -698,6 +700,8 @@ Sources: `kino-enhanced-android/core/.../media/PlaybackProblems.kt` (the rules, 
 | other ≥ 400 | `The link answered {status} {statusText}: it may be private, expired, or blocked on your network.` |
 | `Content-Type` starts with `text/html` | `That link is a web page, not a video file. Use a direct link to the video itself (for example one ending in .mp4 or .webm).` |
 | CORS refusal, network error, timeout | none |
+
+- **Why it failed (Windows, 0.4.0, C-14.11)**: `Can't play this file` for a link becomes the sticky toast `This link didn't play here. The server may refuse it (private, expired, or blocked on your network), it may be a web page rather than a video file, or the format isn't supported.`; then `LinkProbe.ExplainAsync` (`kino-enhanced-windows/src/Kino.Core/Media/LinkProbe.cs`, unit `LinkProbeTests`) asks the server, 5 s in all, following redirects: `HEAD`, or on 405/501 a `GET` with `Range: bytes=0-0`. Windows can read any answer (no CORS), so it adds one case: no answer at all (name lookup, refused connection, TLS) → `The link couldn't be reached (network error). Check the connection and try again.` The status texts and the web-page text are the web's (`{statusText}` is the reason phrase, left out when there is none, as over HTTP/2); a timeout keeps the first text. The answer replaces the first toast if the link is still the one loaded (`MainWindow.Toasts.cs:125-149`).
 
 - Resume positions for links are keyed by the URL on both clients.
 - **Android** (2026-12-08): libmpv (`loadfile`), as Windows. https is verified: FFmpeg has no system certificate store on Android, so the app ships Mozilla's CA bundle (curl's `cacert.pem` as an asset, pinned by its SHA-256 in `CaBundleTest`), copies it to `files/mpv/cacert.pem` when it differs and sets `tls-ca-file` and `tls-verify=yes` (mpv-android's way; `MpvPlayer.ensureCaBundle`). A link that ends in an error says the web's `This link didn't play here. The server may refuse it (private, expired, or blocked on your network), or it may be a web page rather than a video file.` (a file keeps `This file couldn't be played. Try another copy of it.`). No `HEAD` probe yet. Device test (CI emulator, `ScreenDeviceTest.online_links_play`): an https MP4 loads and plays within 30 s.

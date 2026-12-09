@@ -285,7 +285,7 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 | Field | Used for |
 |---|---|
 | `name` | Row title |
-| `device` | Platform icon (Web) or text (Windows); `null` when Show devices is off |
+| `device` | Platform icon (Web, Android, Windows 0.4.0); `null` when Show devices is off |
 | `isHost`, `actingHost`, `coHost` | Badges, ordering, rank |
 | `roles` | Custom role badges, rank |
 | `muted` | Chat-muted marker |
@@ -300,14 +300,15 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 
 1. `Viewers (N)`, where N counts every entry including reconnecting ones (`MainWindow.Viewers.cs:25`), shown as the side panel's title (`SideTitle`, `UpdateSideTitle`), not again inside the panel (2026-12-04).
 2. The list. Each row is a vertical stack with 6 px top and bottom padding:
-   - Line 1: an 8 px colour dot, the name in semibold (with ` (you)` appended for yourself), then a mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
+   - Line 1: an 8 px colour dot, the device icon (0.4.0, [§6.5](#65-device)), the name in semibold (with ` (you)` appended for yourself), then a mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
    - Line 2 (12 px, 85% opacity, wraps, hidden when empty): badges joined with ` · `.
    - Line 3 (12 px, 60% opacity): details joined with ` · `.
+   - Right of the lines, on your own row only and on theatres with `name.set`: `Change name…` (a small link button, tooltip `Change your name`; C-3.2, 0.4.0, [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
    - The whole row is at 50% opacity while reconnecting.
 3. `Away: <name> (co-host #n), …` (12 px, 70% opacity). It lists co-hosts on the co-host list who are not in the viewers list (that is, past their grace) and is hidden when there are none (`MainWindow.Viewers.cs:27-30`).
-4. A vertical stack of full-width buttons: `Invite & settings…` (always shown), `Ready check` (needs `screen.ready_check`), `Roles…` (needs `roles.manage`), `Close screen…` (host only, text in `SystemFillColorCriticalBrush`) (`MainWindow.Viewers.cs:32-34`).
+4. A vertical stack of full-width buttons: `Invite & settings…` (always shown; it reads `Screen settings…` without `screen.invite`, 0.4.0, C-6.11), `Ready check` (needs `screen.ready_check`), `Roles…` (needs `roles.manage`), `Close screen…` (host only, text in `SystemFillColorCriticalBrush`) (`MainWindow.Viewers.cs:35-39`).
 
-The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the Viewers tab. N counts all entries (`MainWindow.Chrome.cs:113-114`, `:143`). The screen name's tooltip is `Screen code <code> · you are the host | acting host | a co-host | a viewer` (`MainWindow.Chrome.cs:116-120`).
+The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the Viewers tab. N counts all entries (`MainWindow.Chrome.cs:113-114`, `:143`). The screen name's tooltip is `Screen code <code> · you are the host | acting host | a co-host | a viewer`; from 0.4.0 the code only with `screen.invite`, else `You are …` (`MainWindow.Chrome.cs:118-125`).
 
 **Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:728-756`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:731`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:215`, `:503-505`). The Viewers tab, top to bottom:
 
@@ -346,14 +347,18 @@ Windows row colour dot (`kino-enhanced-windows/src/Kino.App/ViewerRow.cs:46-49`)
 
 ### 6.5 Device
 
-| Value | Windows (text in line 3) | Web (icon, its `<title>` and aria-label) |
+| Value | Windows (0.4.0: icon before the name; its tooltip and accessible name) | Web (icon, its `<title>` and aria-label) |
 |---|---|---|
-| `windows` | `Windows` | Windows logo, `Windows` |
-| `linux` | `Linux` | Tux silhouette, `Linux` |
-| `android` | `Android` | Android robot, `Android` |
-| `web` | `Web` | Globe, `Web browser` |
+| `windows` | Windows logo, `Windows` | Windows logo, `Windows` |
+| `linux` | Tux silhouette, `Linux` | Tux silhouette, `Linux` |
+| `android` | Android robot (without the antennas, which the web strokes), `Android` | Android robot, `Android` |
+| `web` | Globe, `Web browser` | Globe, `Web browser` |
 
-Sources: `ViewerRow.cs:65`, `Viewers.tsx:20-44`. A Linux or Android client must send its own device value in `hello`.
+Windows draws the web's own 16 × 16 paths (converted to XAML path markup, `kino-enhanced-windows/src/Kino.App/DeviceIcons.cs`) at
+14 px in a `Viewbox` (`MainWindow.xaml` viewer template, `ViewerRow.DeviceGeometry`). A device value Windows doesn't
+know has no icon and is named in line 3 instead, capitalised (`Fridge`). Before 0.4.0 Windows showed the platform as
+text in line 3 (`Windows`, `Linux`, `Android`, `Web`). Sources: `ViewerRow.cs:38-44`, `:75`, `Viewers.tsx:20-44`. A Linux
+or Android client must send its own device value in `hello`.
 Android: the web's icons and names ([§14a](#14a-android-2026-12-08)).
 
 ### 6.6 Sync status text
@@ -469,7 +474,7 @@ These choices are never sent. The theatre and the other person do not know about
 
 The page has two columns: a 260 px list on the left and the editor on the right (scrolling, max 560 px).
 
-- **Left:** title `Roles`; a single-select list sorted by position descending; buttons `New role` (only with `roles.manage`) and `Done` (back to the video).
+- **Left:** title `Roles`; a single-select list sorted by position descending; buttons `New role` (only with `roles.manage`; from 0.4.0 disabled at 20 custom roles with the tooltip `A screen can have at most 20 roles` and the note `At most 20 roles.` under the buttons, C-8.2, `Permissions.CanAddRole`, `MainWindow.Roles.cs:60-64`; a Create with 20 already shows `A screen can have at most 20 roles.`) and `Done` (back to the video).
 - **List row:** a 10 px colour dot, the name in semibold, then a detail line (`ViewerRow.cs:90-95`):
   - Co-host: `Built-in · every permission · set by the host`
   - Viewer: `Built-in · everyone · N permissions`
@@ -618,7 +623,7 @@ A name lookup that fails uses `Someone` (`screen.ts:1044-1046`). Mute, unmute, o
 |---|---|---|
 | Display name | 1–32 characters after cleaning | theatre `protocol.ts:12`, both clients' inputs |
 | Role name | 1–32 characters after cleaning | theatre `protocol.ts:17`; inputs `MaxLength` 32 |
-| Custom roles per screen | 20 (built-ins not counted) | theatre `rbac.ts:35`, `screen.ts:601`; Web disables `＋ New role`; Windows does not check first |
+| Custom roles per screen | 20 (built-ins not counted) | theatre `rbac.ts:35`, `screen.ts:601`; Web disables `＋ New role`; Windows disables `New role` from 0.4.0 (`Permissions.MaxCustomRoles`) |
 | Custom role position | 1–899 (integer after rounding) | theatre `protocol.ts:418`, `:429` |
 | Permissions per list in a message | 64 entries (duplicates dropped; only 19 exist) | theatre `protocol.ts:276` |
 | Co-hosts | at most 25 ids per `cohosts.set` | theatre `protocol.ts:448` |
@@ -643,11 +648,11 @@ These are places where [[docs]] says one thing and the code does another.
 7. **Join check order.** §6.4 says protocol → ban → capacity → password. The code does protocol → ban → owner claim → password → capacity. The host also skips capacity, and existing members skip the password.
 8. **Acting host trigger.** §7.2 describes the takeover on host disconnect. The code applies it whenever the host is not connected, including when a co-host joins later. It happens at the moment of disconnect, not after the grace period. While acting, deny overrides on that co-host stop applying.
 9. **"Host returns" message** (§7.4) is posted only if someone was acting. With no co-host present there is no message.
-10. **`screen.invite`.** §8.1 says "View and regenerate". Since 2026-12-09 the theatre sends the current code only to holders, and the web shows the invite UI only to them (C-6.11). Windows 0.3.0 and Android 0.3.3 still show it to everyone (with the code that viewer has); only regeneration is gated there.
+10. **`screen.invite`.** §8.1 says "View and regenerate". Since 2026-12-09 the theatre sends the current code only to holders, and the web (and Windows from 0.4.0) shows the invite UI only to them (C-6.11). Android 0.3.3 still shows it to everyone (with the code that viewer has); only regeneration is gated there.
 11. **Kick keeps state.** §9 says only "can rejoin". The code keeps roles, overrides, mute and co-host place, and skips the password on rejoin. **Ban** also removes the target from the co-host list.
 12. **Mute is silent.** No system message is posted for a chat mute.
 13. **Limits missing from §22:** 20 custom roles, role name 1–32, max viewers cap 25 (minimum 2), 25 co-hosts, per-screen password limit of 30 per minute.
-14. **Device indicator.** §12 says an icon per platform. Windows shows the platform as text (`Windows`, `Linux`, `Android`, `Web`). Web shows icons.
+14. ~~**Device indicator.**~~ §12 says an icon per platform: the web, Android and Windows (0.4.0) show icons.
 15. **Sync status.** §12 lists five states. The code has six: `nofile` (`⛔ no file`) is added, and the mismatch label is `file differs`.
 16. **Co-host count.** §7.1 says "any number". The code allows at most 25.
 
@@ -659,7 +664,7 @@ These are places where [[docs]] says one thing and the code does another.
 | Viewer count | includes reconnecting viewers (header and top bar) | connected only (tab and top bar) |
 | Away co-hosts | one text line `Away: …` | a row each, with co-host menu items |
 | Self marker | ` (you)` suffix | `you` badge |
-| Device | text in the detail line | icon before the name |
+| Device | icon before the name (0.4.0; text before) | icon before the name |
 | Row colour | dot from host, co-host or top custom role colour | none; role badges carry dots |
 | Role badge order | position descending | assignment order |
 | Chat-muted marker | glyph `E74F` | `🔇` badge |

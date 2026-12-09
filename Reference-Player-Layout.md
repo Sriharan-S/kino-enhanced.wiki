@@ -813,7 +813,7 @@ z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.cs
 | | Windows | Web |
 |---|---|---|
 | Version | `VersionText` at the bottom of the lobby's right column: `Kino {version}`, or `Kino {version} · {new} available` (12, 55% opacity, top margin 8) (`MainWindow.xaml:410`, `kino-enhanced-windows/src/Kino.App/MainWindow.Updates.cs:11-22`). | In About. |
-| About | No About dialog. | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
+| About | 0.4.0 (C-20.7): `About` after `Check for updates` in the lobby opens the dialog `About Kino` ([[Reference-Subtitles-View-and-Storage]] §9.1, `MainWindow.About.cs`). | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
 | Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
 | Notice | `UpdateBar` InfoBar at the top of the lobby's right column: title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:334-350`, `styles.css:1233-1244`). Not inside the fullscreen stage, so not visible in fullscreen. |
 
@@ -853,6 +853,14 @@ Next and Previous disabled. Web (`bindSoloMediaSession`, `kino-enhanced-web/src/
 `seekbackward` (default 10 s) and `seekto` seek it, within its length; no `nexttrack` / `previoustrack`; the state
 follows the `<video>` (`playing` / `paused`). While the lobby is shown, nothing is bound. The display is kept awake
 while it plays, as in a screen (`useWakeLock`, `SoloView.tsx:116`).
+
+**Keeping the display on (C-12.11).** Windows (0.4.0): while something plays (in a screen: the screen's anchor is
+playing, a YouTube item too; alone: libmpv isn't paused), the UI thread holds `SetThreadExecutionState(ES_CONTINUOUS |
+ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)`, and releases it (`ES_CONTINUOUS`) when playback pauses, ends or the window
+closes. It is checked on the 200 ms chrome tick and Windows is called only on a change (`Kino.Core/Media/KeepAwake.cs`,
+unit `KeepAwakeTests`; `DisplayAwake.cs`; `MainWindow.Chrome.cs` `OnChromeTick`). libmpv's own `stop-screensaver` is
+off (`MpvPlayer.cs:61`), so Kino is the one owner. Before 0.4.0 Windows relied on libmpv's default (`yes`), which never
+covered YouTube items. Web: the Screen Wake Lock while playing.
 
 ---
 
@@ -1007,7 +1015,7 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | Personal offset storage | Per-file view settings. | One global value. |
 | System media controls | No seek actions, no artwork. | Seek actions and artwork. |
 | Update notice | In the lobby only. | Over every page. |
-| About | None. | Lobby footer dialog. |
+| About | Lobby footer dialog (0.4.0). | Lobby footer dialog. |
 
 Fixed on 2026-12-03 (no longer differences): toasts are at most 3 on both; in fullscreen both bring the bars back when
 the screen pauses; the web bars also stay while the Subtitles panel is open.

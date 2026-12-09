@@ -536,7 +536,7 @@ Not posted: chat-mute or unmute, subtitle unshare, settings changes, role create
 - Playing alone (outside a screen), the player has the same toast stack, timing and look (`kino-enhanced-web/src/ui/SoloView.tsx:74-78`, `:364-372`), with these toasts: "Resumed at *m:ss* · Home restarts" (*h:mm:ss* from an hour) when a saved position is applied, "Those aren't video or audio files." after a pick or drop with neither, and a subtitle file's read error ("Kino reads .srt, .vtt, .ass and .ssa subtitle files.", "No subtitle lines found in *name*.").
 - Each toast is removed after **5 s**. Adding one keeps the last 2 and adds the new one, so up to **3** show at once, as on Windows. The same text isn't merged.
 - None is sticky, and there is no dismiss button.
-- Look: panel background, 1 px border, radius 8 px, padding 8 × 12 px, 0.9rem, at most 320 px wide. They sit bottom right, above the chat pop-ups (§7.3).
+- Look: panel background, 1 px border, radius 8 px, padding 8 × 12 px, 0.9rem, at most 320 px wide. They sit bottom right; the chat pop-ups are at the bottom left (§7.3).
 
 Other web notices over the video are banners (`.banner`, top centre, or `.banner.bottom`, bottom centre 12 px up) from the player controller: "Reading *n* of *m*: *file*", "Reading *file*…", "There are no files on the playlist to match yet.", "Matched *n* of *m* items." (6 s). Also "⚠ Your file's length differs from the host's; it may not line up.", the resume offer and format warnings. Those are covered in [[Reference-Playlist-and-Media]] and [[Reference-Player-Layout]].
 

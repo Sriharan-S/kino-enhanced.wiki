@@ -773,7 +773,7 @@ Timing offset (±10 s in 100 ms steps, per subtitle file), font, size, colour, o
 | **GIFs** | Search uses **GIPHY** with Kino's own key: built into the Windows and Android apps from a repository secret, and for the web kept as a Cloudflare Worker secret behind the app's own `/api/gifs`. Nobody enters a key. **Only the GIF URL is sent** to the screen. The theatre accepts URLs only from allow-listed GIF media hosts (GIPHY, Tenor, KLIPY). A pasted GIF link works without a key. |
 | **System messages** | Joins, leaves, role changes, host handover, item changes, subtitle shares |
 | **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
-| **Pop-ups** | While the chat isn't in view (another tab, a closed panel, or fullscreen), others' messages and GIFs pop up over the bottom right of the video for a few seconds (at most 3), fullscreen included. Clicking one opens the chat. |
+| **Pop-ups** | While the chat isn't in view (another tab, a closed panel, or fullscreen), others' messages and GIFs pop up over the bottom left of the video for a few seconds (at most 3), fullscreen included. Clicking one opens the chat. |
 | **Mute or hide, only for you** | From the viewers list, a pop-up or a message, anyone can **mute** someone's pop-ups (their messages stay in the chat) or **hide** their chat (messages, GIFs and reactions not shown; the chat says how many are hidden). The viewers list marks them and undoes it. Kept on the device per screen and never sent: unlike a moderator's chat-mute, the person isn't affected. |
 
 ---

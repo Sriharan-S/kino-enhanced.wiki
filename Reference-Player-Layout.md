@@ -627,8 +627,8 @@ fullscreen bar while it shows, and 0 otherwise.
 | Sync overlay / readout | Top left: x 16, y 16 + top inset. | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
-| Toasts | Bottom centre, lifted above the chat pop-ups when they would overlap. | Bottom right, in `.corner-stack` above the chat pop-ups. | [[Reference-Chat-and-Notices]] |
-| Chat pop-ups | Bottom right: 16 from the right and the bottom (+ bottom inset). | Bottom right, under the toasts in `.corner-stack`, 12 px from the right and bottom. Pushed up 96 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
+| Toasts | Bottom centre; with chat pop-ups showing, to the right of them. | Bottom right, in `.corner-stack`. | [[Reference-Chat-and-Notices]] |
+| Chat pop-ups | Bottom left (the owner's design, 2026-12-08): 16 from the left and the bottom (+ the fullscreen bottom bar while it shows) (`LayoutChatPops`). | Bottom left: `.chat-pops` at 16 px from the left and bottom; up 120 px while fullscreen bars show. Android: bottom left too. | [[Reference-Chat-and-Notices]] |
 | Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across; 108 px above it while fullscreen bars show. Not moved for pop-ups. | [[Reference-Chat-and-Notices]] |
 | Bottom banners (web) | n/a | One centred column `.bottom-banners`, 12 px from the bottom, gap 6 px, so several stack instead of overlapping. Top to bottom (DOM order): controller notice, resume offer, format warning, length mismatch. Hidden when empty. The whole column is pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
 | Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay, shown even with the sync details off) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
@@ -1045,7 +1045,7 @@ Fixed on 2026-12-03:
 - Web floating reactions under the fullscreen bottom bar: lifted to 108 px while the bars show (§14.2).
 - Windows sync overlay title showed enum names: it now names the zone in words (§14.3).
 - Windows chat pop-ups in fullscreen with the side panel open on Chat: none show now (`MainWindow.Chat.cs:242`).
-- Comments saying "bottom left" for chat pop-ups: both now say bottom right.
+- Chat pop-ups moved to the bottom left on every client (2026-12-08, the owner's design; [[Reference-Chat-and-Notices#73-placement-bottom-left]]).
 
 Could not be determined from the code:
 

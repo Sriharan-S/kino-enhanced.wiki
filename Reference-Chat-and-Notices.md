@@ -720,8 +720,10 @@ rules and limits as Windows and the web, with these Android specifics:
   decode, a picked file whose length differs from the host's) stays until **Dismiss** or until another item becomes
   current; at most **3** (a 4th removes the oldest); the same text again replaces the old one and restarts its time;
   all are cleared on leaving. Every theatre `error` in the screen that doesn't end it (all but `closed`, `kicked`,
-  `banned`, `full`, `wrong_password`, `update_required`) is a timed notice, as a sentence (`You don't have
-  permission: playback.seek.`); the chat's red line and an open page's error line show as well (the web shows its toast
+  `banned`, `full`, `wrong_password`, `update_required`) is a timed notice in plain words (0.4.1, C-19.1: `core/.../ErrorText.kt`, a port of Windows'
+  `ErrorText.Describe`, §13.3): `rate_limited` reads `Slow down a little.` (name changes, chat, reactions), a missing
+  permission is named (`You don't have permission to do that (Seek).`), anything else is the theatre's message as a
+  sentence; the chat's red line and an open page's error line show as well (the web shows its toast
   as well as the in-chat notice). The other notices: adding and matching files (`Matched n of m items.`, `Already on
   the playlist.`, `Added n; k already on the playlist.`, `No media files in that folder.`), a failed add or link,
   diagnostics saved or not. Work in progress (`Reading i of n: <file>`, `Looking up the YouTube video…`) is a line of

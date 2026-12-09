@@ -128,11 +128,16 @@ Theatre rules (`kino/theatre/src/screen.ts:432-451`, validation `protocol.ts` `n
 - Kept as they were: past chat messages (`name` is the name at the time), shared subtitles' `fromName`, a ready
   check's `by`, reactions already shown.
 
-**Android (to do):** show a way to change your name while in a screen only when `welcome.features`
-contains `name.set`; send `{"type":"name.set","data":{"name":"<name>"}}`; keep the new name for later `hello`s
-(reconnects), and save it as the device's name. Texts as on the web: `Change name…` (tooltip `Change your name`) on
-your own row of the Viewers list, the name dialog as in the lobby. Errors arrive as `error` (`rate_limited`: show
-`Slow down a little.`).
+**Android (0.4.1):** on a theatre whose `welcome.features` lists `name.set` (`ScreenSession.supports`,
+`ScreenUiState.canRename`), your own row in the Viewers tab has `Change name…` (a text button, long-press tooltip
+`Change your name`; `ui/screen/PeopleUi.kt` `RenameButton`). It opens the lobby's name dialog (`Your name`,
+`Shown to others in the screen. Up to 32 characters.`, `Save` / `Cancel`; `ui/lobby/LobbyDialogs.kt` `NameDialog`).
+Save cleans the name as the theatre does (`ScreenSession.cleanName`: control characters dropped, runs of white space
+including JavaScript's Unicode spaces made one space, trimmed, cut to 32 without splitting a surrogate pair, trimmed
+again), saves it as this profile's name (`LocalPrefs.displayName`, which cleans the same way; the lobby reads it again
+when it is shown) and sends `name.set` (`ScreenController.rename`, `ScreenSession.setName`; an unchanged name isn't
+sent). Later `hello`s (reconnects) carry it. `rate_limited` shows as the notice `Slow down a little.`
+(`core/.../ErrorText.kt`, as Windows). Without `name.set` there is no button and a new name applies at the next join.
 
 **Windows (0.4.0):** done as above. The name sent is cleaned as the theatre does (`ScreenSession.CleanName`,
 `ScreenSession.cs:355-362`: control characters dropped, runs of whitespace to one space, trimmed, cut to 32), and an
@@ -401,8 +406,10 @@ A private screen never shows it: the screen sends `null`, and `/lobby` blanks it
 (`index.ts:48`). The listing is updated when the current item changes (while the setting is on), when the setting
 changes, and when visibility changes. Older theatres leave the field out; treat absent as `null`.
 
-**Android (to do):** when a listing row has a non-empty `nowPlaying`, show `Now playing: <title>` on the
-row (one line, ellipsis, the full title as tooltip or content description), and let the lobby search match it.
+**Android (0.4.1):** `LobbyScreen.nowPlaying` (absent or `null` on older theatres). A row with a non-empty one shows a
+third line `Now playing: <title>` in `primary`, Body Medium, one line cut with an ellipsis; TalkBack reads the whole
+title (`ui/lobby/LobbyScreen.kt` `ScreenRow`, `LobbyEntry.nowPlaying`), and the search matches it
+(`core/.../lobby/LobbyView.kt`).
 
 **Windows (0.4.0):** `LobbyScreen.NowPlaying` (absent or `null` on older theatres); a row with a non-empty one shows a
 third line `Now playing: <title>` in the accent text colour, one line cut with an ellipsis, the whole title as its
@@ -837,7 +844,12 @@ viewer (`disclose.ts:24-36`, `screen.ts:1314-1340`):
 
 **Every client:** show `Invite…`, the code, the links, the copy buttons, `New code` and the code in tooltips only when
 your own `permissions` contain `screen.invite`; close an open invite panel when you lose it. This check is the same on
-older theatres. **Android (to do):** Android's `Invite…` button is shown only with `screen.invite`.
+older theatres. **Android (0.4.1):** `Invite…` on the Viewers tab and the settings page's `Screen code` group (the code
+and `New code…`) only with `screen.invite` (`PeopleUi.kt`, `SettingsUi.kt`); losing it closes the invite dialog and
+the New code confirmation at once (`ScreenRoute.kt`, `SettingsUi.kt`). Saved diagnostics say `screen` instead of the
+code without it (`DiagReport.codeFor`), the media notification names the screen, never the code. `screen.code` is still
+used to reconnect and for subtitles, and an invite to the screen you're in is recognised by the screen's id, not its
+code (`SessionStarter.isIn`, `LobbyViewModel.beginJoin`): you stay in it.
 **Windows (0.4.0, `ScreenSession.CanInvite`):** the `Invite & settings…` page keeps its settings part for everyone
 but shows the `Invite` part (heading, code, link, copy buttons, `New code`) only with `screen.invite`; the room pill's
 tooltip leaves out `Screen code <CODE> · ` without it (`MainWindow.Chrome.cs:125`); the Viewers panel's button reads
@@ -943,7 +955,7 @@ Opened from the top bar's gear `Screen settings` (title `Screen settings and dia
 7. `Play the next item when one ends`.
 7a. `Show what's playing in the lobby (public screens only)` (C-4.8, 2026-12-09), shown only when the screen info
     has `showNowPlaying` (theatres with `lobby.nowPlaying`); off by default. Sent as `showNowPlaying` only when it
-    changed (`Settings.tsx:31-52`, `:166-172`).
+    changed (`Settings.tsx:31-52`, `:166-172`; Android 0.4.1: a switch, `SettingsUi.kt`, `People.settingsChange`).
 8. `When someone is buffering`: radios `Keep playing (they catch up)` and `Wait for everyone`.
 9. Message line.
 10. `Diagnostics`: text `A log of what this device received, sent and did with the video, for reporting a sync
@@ -1188,9 +1200,13 @@ checksum or signature checked before anything runs).
 - **Source:** GitHub releases of `Sriharan-S/kino-enhanced-android` (`releases/latest`, `User-Agent: Kino/<version>`);
   the version is the app's `versionName` (`kinoVersion` in `gradle.properties`). Only that repository's
   `/releases/download/` links are trusted; the file must match `SHA256SUMS.txt`.
+- **Links for people (0.4.1):** never github.com. Every button that sends someone to a page (`Open download page`,
+  `Get Kino`, `What's new` without notes) opens Kino's download page, `https://kino.sriharan.me/download#android`
+  (`Updates.DOWNLOAD_PAGE`); kino.sriharan.me has no release-notes page, so the notes are shown in Kino itself. The
+  app still talks to GitHub's API and downloads the APK from the release (as before), but never opens a GitHub page.
 - **Which file:** `Kino-<version>-<abi>.apk` for the first entry of `Build.SUPPORTED_ABIS` the release carries
-  (arm64-v8a, armeabi-v7a, x86_64, x86). None: `This release has no file for this device; download it from the release
-  page.`
+  (arm64-v8a, armeabi-v7a, x86_64, x86). None: `This release has no file for this device; download it from Kino's
+  download page.` with `Open download page` instead of `Update now`.
 - **When:** 5 s after start and every 6 h while Kino runs; failed automatic checks are silent. The dialog is offered only
   while the lobby is shown (never in a screen or over a join), once per version per launch, never for a skipped
   version. The lobby card `Kino <v> is available` / `You have <current>.` / `Update`; the footer `Kino <current>` (with
@@ -1205,9 +1221,15 @@ checksum or signature checked before anything runs).
   `PackageInstaller` session (`REQUEST_INSTALL_PACKAGES`) committed to the non-exported `.update.UpdateReceiver`,
   which starts Android's confirmation: `Confirm the update when Android asks. Kino closes while it installs; open it
   again afterwards.` (Android doesn't restart the app.) Failures say why (`There isn't enough free space…`,
-  `…it may be signed differently (as test builds are).`, `The update doesn't work on this device.`, …) with
-  `Open release page`. Windows' download error texts are kept word for word.
-- **After an update:** `Kino updated to <v>` / `You had <old>.` / `What's new` once (not on a first run).
+  `…it may be signed differently (as test builds are).`, `The update doesn't work on this device.`, …), then
+  `You can also download the new version from Kino's download page.`, with `Open download page` and `Close`
+  (0.4.1; it was `Open release page`, a GitHub page). Windows' download error texts are kept word for word.
+- **After an update:** `Kino updated to <v>` / `You had <old>.` / `What's new` once (not on a first run). Since 0.4.1
+  `What's new` shows this version's release notes in Kino: the release of tag `v<version>` is fetched once at start
+  (`api.github.com/repos/…/releases/tags/v<version>`, `Updates.release`), its notes made plain text as in the update
+  dialog, and the dialog `What's new in Kino <v>` shows them (selectable, 360 dp scroll, `Close`;
+  `UpdateDialog.Notes`, `UpdateController.whatsNew`). Without notes (no answer, none written) it opens the download
+  page instead.
 - **Stored:** SharedPreferences `kino`, keys `skippedVersion` and `lastVersion` (shared by every profile). No
   `checkForUpdates` switch.
 - **`update_required`** (C-19.5, 2026-12-09; `UpdateController.updateRequired`, called by `LobbyViewModel` when a join
@@ -1271,12 +1293,10 @@ Items where [[docs]] says something other than the code.
    doesn't count.
 7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". Resolved for the theatre and
    the web on 2026-12-09 (C-6.11): only holders get the current code and see the invite UI. A viewer without it still
-   has the code they connected with (they need it to reconnect), but never a newer one. Windows does the same from 0.4.0;
-   Android 0.3.3
-   still show the invite UI to everyone, with the code they have.
+   has the code they connected with (they need it to reconnect), but never a newer one. Windows does the same from 0.4.0,
+   Android from 0.4.1.
 8. **§10.2 Listing fields.** "Currently playing title (optional, host setting)": the theatre and the web have it since
-   2026-12-09 (C-4.8, `showNowPlaying`, off by default, public screens only), Windows from 0.4.0. Android doesn't show
-   it yet.
+   2026-12-09 (C-4.8, `showNowPlaying`, off by default, public screens only), Windows from 0.4.0, Android from 0.4.1.
    Windows also shows the code in each row; the web does not.
 9. ~~**§10.4 Ping.**~~ Resolved in Windows 0.4.0: it pings each time the lobby page opens, as the spec and the web (and
    before creating if the last ping is older than 60 s).

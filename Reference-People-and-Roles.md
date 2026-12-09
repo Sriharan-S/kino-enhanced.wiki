@@ -648,7 +648,7 @@ These are places where [[docs]] says one thing and the code does another.
 7. **Join check order.** §6.4 says protocol → ban → capacity → password. The code does protocol → ban → owner claim → password → capacity. The host also skips capacity, and existing members skip the password.
 8. **Acting host trigger.** §7.2 describes the takeover on host disconnect. The code applies it whenever the host is not connected, including when a co-host joins later. It happens at the moment of disconnect, not after the grace period. While acting, deny overrides on that co-host stop applying.
 9. **"Host returns" message** (§7.4) is posted only if someone was acting. With no co-host present there is no message.
-10. **`screen.invite`.** §8.1 says "View and regenerate". Since 2026-12-09 the theatre sends the current code only to holders, and the web (and Windows from 0.4.0) shows the invite UI only to them (C-6.11). Android 0.3.3 still shows it to everyone (with the code that viewer has); only regeneration is gated there.
+10. **`screen.invite`.** §8.1 says "View and regenerate". Since 2026-12-09 the theatre sends the current code only to holders, and the web (and Windows from 0.4.0, Android from 0.4.1) shows the invite UI only to them (C-6.11).
 11. **Kick keeps state.** §9 says only "can rejoin". The code keeps roles, overrides, mute and co-host place, and skips the password on rejoin. **Ban** also removes the target from the co-host list.
 12. **Mute is silent.** No system message is posted for a chat mute.
 13. **Limits missing from §22:** 20 custom roles, role name 1–32, max viewers cap 25 (minimum 2), 25 co-hosts, per-screen password limit of 30 per minute.
@@ -689,7 +689,8 @@ These are places where [[docs]] says one thing and the code does another.
 `kino-enhanced-android/app/.../ui/screen/PeopleUi.kt`, `RolesUi.kt`, `SettingsUi.kt`, `Banners.kt`, `PeopleRoute.kt`;
 rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overrides, the ready tally).
 
-- **Viewers tab:** Invite… (**to do, C-6.11:** only with `screen.invite`), Ready check (with `screen.ready_check`, off while a check is open), Roles (with
+- **Viewers tab:** Invite… (only with `screen.invite`, C-6.11, 0.4.1: `PeopleUi.kt` `PeopleList`; the invite dialog
+  closes at once when the permission goes, `ScreenRoute.kt`), Ready check (with `screen.ready_check`, off while a check is open), Roles (with
   `roles.manage` or `roles.assign`). Order as Windows (rank, co-host place, name); the count includes reconnecting
   viewers (as Windows). Row: a colour dot (host: primary; co-host or acting host: the Co-host role's colour; else the
   top custom role's; else outline), the name, a chat-muted icon, badges (you, host, acting host, co-host #n, custom
@@ -699,6 +700,9 @@ rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overr
   globe; `ui/DeviceIcons.kt`), its accessible name and long-press tooltip `Windows` / `Linux` / `Android` /
   `Web browser` (`People.deviceLabel`); a device value Kino doesn't know has no icon and is named in line 2 instead
   (`· Fridge`); none at all with Show devices off. Reconnecting viewers: `reconnecting…` at 50% opacity. Away co-hosts: `Away: <name>` (a menu for the host only).
+  Your own row, on theatres whose `welcome.features` lists `name.set` (C-3.2, 0.4.1): `Change name…` (a text
+  button right of the lines, long-press tooltip `Change your name`; `PeopleUi.kt` `RenameButton`), which opens the
+  lobby's name dialog (`LobbyDialogs.kt` `NameDialog`; [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
 - **Per-viewer sheet** (a bottom sheet): host items, Roles, Permissions…, moderation, then `Only for you` (mute
   pop-ups, hide chat). The web's labels (`Make co-host`, `Move up (takes over sooner)`, `Make host…`, `Chat-mute`,
   `Kick`, `Ban…`) and confirmations (Ban, Make host); Kick asks nothing; Make host only for connected viewers (web).
@@ -706,7 +710,11 @@ rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overr
   error-colour confirm. Settings open from the gear in the top line (`Screen settings`), for everyone (read-only
   without `screen.settings`); one `settings.update` with only what changed, auto-advance and buffering policy
   separately (as Windows); New code (with `screen.invite`) and Close screen (host) ask first. A theatre refusal within
-  4 s of such an action shows in the open page and as a notice.
+  4 s of such an action shows in the open page and as a notice. The `Screen code` group (the code and `New code…`)
+  only with `screen.invite` (C-6.11, 0.4.1; its confirmation closes when the permission goes; `SettingsUi.kt`).
+  `Show what's playing in the lobby (public screens only)` after `Play the next item when one ends`, only where the
+  screen info has `showNowPlaying` (C-4.8, 0.4.1; `People.SettingsDraft.showNowPlaying`, sent in `settings.update`
+  only when it changed).
 - **Banners** at the top centre of the video (8 dp in portrait, 72 dp in fullscreen): the ready check (`<by> asks:
   ready?`, `n of m ready · s s`, the countdown from the theatre's clock, 4 times a second; the result for 5 s, only for
   a check this view saw open) and the hold (`Waiting for A, B…` with `Resume anyway` with `playback.toggle`).

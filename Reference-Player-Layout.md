@@ -302,10 +302,10 @@ seek range in `.seek-wrap` (flex 1), duration `.time.mono.muted` (label `Duratio
   item, or with unknown duration. While dragging, the elapsed label shows the drag value; the seek is sent on
   pointer-up or key-up. `aria-valuetext` is `"{elapsed} of {duration}"`.
 - Time format `hh:mm:ss`, same rule as Windows (`kino-enhanced-web/src/ui/common.tsx:28`).
-- **No chapter marks** on the web.
+- **Chapter marks** (since 2026-12-09, C-12.12): Windows' rule, for local files whose chapters Kino can read itself (browsers don't expose them): Matroska `Chapters` (the default edition, else the first; hidden chapters left out; `core/mkv.ts`) and MP4's Nero `chpl` box in `moov/udta` (100 ns units; `core/chapters.ts` `parseChpl`). One 2 × 10 px mark per chapter (`.chapter-mark`, `--md-sys-color-on-surface` at 78%, so it shows in both themes) at the thumb's position for its start, none at t ≤ 0.5 s or within 0.5 s of the end; no pointer events. None for links and YouTube. Unit `test/chapters.test.ts`; the browser test's MKV has chapters.
 - Hover preview `.seek-preview`: 6 px above the bar (`bottom: calc(100% + 6px)`), centred on the thumb
   (`translateX(-50%)`), padding 2 px 6 px, radius 6, background `rgb(10 12 24 / 0.9)`, white, 0.8rem, z-index 8,
-  no pointer events. Same priority as Windows (drag, then hover, then focus). Time only, no chapter. Not clamped at
+  no pointer events. Same priority as Windows (drag, then hover, then focus). Text `hh:mm:ss`, or `hh:mm:ss · {chapter title}` in a titled chapter (since 2026-12-09, `previewText`). Not clamped at
   the edges (`styles.css:612-624`). Thumb inset 16 px:
   `clamp((x − 8) / (width − 16), 0, 1) × duration` (`kino-enhanced-web/src/core/media.ts:170-186`).
 
@@ -556,6 +556,8 @@ them back and keeps them.
 | With YouTube's controls on | The view takes the mouse, so Kino's click and double-click do not fire over it. | The iframe takes the mouse; same effect. |
 
 ---
+
+**Web, touch** (since 2026-12-09, C-12.8; `kino-enhanced-web/src/core/taps.ts`, `src/ui/videoTaps.ts`). Android's rule, from pointer events of type `touch` or `pen` on the picture (the same targets as the mouse click): one tap plays or pauses for everyone (with `playback.toggle` and an item; alone, the local player) once no second tap follows within **300 ms** (`DOUBLE_TAP_MS`); a second finger down within that time holds the first tap until it lifts. A double tap (the second within 48 px of the first) toggles fullscreen and doesn't play or pause. Not a tap: a finger that moves more than 16 px, stays down over 500 ms, is joined by a second finger (a pinch), or that the browser takes over (`pointercancel`). In fullscreen a tap that went down while the bars were hidden only brings them back. The `click` and `dblclick` a tap makes are ignored by the mouse handlers (their `pointerType`, else within 800 ms of a touch), so the mouse is unchanged. The picture box has `touch-action: manipulation` (no double-tap zoom). Alone, double tap is fullscreen too (the web's player alone has a fullscreen button). Unit `test/taps.test.ts`; browser test with Chrome's touch input.
 
 **Android** (`ui/screen/ScreenUi.kt` `videoTaps`, 2026-12-08). One tap on the video plays or pauses for everyone (with `playback.toggle` and an item) once no second tap follows (Compose's double-tap timeout, 300 ms as Windows); a double tap toggles fullscreen and doesn't play or pause. Buttons, banners and overlays over the video keep their taps. In fullscreen a tap while the bars are hidden only brings them back; while they show it is the same tap. Over a YouTube item the layer above the WebView passes the taps to the video area (unless YouTube's controls are on). Alone, a tap plays or pauses the local player (no double tap: the player alone has no fullscreen button).
 
@@ -999,7 +1001,7 @@ orchid `#C331D8`, coral `#D86B75`, Material TonalSpot). The web reads them as Ma
 | Viewer count in top bar | All listed viewers, connected or not. | Connected only. |
 | Private-screen lock in top bar | No. | Yes. |
 | Side panel | Tabs in the bottom bar + panel, folded by default, 290; folded on entering fullscreen, can open inside it. | Tabs in the bottom bar + panel, open by default (remembered), 360; not in fullscreen. |
-| Chapter marks and chapter names | Yes. | No. |
+| Chapter marks and chapter names | Yes. | Yes since 2026-12-09, for MKV files and MP4 files with a `chpl` box. |
 | Volume boost | Up to 200% after a one-time yes. | No. |
 | ↑ / ↓ and mute | Volume keys leave mute alone. | ↑ unmutes, ↓ to 0 mutes. |
 | Audio track menu | Yes. | Disabled button. |

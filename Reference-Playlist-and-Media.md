@@ -619,12 +619,51 @@ An unknown fourcc or CodecID gets `mime: undefined` and is given the benefit of 
 | Condition | Message |
 |---|---|
 | Container AVI, MPEG-TS, WMV or FLV | `Browsers can't open {AVI\|MPEG-TS\|WMV\|FLV} files. Use an MP4 or WebM copy, or Kino for Windows.` |
-| MKV, not Chromium, and `video/x-matroska` unsupported | `This browser can't open MKV files. Chrome and Edge can, and Kino for Windows plays it.` |
+| MKV, not Chromium, and `video/x-matroska` unsupported (and Kino can't rewrap it, below) | `This browser can't open MKV files. Chrome and Edge can, and Kino for Windows plays it.` |
 | First video codec fails, HEVC | `This file's video is HEVC (H.265), which this browser can't decode. HEVC plays only in Chrome or Edge on a PC with HEVC decoding. Use an H.264 copy, or Kino for Windows.` |
 | First video codec fails, other | `This file's video is {name}, which this browser can't decode. Use an H.264, VP9 or AV1 copy, or Kino for Windows.` |
 | First audio codec fails | `This file's audio is {name}, which this browser can't decode{ (the browser plays only the first audio track)}, so it may play without sound. Use a copy with AAC or Opus audio, or Kino for Windows.` The bracketed part is added when a later audio track would play. |
 
 "Fails" means `mime === null`, or a known MIME type the browser doesn't support. A read error gives no problem.
+
+**Rewrapping MKV as MP4 (since 2026-12-09, C-15.4).** For a Matroska file Kino also reads the header itself
+(`readMkvHeader`, `kino-enhanced-web/src/core/mkv.ts`: EBML DocType, Info (TimecodeScale, Duration), Tracks, Cues and
+Chapters, following the SeekHead to those after the clusters) and decides (`planRemux`, `core/remux.ts`):
+
+1. No Media Source Extensions (`MediaSource`, or Safari's `ManagedMediaSource`): leave it to the browser.
+2. The video: the first enabled video track. It must rewrap and the browser must take its MP4 type
+   (`MediaSource.isTypeSupported`): H.264 (`V_MPEG4/ISO/AVC`, avcC as CodecPrivate; codec `avc1.PPCCLL` from it),
+   HEVC (`V_MPEGH/ISO/HEVC`, hvcC; `hvc1.…` per RFC 6381) or AV1 (`V_AV1`, av1C; `av01.P.LLT.DD`). Otherwise: leave
+   it to the browser (its message above applies).
+3. The audio: the viewer's pick if any, else the default-flagged tracks first, then file order; the first that rewraps
+   and plays: AAC (`A_AAC…`; the AudioSpecificConfig from CodecPrivate, or built from the codec id and rate for old
+   `A_AAC/MPEG4/LC`-style tracks; `mp4a.40.{object type}`), Opus (`A_OPUS`, OpusHead → dOps; `opus`) or MP3
+   (`A_MPEG/L3`; `mp3`, else `mp4a.6B`, `mp4a.69`). Others (AC-3, E-AC-3, DTS, TrueHD, FLAC, Vorbis) can't be
+   rewrapped (C-15.5 isn't built).
+4. A browser that can't open MKV (not Chromium, `video/x-matroska` unsupported, and for a `webm` DocType WebM
+   unsupported): rewrap (`why: container`). Chromium opens MKV itself: rewrap only when its first audio track can't play
+   there (neither rewrappable nor one Chromium's own reader plays: Vorbis, Opus, FLAC, or AC-3/E-AC-3/DTS where the
+   platform decodes them) and another track can (`why: audio`), or with the test switch `localStorage["kino.remux"] =
+   "always"` (`why: forced`, the browser test).
+5. Tracks encrypted or compressed (other than header stripping) don't rewrap.
+
+A rewrapped file's warning: none, unless no audio track can play: `This file's audio is {name}, which this browser
+can't decode, so it plays without sound. Use a copy with AAC or Opus audio, or Kino for Windows.` (`remuxProblem`).
+Its length is the browser's if it can read it, else the header's Duration (rounded to ms), so it can be added and
+matched. It plays through `player/remux.ts` (`MkvRemux`): a MediaSource with one SourceBuffer per track
+(`video/mp4; codecs=…`, `audio/mp4; codecs=…`), its duration from the header, an init segment each (ftyp + moov
+with one track, mvex/trex; `core/fmp4.ts`), then clusters read one at a time (`readCluster`: SimpleBlocks and
+BlockGroups, Xiph, EBML and fixed lacing, header stripping put back, unknown-size clusters up to the next top-level
+element) and appended as moof + mdat fragments: video cut at keyframes (a fragment is a whole GOP; timescale 90 kHz;
+decode times are the GOP's sorted presentation times, composition offsets signed in a version 1 trun), audio one
+fragment per cluster at its sample rate with each frame's length (AAC 1024, MP3 1152 or 576, Opus from each packet's
+TOC). It keeps about 30 s buffered ahead of the playhead; past 60 s behind it drops what is over 20 s behind; when the
+browser's buffer is full it drops that, or what lies over 60 s ahead, or waits. A seek outside what is buffered reads
+on from the last cue at or before the target (`cueBefore`; the first cluster without cues), and video waits for a
+keyframe. At the end of the file it ends the stream; a later seek back reopens it. The `<video>` has
+`data-remux="mp4"` while it plays a rewrapped file; diagnostics log `rewrap as MP4 ({why})` and the MIME types.
+Unit `test/mkv.test.ts` (files written by `scripts/mkv-writer.mjs`); the browser test rewraps an H.264 + Opus MKV
+from WebCodecs (forced), plays it with its header's length, seeks past the buffer and shows its text track.
 
 The warning (`⚠ {text}`, bottom banner with **✕**) shows for the batch just offered, or else for the current item's mapped file. **✕** remembers the dismissal per file key for the rest of the screen view (`controller.ts:423-439`). It is hidden while an error is shown.
 
@@ -991,7 +1030,7 @@ inside a screen (item 5: Windows still never offers it, roadmap C-13.21).
 8. **§15.5 "a clear message that names the codec".** Windows names the codec only when libmpv logs `Failed to initialize a decoder for codec '…'`; other failures say `Can't play this file: …` or `A codec in this file couldn't be opened.`
 9. **§19.3** lists `skip`, `playlist.*`, `item.ended` and the `playlist` message as "planned"; they are implemented. `item.duration` is not listed at all.
 10. **§22** has no entry for the playlist limit (200 items), item name length (1–260), URL length (2,048), or the resume constants.
-11. **§13.1** lists `.mkv` and `.avi` as URL examples; Web can't play AVI at all and MKV only in Chromium.
+11. **§13.1** lists `.mkv` and `.avi` as URL examples; Web can't play AVI at all, and MKV links only in Chromium (local MKV files are rewrapped elsewhere since 2026-12-09; links aren't).
 
 Fixed on 2026-12-03:
 

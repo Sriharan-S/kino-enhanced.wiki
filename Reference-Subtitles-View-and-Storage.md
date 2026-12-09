@@ -93,9 +93,9 @@ ASS/SSA (`parseAss`, `subs.ts:52-86`):
 4. In the text: every `{…}` override block is removed; `\N` and `\n` become a line break; `\h` becomes a space.
 5. Kept when start/end are finite, `end > start` and the text isn't empty.
 6. Dropped: `[Script Info]`, `[V4+ Styles]` and all styling, positioning, layers, margins, effects, karaoke and
-   vector drawings (the coordinates of a `{\p1}` drawing remain as text; see [§11](#11-possible-bugs-and-windowsweb-inconsistencies)).
+   vector drawings: since 2026-12-09 a `{\p1}` (or higher) block up to the next `{\p0}` (or the end) is removed with its coordinates.
 
-Decoding: `new TextDecoder()` (UTF-8) on the whole file (`kino-enhanced-web/src/ui/Subtitles.tsx:43`,
+Decoding (since 2026-12-09, `decodeSubtitles`, `core/subs.ts`): UTF-16 LE or BE by its byte-order mark; else UTF-8 when the bytes are valid UTF-8 (a UTF-8 BOM is dropped); else Windows-1252. Other code pages come out wrong. Before: `new TextDecoder()` (UTF-8) on the whole file (`kino-enhanced-web/src/ui/Subtitles.tsx:43`,
 `ScreenView.tsx:319`). Files in other encodings are mis-decoded; there is no encoding detection on the web. libmpv on
 Windows does its own detection.
 
@@ -111,7 +111,7 @@ is refused with "No subtitle lines found in {name}." (`Subtitles.tsx:44`). Shari
 |---|---|---|
 | **Load a file…** | `FileOpenPicker`, starts in the Videos library, filter `.srt .vtt .ass .ssa` (`MainWindow.Subtitles.cs:171-182`). Becomes "Your file: {file name}" and is shown at once. Needs a loaded file ("Open a video first." otherwise). | Hidden `<input type="file" accept=".srt,.vtt,.ass,.ssa">` (`Subtitles.tsx:188-198`). Parsed at once; becomes "Your file: {name}" and is shown. |
 | **Same-named file next to the video** | From 0.4.0 (C-17.2): offered as "Next to the video: {name}" after the shared files and before "Your file", never turned on by itself: the main player sets `sub-auto=no` (`MpvPlayer.cs:62`; the probe instance already did, `MediaProbe.cs:22`). Windows can read the video's folder, so it looks there itself (top level, `.srt .vtt .ass .ssa`), with the web's name rule; an exact name wins over one with a language, then by name (`Kino.Core/Media/SubtitleFiles.cs`, unit `SubtitleTests`). Only for a local file that is loaded (in a screen: the current item's mapped file). Choosing it makes it "Your file: {name}" for that item, and the offer goes (`MainWindow.Subtitles.cs:103-108`, `:135-157`). Before 0.4.0 libmpv's default `sub-auto=exact` loaded it as an unlisted external track. | Offered as "Next to the video: {name}", never turned on by itself (`ScreenView.tsx:326-327`, `Subtitles.tsx:162-176`). Browsers can't see neighbouring files, so the subtitle file must reach Kino with the video: dropped together, chosen together in the file picker, or in a picked folder (top level only: `webkitRelativePath` with at most 2 parts, `ScreenView.tsx:460`). Kino keeps every subtitle file it was given (a later file with the same name replaces it) (`player/controller.ts:332-340`). Only for local items with a mapped file. Playing alone: a subtitle file dropped with the video and named after it is offered the same way (`soloPick`, `core/solo.ts:50-56`). |
-| **Embedded tracks** | Every non-external `sub` track from libmpv's `track-list`, as "In the file: {label}" (`MainWindow.Subtitles.cs:96-97`). Label = `title · LANG · codec` (empty parts skipped), or `Track {id}` (`MpvPlayer.cs:155-169`). | None: the web doesn't read text tracks from the file. |
+| **Embedded tracks** | Every non-external `sub` track from libmpv's `track-list`, as "In the file: {label}" (`MainWindow.Subtitles.cs:96-97`). Label = `title · LANG · codec` (empty parts skipped), or `Track {id}` (`MpvPlayer.cs:155-169`). | Since 2026-12-09 (C-17.4): the text tracks of a Matroska file (local items and files alone): codec `S_TEXT/UTF8`, `S_TEXT/ASCII`, `S_TEXT/ASS`, `S_TEXT/SSA`, `S_TEXT/WEBVTT`, `S_ASS`, `S_SSA` (bitmap ones, PGS and VobSub, aren't listed), as "In the file: {label}". Label (`trackLabel`, `core/mkv.ts`): name · language (English name of the code) · `forced`, empty parts and repeats skipped, or `Track {n}`. Choosing one reads the whole file for it in the background, cluster by cluster (`readTextTrack`), with the status `Reading the subtitles from the file… {n}%` (or `Couldn't read the subtitles from the file: {error}`); the cues are kept per file and track while the page is open. A frame is one cue from its time to time + BlockDuration; ASS/SSA frames drop the first 8 fields (ReadOrder … Effect) and get the ASS text cleanup; others the SRT tag and entity cleanup; zlib-compressed tracks are inflated. MP4 text tracks (`tx3g`, `wvtt`) aren't read. |
 | **Shared by someone in the screen** | "Shared by {fromName}: {name}" for each shared file whose `itemId` is the current item (`MainWindow.Subtitles.cs:98-100`). | Same text (`Subtitles.tsx:151-161`). None when playing alone. |
 
 Same-name rule on the web (`matchesVideo`, `subs.ts:100-106`): strip the last extension from both names and lower-case
@@ -205,10 +205,10 @@ and also sets Off at once when you press Stop sharing (`Subtitles.tsx:209-211`).
 
 | | Windows | Web |
 |---|---|---|
-| Options | Off; In the file (track id); Shared (id); Your file (path) (`MainWindow.Subtitles.cs:17-21`) | Off; Shared (id); Own (name + parsed cues) (`Subtitles.tsx:11`); "Next to the video" becomes Own when picked |
+| Options | Off; In the file (track id); Shared (id); Your file (path) (`MainWindow.Subtitles.cs:17-21`) | Off; Embedded (track number, since 2026-12-09); Shared (id); Own (name + parsed cues) (`core/subChoice.ts`); "Next to the video" becomes Own when picked |
 | Keyed by | the screen item id; when playing alone, the file's prefs key (`MainWindow.Subtitles.cs:30`) | the screen item id (`ScreenView.tsx:216,228`); when playing alone, the open file (`SoloPlayer.subChoice`, `player/solo.ts:22`) |
 | Kept | in memory while the app runs; comes back when the item comes round again. Not saved to disk. | in memory while the screen view is open; alone, while the file is open (also while the lobby is shown). Not saved. |
-| No choice yet | shows what libmpv selected (e.g. a default embedded track); the list highlights it if it is an embedded track, else "Off" (`MainWindow.Subtitles.cs:103-111`) | Off |
+| No choice yet | shows what libmpv selected (e.g. a default embedded track); the list highlights it if it is an embedded track, else "Off" (`MainWindow.Subtitles.cs:103-111`) | since 2026-12-09, the same idea: the file's first forced text track, else its first default one (Matroska's FlagDefault, which is on unless the file says otherwise), else Off (`effectiveSubChoice`, `core/subChoice.ts`). A chosen shared file that was unshared is Off; a chosen track the file doesn't have falls back to that default. Unit `test/subChoice.test.ts` |
 | Own file per item | one; loading another replaces it (`_ownSubs[key]`) | one (held in the choice itself) |
 | After a reload of the file | style, offset and choice are re-applied (external tracks vanish on reload) (`MainWindow.Subtitles.cs:40-44`) | n/a (Kino draws) |
 
@@ -220,12 +220,12 @@ Positive = lines appear later.
 
 | | Windows | Web |
 |---|---|---|
-| Control | `NumberBox` "Timing offset (ms, + = later)", −10000 to 10000 ms, SmallChange 100, LargeChange 500, inline spin buttons (`MainWindow.xaml:681-683`) | Range slider −10 to 10 s, step 0.1, label `Timing: {+x.x} s (+ = later)` (`Subtitles.tsx:223-227`) |
+| Control | `NumberBox` "Timing offset (ms, + = later)", −10000 to 10000 ms, SmallChange 100, LargeChange 500, inline spin buttons (`MainWindow.xaml:681-683`) | Range slider −10 to 10 s, step 0.1, between `−` and `+` buttons (titles `0.1 s earlier`, `0.1 s later`; disabled at the ends) since 2026-12-09; label `Timing: {+x.x} s (+ = later)` (a real minus sign for negative values, `formatSubOffset`) |
 | Stored value | whole ms (rounded) | seconds, rounded to 0.1 |
-| Keyed by | the **video** file's prefs key (`_viewKey`) (`MainWindow.Subtitles.cs:46,200-207`) | the **subtitle file name** (own or shared) (`ScreenView.tsx:219-227,702-706`) |
+| Keyed by | the **video** file's prefs key (`_viewKey`) (`MainWindow.Subtitles.cs:46,200-207`) | the **subtitle file name** (own or shared); an embedded track counts as its own file: `{video item name}#{track number}` (`subOffsetName`, `core/subChoice.ts`) |
 | Storage | `prefs.json` → `subtitleOffsets[<key>]`; removed when 0 | `kino.subOffset.<name>`; removed when 0 (`Subtitles.tsx:261-263`) |
-| Read clamp | none beyond the NumberBox | ±10 s (`Subtitles.tsx:36`) |
-| Disabled when | no file is loaded | no subtitle file is chosen (the slider doesn't move) |
+| Read clamp | none beyond the NumberBox | ±10 s, rounded to 0.1 s, on save and on read (`clampSubOffset`, `core/subStyle.ts`); unreadable values are 0. Unit `test/subStyle.test.ts` |
+| Disabled when | no file is loaded | no subtitle file is chosen: the slider and both buttons are disabled (since 2026-12-09) |
 | Applied as | libmpv `sub-delay = ms / 1000` (`SubtitleStyle.cs:50`), so it also shifts embedded tracks | `t - offset` in `cuesAt` |
 
 ### 1.6 Style
@@ -260,28 +260,34 @@ numbers use invariant culture, format `0.###`; `AA` = round(opacity × 255) as t
 | `sub-border-style` | `outline-and-shadow` | `background-box` |
 | `sub-pos` | position | same |
 
-**Web** (`kino-enhanced-web/src/ui/Subtitles.tsx:13-33,74-83,228-252`; CSS `styles.css:1160-1188`):
+**Web** (since 2026-12-09, C-17.11: Windows' settings and options; `kino-enhanced-web/src/core/subStyle.ts`, panel and
+layer in `src/ui/Subtitles.tsx`):
 
 | Setting | Default | Range / options | Control |
 |---|---|---|---|
-| Size | 100 (%) | 50–250, step 10 | Slider `Size: {n}%` |
-| Colour | white `#fff` | white or yellow `#ffe14d` | Check box "Yellow" |
-| Background box | off | on/off: `rgb(0 0 0 / 0.65)`, padding 2px 10px, radius 4px, no shadow | Check box "Background box" |
-| Font | page font, weight 600, line height 1.25, centred, `white-space: pre-line` | no control | — |
-| Outline | text shadow `0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000` | no control | — |
-| Font size | `calc(clamp(14px, 3.2vmin, 34px) * size / 100)` | — | — |
+| Font | `Default` (the page font) | `Default`, `Segoe UI`, `Arial`, `Verdana`, `Tahoma`, `Georgia`, `Consolas`, `Comic Sans MS`, each with CSS fallbacks for systems without it | Select "Font" |
+| Colour | `#FFFFFF` | Windows' five: White `#FFFFFF`, Yellow `#FFE34D`, Cyan `#7FE8FF`, Green `#8CF08C`, Pink `#FF9EDB` | Select "Colour" (labels) |
+| Size | 100 (%) | 50–250, step 10; font size `calc(clamp(14px, 3.2vmin, 34px) × size / 100)` | Slider `Size: {n}%` |
+| Outline | 2 (CSS px) | 0–8, step 0.5. Drawn as 16 text shadows `width` px out in a circle, no blur; 0: a soft shadow `1px 1px 2px` in the outline colour at 80% | Slider `Outline: {n}` (disabled while the box is on) |
+| Outline colour | `#000000` | Windows' four: Black `#000000`, Dark grey `#404040`, Navy `#1A2A5A`, White `#FFFFFF` | Select "Outline colour" (disabled while the box is on) |
+| Background box | off | on/off: black at the box opacity, padding 2px 10px, radius 4px, no outline | Check box "Background box" |
+| Box opacity | 0.65 | 0–1, shown 0–100%, step 5% | Slider `Box opacity: {n}%` (enabled only with the box) |
+| Position | 100 | 0 (top) – 100 (bottom), step 1 | Slider `Position: {n} (100 = bottom)` |
+| Weight, line height | 600, 1.25, centred, `white-space: pre-line` | no control | — |
 
-Stored as JSON `{ size, colour: "white"|"yellow", background }` under `kino.subStyle`; on read size is clamped to
-50–250 and anything else falls back to the defaults.
+Stored as JSON `{ font, colour, size, outline, outlineColour, background, boxOpacity, position }` under `kino.subStyle`
+(`parseSubStyle`): each value is checked on read (unknown fonts and colours, out-of-range numbers fall back or are
+clamped and rounded to their steps). The old web form `{ size, colour: "white" | "yellow", background }` reads as
+White or Yellow with the new defaults for the rest. Unit `test/subStyle.test.ts`.
 
 ### 1.7 Where the lines are drawn
 
 - **Windows:** libmpv draws them in the video window, at `sub-pos` (100 = bottom of the picture). In a window the
   player bars are separate rows above and below the video, so nothing covers the lines. In fullscreen the bottom bar is
   a popup over the video ([[Reference-Player-Layout]]); Kino doesn't move the subtitles up while it shows.
-- **Web:** an absolutely placed layer over the video box: `left: 5%; right: 5%; bottom: 7%`, centred, `z-index: 3`,
+- **Web:** an absolutely placed band over the video box: `left: 5%; right: 5%; top: 5%; bottom: 7%`, `z-index: 3`; since 2026-12-09 the lines are placed in it by the style's position p: their top at p% of the band, moved up by p% of their own height (100 = their bottom at the band's bottom, 0 = their top at its top). Before: `bottom: 7%` only, centred,
   `pointer-events: none`, `aria-live="off"`. In fullscreen while the controls are shown (stage not `.idle`) it moves up
-  to `bottom: calc(7% + 90px)`, above the controls (`styles.css:1160-1172`). The layer follows the box, not the zoomed
+  to `bottom: calc(7% + 90px)`, above the controls, and its top to `calc(5% + 72px)`, below the top bar (`.subs-layer`, `.subs-place`). The layer follows the box, not the zoomed
   picture. Lines are re-read every 100 ms from the playback position (`Subtitles.tsx:61-72`). Not drawn for YouTube items
   (`ScreenView.tsx:660`).
 
@@ -313,11 +319,11 @@ Status texts (`MainWindow.Subtitles.cs`): "Open a video first." · "Sharing…" 
 it is highlighted (class `on`, accent colour) while a choice other than Off is active (`ScreenView.tsx:975-983`). While the card (`.subs-pop`) is open, the fullscreen controls don't fade (`ScreenView.tsx:342`). In order:
 
 1. Header "Subtitles" with a close button (✕, "Close").
-2. Radio group (`aria-label="Show"`): `Off` · `Shared by {fromName}: {name}` · `Next to the video: {name}` (hidden while that file is your choice) · `Your file: {name}` (only while it is the choice).
+2. Radio group (`aria-label="Show"`): `Off` · `In the file: {label}` (each text track, since 2026-12-09) · `Shared by {fromName}: {name}` · `Next to the video: {name}` (hidden while that file is your choice) · `Your file: {name}` (only while it is the choice).
 3. Row: "Load a file…" · "Also share with viewers" (only with `subtitles.share`) · "Stop sharing" (title "Removes it for everyone; anyone showing it goes back to Off").
 4. Status line.
 5. "Only on this device".
-6. Timing slider · Size slider · row: "Yellow", "Background box".
+6. (Since 2026-12-09) Timing row (`−`, slider, `+`) · Size slider · row: Font, Colour · row: Outline, Outline colour · row: Background box, Box opacity · Position slider. The reading status of an embedded track shows after the status line.
 
 **Web, playing alone** (`SoloView.tsx:375-394`; the panel gets no session, `Subtitles.tsx:99,115-118`): the button is
 always enabled, titled "Subtitles: source, timing, look"; the list has no shared files, and there is no "Also share
@@ -443,7 +449,7 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
   selected one checked; items are disabled when there is only one track; "No audio track" (disabled) when there are
   none. Choosing sets libmpv `aid`. Not saved; not sent. During YouTube items the menu holds only the toggle
   "Show YouTube's controls (quality, captions)".
-- **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)".
+- **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)". A rewrapped MKV ([[Reference-Playlist-and-Media]], C-15.4) plays its default audio track if this browser can, else the first that it can; Chromium playing an MKV itself plays only its first audio track.
   During YouTube items it is replaced by a gear button titled "YouTube's own controls on this device: its gear sets the
   quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:955-974`).
 
@@ -761,8 +767,8 @@ says Windows observes only `paused-for-cache` for buffering (C-12.9).
 3. **§16 Volume 0–100% / boost.** Windows: 0–200% with the disclaimer; the web: 0–100%, no boost (the spec says so).
 4. **§15.3 fit modes** list `video-unscaled`; Windows uses only `keepaspect` and `panscan`. It also sets
    `sub-border-style`.
-5. **§17.1** "ASS/SSA" — the web keeps only the text (no styling, positioning or drawings). Embedded tracks exist only
-   on Windows.
+5. **§17.1** "ASS/SSA" — the web keeps only the text (no styling, positioning or drawings). Embedded tracks: Windows
+   (libmpv, every container) and, since 2026-12-09, the web for Matroska text tracks only.
 6. **§17.2** The system message is `{name} shared subtitles: {file} (for {item})`, not `{name} shared subtitles: {file}`.
    The theatre also limits 20 files per item and 100 per screen and file names to 120 characters; the spec doesn't say.
    Over-size uploads are refused with 400 (`bad_request`), not 413; the 413 is the clients' own pre-check.
@@ -794,7 +800,7 @@ says Windows observes only `paused-for-cache` for buffering (C-12.9).
 | 6 | Web: a pan set while zoomed stays saved when zoom returns to 100% and still applies in Fill (which has an overhang) with no slider shown. Windows zeroes pan at ≤ 100%. | `ui/ScreenView.tsx:1177`, `core/view.ts:78-80` |
 | 7 | Windows: subtitles aren't lifted above the fullscreen controls (the web lifts them 90 px). | `SubtitleStyle.cs:58`; `kino-enhanced-web/src/ui/styles.css:1170-1172` |
 | 8 | ~~Windows: the Subtitles flyout (and its share box) stays usable on YouTube items.~~ Fixed in 0.4.0 (C-17.13): the button is disabled for them. | `MainWindow.YouTube.cs:39-42` |
-| 9 | Web: ASS vector drawings (`{\p1}m 0 0 l …{\p0}`) show as text, since only the `{…}` tags are removed. | `core/subs.ts:79` |
+| 9 | ~~Web: ASS vector drawings (`{\p1}m 0 0 l …{\p0}`) show as text, since only the `{…}` tags are removed.~~ Fixed 2026-12-09: the drawing is removed. | `core/subs.ts` |
 | 10 | ↑ unmutes on the web, not on Windows. | `ScreenView.tsx:395-398`; `MainWindow.Chrome.cs:545-547` |
 | 11 | Windows saves a volume change only with the next prefs write; after a crash with nothing playing it can be lost. | `MainWindow.Player.cs:151` |
 | 12 | Unbounded growth: Windows `perFile`, `subtitleOffsets`; web `kino.view.file.*`, `kino.subOffset.*`, `kino.quiet.*` (Windows caps quiet at 200 screens). | `LocalPrefs.cs:17,43`; `view.ts:86`, `Subtitles.tsx:20`, `quiet.ts:17` |

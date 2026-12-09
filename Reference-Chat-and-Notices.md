@@ -75,6 +75,8 @@ ChatMessage = { id: number, at: number, kind: "text" | "gif" | "system",
 - `id` is a per-screen sequence starting at 1 (`kino/theatre/src/screen.ts:1033`). Clients use it to remove duplicates.
 - `at` is the theatre's `Date.now()` in ms when it posted the message (`kino/theatre/src/screen.ts:1033`).
 - `from` is the sender's 12-hex viewer id. `name` is their display name at the time. Both are `null` for system messages (`kino/theatre/src/screen.ts:1040-1041`).
+  Since a viewer can change their name in a screen (`name.set`, C-3.2, 2026-12-09), past messages **keep the name they
+  were sent with**; nothing is rewritten. Group and colour messages by `from` (as every client does), never by `name`.
 - `text` is set for `text` and `system`. `gif` is set for `gif`.
 
 Chat is stored under its own storage key `chat` as `{ seq, messages }`, apart from the screen state (`kino/theatre/src/screen.ts:126-134`, `:1032-1037`).
@@ -512,6 +514,7 @@ All are posted by the theatre as `kind: "system"`, stored in history and shown i
 | `{name} is now a co-host` / `{name} is no longer a co-host` | `cohosts.set` (one message per change) | `:736-737` |
 | `{name} is now {role}` / `{name} is no longer {role}` | `roles.assign` | `:670` |
 | `{name} is now the host` | `host.transfer` | `:753` |
+| `{old name} is now called {new name}` | `name.set` changed the name (not posted for chat-muted viewers, nor for an unchanged name) | `:432-451`, `disclose.ts:44-46` |
 | `{name} is standing in for the host` | the acting host changes to someone | `:1092` |
 | `The host is back` | the host returns while someone was acting host | `:1093` |
 | `Now playing: {item name}` | an item becomes current | `:1152` |

@@ -105,10 +105,34 @@ and resume positions; the update state (`skippedVersion`, `lastVersion`) and the
 | First value | `--name` if given; else the saved name; else the Windows user name (`MainWindow.xaml.cs:62`, `LaunchOptions.cs:17`). | Saved name, else empty (`App.tsx:54`). | – |
 | Cleaning | Trim; if longer than 32, cut to 32 and trim the end; empty becomes "no name" (`LocalPrefs.cs:24-29`). | Trim, then cut to 32 (`App.tsx:290-295`). Inner whitespace kept. | Strips control characters U+0000–U+001F and U+007F, collapses runs of whitespace to one space, trims; must then be 1–32 characters, else `bad_request` "name must be 1-32 characters". Raw input may be up to 128 characters (`protocol.ts:245-253`). |
 | Empty name at join/create | Joins as `Viewer` (not saved) (`MainWindow.xaml.cs:151-155`). | The name dialog opens first; the join or create continues after Save (`App.tsx:118-130`). | Rejected. |
-| Saved where | `prefs.json` in the profile folder, key `displayName` (`LocalPrefs.cs:21`, `:149`). Per profile. | `localStorage["kino.name"]` (`App.tsx:20`). **Not** per profile. | Stored per member per screen; updated on every `hello` (`screen.ts:353-354`). |
-| Saved when | When the name box loses focus, and at every join or create. Not saved when `--name` was given (`MainWindow.xaml.cs:63`, `:158-163`). | When the name dialog's Save is pressed. | – |
-| When it applies | The name is read at join/create time. Changing it while in a screen does not rename you there; the reconnect logic keeps the name you joined with (`ScreenSession.cs:154`, `:199`). It applies at the next join. | Same: the web has no rename inside a screen (the lobby is not shown while in one). | – |
+| Saved where | `prefs.json` in the profile folder, key `displayName` (`LocalPrefs.cs:21`, `:149`). Per profile. | `localStorage["kino.name"]` (`App.tsx:20`). **Not** per profile. | Stored per member per screen; updated on every `hello` and `name.set` (`screen.ts`). |
+| Saved when | When the name box loses focus, and at every join or create. Not saved when `--name` was given (`MainWindow.xaml.cs:63`, `:158-163`). | When the name dialog's Save is pressed (in the lobby or in a screen). | – |
+| When it applies | The name is read at join/create time. Changing it while in a screen does not rename you there; the reconnect logic keeps the name you joined with (`ScreenSession.cs:154`, `:199`). It applies at the next join. **To do (C-3.2):** rename in the screen with `name.set`, as the web does. | **In a screen (C-3.2, 2026-12-09):** on a theatre whose `welcome.features` lists `name.set`, your own row in the Viewers tab has `Change name…` (small ghost button, tooltip `Change your name`; `Viewers.tsx:194-198`). It opens the same name dialog. Save stores the name as usual and sends `name.set { name }` (`session.ts:595-601`); later `hello`s (reconnects) carry the new name. Without `name.set` the button isn't shown and a new name applies at the next join, as before. | `name.set` ([§2.1](#21-changing-the-name-in-a-screen-nameset)). |
 | Uniqueness | None. | None. | None. Identity is the token, not the name. |
+
+### 2.1 Changing the name in a screen (`name.set`)
+
+Theatre rules (`kino/theatre/src/screen.ts:432-451`, validation `protocol.ts` `name.set`), from 2026-12-09, feature
+`name.set` in `/info` and `welcome`:
+
+- `name.set { name }` from anyone joined. `name` is cleaned exactly like `hello`'s name (control characters dropped,
+  runs of whitespace collapsed, trimmed, 1–32 characters), else `bad_request` `name must be 1-32 characters`.
+- An unchanged name (after cleaning) is ignored: nothing is sent, and it doesn't count.
+- At most 5 changes per viewer per 60 s (`NAME_RATE`, `ratelimit.ts:33`); more get `rate_limited` `slow down a
+  little`.
+- On a change: the viewer's name and their member record are updated; everyone gets `viewers`; if they are a co-host,
+  everyone gets `cohosts`; if the screen is waiting for them (`hold`), `hold` is sent with the new name; the lobby's
+  host name is refreshed.
+- Chat gets the system message `<old name> is now called <new name>` (`disclose.ts:44-46`), except for chat-muted
+  viewers (so a name can't carry text into a chat they may not use).
+- Kept as they were: past chat messages (`name` is the name at the time), shared subtitles' `fromName`, a ready
+  check's `by`, reactions already shown.
+
+**Windows and Android (to do):** show a way to change your name while in a screen only when `welcome.features`
+contains `name.set`; send `{"type":"name.set","data":{"name":"<name>"}}`; keep the new name for later `hello`s
+(reconnects), and save it as the device's name. Texts as on the web: `Change name…` (tooltip `Change your name`) on
+your own row of the Viewers list, the name dialog as in the lobby. Errors arrive as `error` (`rate_limited`: show
+`Slow down a little.`).
 
 **Web name dialog** (`App.tsx:414-438`): title `Your name`; text `Shown to others in the screen. Up to 32 characters.`;
 one input, placeholder `Name`, max length 32; buttons `Cancel` and `Save`. Save is disabled while the trimmed value is
@@ -315,7 +339,9 @@ keeps to 1040 px (`.lobby`, `styles.css`). Top to bottom:
    Each row is a button (`surface-container`, corner 16, padding 16 20; on hover `surface-container-high` and corner
    28, an Expressive shape change): first line a tertiary `lock` icon (private only, tooltip `Private screen`) and
    the name (Title Medium); second line `Hosted by <host> · ` (when a host is present), the theatre name, and
-   ` · <n> ms` (when known); on the right a pill (`secondary-container`, a viewers icon) with `<viewers>/<max>`, or
+   ` · <n> ms` (when known); a third line, only when the listing has `nowPlaying` (C-4.8, 2026-12-09),
+   `Now playing: <title>` (Body Medium in `primary`, one line with an ellipsis, tooltip the title; `.now-playing`,
+   `Lobby.tsx:321-325`); on the right a pill (`secondary-container`, a viewers icon) with `<viewers>/<max>`, or
    `Full`. Full rows are disabled (60% opacity). Codes are not shown in rows.
 10. **Footer:** `Kino syncs playback only; video never leaves your device. Prefer an app?` then links
     `Get Kino for Windows or Android` (to `https://kino.sriharan.me/download`, which opens on this device's platform),
@@ -341,15 +367,25 @@ shows as unavailable in the strip; it never blocks the others (`TheatreNetwork.c
 
 **What a theatre lists** (`kino/theatre/src/lobby.ts:104-110`, `index.ts:42-48`): every screen except private screens
 with "hide from lobby" set, at most 200, ordered by viewers then most recently updated. Each entry is
-`{ code, name, visibility, viewers, maxViewers, host }`. `viewers` counts connected sockets only (viewers in their
+`{ code, name, visibility, viewers, maxViewers, host, nowPlaying }`. `viewers` counts connected sockets only (viewers in their
 reconnect grace are not counted). `host` is the name of the host if connected, else of the acting host, else `null`
-(`screen.ts:1295-1303`). The spec's "currently playing" field is not sent.
+(`screen.ts`, `updateLobby`).
+
+**Now playing (C-4.8, 2026-12-09, feature `lobby.nowPlaying`):** `nowPlaying` is the current item's name when the
+screen's `showNowPlaying` setting is on **and** the screen is public; otherwise `null` (`disclose.ts:39-41`). The
+setting is off by default; `screen.settings` holders change it ([§13.4](#134-theatre-rules-for-settings-and-codes)).
+A private screen never shows it: the screen sends `null`, and `/lobby` blanks it again for any private row
+(`index.ts:48`). The listing is updated when the current item changes (while the setting is on), when the setting
+changes, and when visibility changes. Older theatres leave the field out; treat absent as `null`.
+
+**Windows and Android (to do):** when a listing row has a non-empty `nowPlaying`, show `Now playing: <title>` on the
+row (one line, ellipsis, the full title as tooltip or content description), and let the lobby search match it.
 
 **Merge:** rows from available theatres only; key `<theatreId>/<code>`; ping per [§3.3](#33-cadence).
 
 **Filter** (`LobbyView.cs:45-54`, `net.ts:331-343`): visibility (all/public/private), theatre, and search. Search is
 trimmed, case-insensitive, and matches if the name contains it, or the host name contains it, or the code equals it
-exactly.
+exactly. The web also matches when `nowPlaying` contains it (`net.ts:345`, 2026-12-09).
 
 **Sort:**
 
@@ -714,7 +750,7 @@ that arrives before the theatre list has loaded waits for it (`LobbyViewModel.op
 | | Windows (`MainWindow.xaml:44-95`, `MainWindow.Chrome.cs:100-128`) | Web (`ScreenView.tsx:504-545`) |
 |---|---|---|
 | Title | Current item name, else `Kino` | Current item name, else `Nothing playing` |
-| Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot, screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
+| Middle: the room pill (2026-12-04) | A rounded pill (corner 18, 36 high): band dot, screen name (SemiBold, tooltip `Screen code <CODE> · you are the host` / `acting host` / `a co-host` / `a viewer`), `<n> viewer(s)` link (opens the Viewers tab), `<rtt> ms` and the theatre name (tooltip `Round trip to the theatre`). The status text (`Connecting…`, `Reconnecting… (playback continues)`, `Not in a screen`) stays under the title. | A rounded pill (full rounding, 40 high, `surface-container-high`): a status dot (green, amber while reconnecting), lock icon (private) + screen name (tooltip `Screen code <CODE>`, only with `screen.invite`, since 2026-12-09; no tooltip otherwise), `<n> viewer(s)` link, ping with band, theatre name, then `Reconnecting…` (warning colour) while reconnecting. Under 840 px only the dot, name and viewers show. |
 | Viewer count | All listed viewers, **including** those in their reconnect grace | Connected viewers only |
 | Right side | Screen settings (icon only; shown with `screen.settings` or `screen.invite`), Open file, `Lobby` / `Back to video` (at least 150 wide, so the pill doesn't move), `Leave` (in a screen only) | Screen settings (icon only, title `Screen settings and diagnostics`, shown to everyone: read-only without permission), `Leave` (tonal) |
 
@@ -746,10 +782,30 @@ file with you ([[Reference-Playlist-and-Media#15-playing-alone-outside-a-screen]
 
 ## 13. Invite and screen settings
 
-Everyone in a screen can open these pages and see the code, links and settings. Changing settings needs
-`screen.settings`; making a new code needs `screen.invite`; closing the screen needs to be the owner (host), not the
+Everyone in a screen can see the settings. **Only `screen.invite` holders see the code and links** (C-6.11,
+2026-12-09: the host, the acting host, co-hosts, and anyone with a role or override granting it). Changing settings
+needs `screen.settings`; making a new code needs `screen.invite`; closing the screen needs to be the owner (host), not the
 acting host. The theatre enforces this; the clients hide or disable the controls. Default role permissions are in
 [[Reference-People-and-Roles]].
+
+**Who gets the code (theatre, feature `invite.permission`).** The theatre sends `screen` (and `welcome.screen`) per
+viewer (`disclose.ts:24-36`, `screen.ts:1314-1340`):
+
+- With `screen.invite`: `code` is the current code.
+- Without it: `code` is the code that viewer already has: the one they connected with, or the last one they got while
+  they had the permission. After `code.regenerate` they are **not** sent the new code. It is never empty.
+- When someone gains or loses `screen.invite` (a role is assigned, edited or deleted, an override changes, co-hosts
+  change, the host is transferred, the acting host changes as people come and go), they get `screen` again at once,
+  just after the `viewers` that shows the change. Gaining it brings the current code.
+- The code a viewer has keeps working for **their** reconnects and subtitle requests after a regeneration (the old
+  code is "retired": it still routes to the screen for its members, [§13.4](#134-theatre-rules-for-settings-and-codes)).
+  So clients keep using `screen.code` to reconnect, as before.
+
+**Every client:** show `Invite…`, the code, the links, the copy buttons, `New code` and the code in tooltips only when
+your own `permissions` contain `screen.invite`; close an open invite panel when you lose it. This check is the same on
+older theatres. **Windows and Android (to do):** Windows' `Invite & settings…` page keeps its settings part for everyone
+but shows the `Invite` part (heading, code, link, copy buttons, `New code`) only with `screen.invite`; the room pill's
+tooltip leaves out `Screen code <CODE> · ` without it. Android's `Invite…` button is shown only with `screen.invite`.
 
 ### 13.1 Windows invite and settings page
 
@@ -809,8 +865,9 @@ invite-page link; for a private screen `This screen is private: people also need
 
 ### 13.2 Web invite dialog
 
-Opened from `Invite…` in the Viewers tab (always present) (`Viewers.tsx:120-124`, `ScreenView.tsx:1540-1621`). Title
-`Invite people`. Top to bottom:
+Opened from `Invite…` in the Viewers tab, shown only with `screen.invite` since 2026-12-09 (`Viewers.tsx:122-127`,
+`ScreenView.tsx`, `InviteDialog`). It closes by itself if you lose `screen.invite` while it is open
+(`ScreenView.tsx:91-96`). Title `Invite people`. Top to bottom:
 
 1. `Screen code`; the code in large monospace with wide letter spacing; `Copy code`.
 2. `Invite link (opens the Kino app, or the browser)`: read-only field with the invite-page link (selects all on
@@ -839,6 +896,9 @@ Opened from the top bar's gear `Screen settings` (title `Screen settings and dia
 5. `Max viewers (2 to 25; nobody already in is removed)`: number input.
 6. `Show everyone's device type`.
 7. `Play the next item when one ends`.
+7a. `Show what's playing in the lobby (public screens only)` (C-4.8, 2026-12-09), shown only when the screen info
+    has `showNowPlaying` (theatres with `lobby.nowPlaying`); off by default. Sent as `showNowPlaying` only when it
+    changed (`Settings.tsx:31-52`, `:166-172`).
 8. `When someone is buffering`: radios `Keep playing (they catch up)` and `Wait for everyone`.
 9. Message line.
 10. `Diagnostics`: text `A log of what this device received, sent and did with the video, for reporting a sync
@@ -875,13 +935,20 @@ The playlist tab also has an `Auto-advance` check box for `screen.settings` hold
 | `name` | Cleaned, 1–64. |
 | `maxViewers` | Number 2–25, rounded. Lowering it below the current count removes nobody; new joins get `full`. |
 | `showDevices`, `autoAdvance` | Booleans. |
+| `showNowPlaying` | Boolean, default `false` (C-4.8, 2026-12-09). Shows the current item's title in the lobby while the screen is public ([§6](#6-lobby-data-rules-both-clients)). |
 | `bufferingPolicy` | `keep` or `wait`. Switching to `keep` releases any hold. |
 | `visibility` / `password` / `hidden` | If any is present: resulting visibility private → a non-empty `password` (trimmed, 1–128) replaces the hash; if there is still no hash → `bad_request` `private screens need a password`; `hidden` updated if given. Resulting visibility public → password removed and hidden cleared. |
-| Effect | Everyone gets `screen`; the lobby entry is updated. Existing members keep access after a password change. |
+| Effect | Everyone gets `screen` (per viewer: the code only with `screen.invite`); the lobby entry is updated, `nowPlaying` included. Existing members keep access after a password change. |
 
-`code.regenerate` (needs `screen.invite`; `screen.ts:810-822`): up to 8 tries for a free code, else `bad_request`
-`couldn't allocate a new code; try again`. The old code stops resolving at once; everyone gets `screen` with the new
-code. Clients update the code they show, the web address, and the code used for later reconnects.
+`code.regenerate` (needs `screen.invite`; `screen.ts:859-871`): up to 8 tries for a free code, else `bad_request`
+`couldn't allocate a new code; try again`. The old code stops resolving at once (`/resolve` gives 404, so old links
+fail for anyone new). Since 2026-12-09 only `screen.invite` holders get `screen` with the new code; everyone else gets
+`screen` with the code they already have. The old code becomes **retired** (`lobby.ts`, table `retired`): the
+WebSocket route and the subtitle routes still take it, for members only. A `hello` through a retired code from someone
+who isn't a member (and isn't the host) gets `not_found` `no screen with that code on this theatre` and is closed
+(`screen.ts:333-337`). Retired codes are never given to another screen, and are deleted with their screen. Clients
+update the code they show, the web address, and the code used for later reconnects from `screen.code`, as before.
+(While a deploy is rolling out, a Lobby still on the previous version routes current codes only: `index.ts:159-165`.)
 
 `screen.close` (owner only, `screen.ts:761-763`): closes the screen for everyone ([§16](#16-screen-lifecycle-on-the-theatre)).
 
@@ -955,6 +1022,11 @@ offline.)
    session at once ([§14](#14-how-a-session-ends)). The session reports its end once (Windows used to report a refused
    reconnect twice, from the socket's 4001 close and from the failed attempt; fixed 2026-12-08). Browsers hide the upgrade status, so the web asks `/resolve/<code>` after a
    failed attempt; a 404 there ends the session as `closed`.
+
+   "The current code" is `screen.code` as the theatre last sent it. For a viewer without `screen.invite` that can be a
+   **retired** code after a regeneration (C-6.11): the WebSocket route still takes it for members, so the reconnect
+   works. (`/resolve` doesn't take retired codes, so the web's check in step 5 runs only after an attempt failed
+   without an answer; a member's attempt through a retired code gets its `welcome`.)
 6. After 60 s: both clients end with `couldn't reconnect (<last error>)`, shown as
    `The connection to the screen dropped and couldn't be restored within a minute.` ([§14](#14-how-a-session-ends)).
 
@@ -1136,7 +1208,7 @@ checksum or signature checked before anything runs).
 Items where [[docs]] says something other than the code.
 
 1. **§4.3 `/info` fields.** The spec lists `{ id, name, protocolVersion, minClientProtocol, status }`. The theatre sends
-   `{ id, name, protocol, minProtocol, status, time, deployedAt }`. `status` is always `ok`; `degraded` and
+   `{ id, name, protocol, minProtocol, status, time, deployedAt, features }` (`features` since 2026-12-09). `status` is always `ok`; `degraded` and
    `quota_exhausted` are never produced.
 2. **§4.4 Quota awareness.** A theatre is "unavailable" only when its `/info` probe fails or is incompatible; nothing
    reads quota state. The spec's "the client suggests the healthy theatre with the lowest latency" is implemented as
@@ -1149,10 +1221,13 @@ Items where [[docs]] says something other than the code.
    the owner). Seats of viewers in their reconnect grace count toward capacity.
 6. **§6.5 Empty screen.** "No viewers at all" means no connected socket: viewers in their reconnect grace don't keep a
    screen open. Host absence counts the owner and co-hosts, as specified.
-7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". In both clients everyone in a
-   screen can view the code and links; only regenerating needs the permission.
-8. **§10.2 Listing fields.** "Currently playing title" is not in the lobby. Windows also shows the code in each row;
-   the web does not.
+7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". Resolved for the theatre and
+   the web on 2026-12-09 (C-6.11): only holders get the current code and see the invite UI. A viewer without it still
+   has the code they connected with (they need it to reconnect), but never a newer one. Windows 0.3.0 and Android 0.3.3
+   still show the invite UI to everyone, with the code they have.
+8. **§10.2 Listing fields.** "Currently playing title (optional, host setting)": the theatre and the web have it since
+   2026-12-09 (C-4.8, `showNowPlaying`, off by default, public screens only). Windows and Android don't show it yet.
+   Windows also shows the code in each row; the web does not.
 9. **§10.4 Ping.** The spec says ping is measured when the lobby opens. Windows re-measures on lobby open only if it has
    no ping yet (and before creating if the last ping is older than 60 s). The web measures on every lobby mount.
 10. **§11 Web link** is listed as `https://<kino-pages-domain>/join/<theatreId>/<code>`. The real form is

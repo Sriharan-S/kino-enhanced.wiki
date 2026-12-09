@@ -164,6 +164,7 @@ Health, identity, version, latency probe.
 | `status` | string | Always `"ok"` in the current code. Clients must still treat anything else as unusable. |
 | `time` | number | Theatre time (ms). Not used by clients. |
 | `deployedAt` | string \| null | `DEPLOYED_AT` (ISO time of the deploy; `"dev"` locally; `null` if unset). |
+| `features` | string[] | Since 2026-12-09: `FEATURES` = `["name.set", "lobby.nowPlaying", "invite.permission"]` (`protocol.ts`). Absent on older theatres (= none). Also in `welcome` ([§12](#12-versioning-and-compatibility)). |
 
 **Probing (both clients):** two `GET /info` in a row; the first warms DNS/TLS, the second is timed and is the theatre's ping. A probe is **usable** when it answered, `status == "ok"`, `minProtocol <= 1` and `1 <= protocol` (`win/src/Kino.Core/Net/TheatreNetwork.cs:10`, `web/src/core/net.ts:203-211`). Windows gives both requests one 3 s budget; web gives each request 3 s. Web problem texts: "unavailable (<failure>)", "needs a newer version of Kino (reload the page)", "out of date (runs an older protocol)", "unavailable (<status>)". Usability gates **creating** a screen only; joining does not check `/info`.
 
@@ -171,7 +172,7 @@ Health, identity, version, latency probe.
 
 ```json
 { "theatre": { "id": "aurora", "name": "Aurora" },
-  "screens": [ { "code": "7K3QXM", "name": "Movie night", "visibility": "public", "viewers": 3, "maxViewers": 10, "host": "Alice" } ] }
+  "screens": [ { "code": "7K3QXM", "name": "Movie night", "visibility": "public", "viewers": 3, "maxViewers": 10, "host": "Alice", "nowPlaying": null } ] }
 ```
 
 - Lists every screen **except** private screens with `hidden = true`.
@@ -179,6 +180,7 @@ Health, identity, version, latency probe.
 - `viewers` counts **connected** sockets only (not viewers in reconnect grace).
 - `host` is the display name of the host if connected, else of the acting host, else `null`.
 - The `hidden` column is stripped from the response.
+- `nowPlaying` (since 2026-12-09, feature `lobby.nowPlaying`): the current item's name when the screen's `showNowPlaying` is on and the screen is public, else `null`. Always `null` for private rows (`index.ts:48`). Updated on item changes (while on), setting changes and visibility changes. Absent on older theatres.
 - The listing is updated by the screen on join, leave, disconnect, kick, ban, settings change, co-host change and host transfer (`kino/theatre/src/screen.ts:1295-1303`, `801`).
 
 ### 5.4 `POST /screens` (`kino/theatre/src/index.ts:96-149`)
@@ -265,6 +267,7 @@ Removing a shared file is a WebSocket message (`subs.unshare`, §7.9). Files are
 
 - URL: theatre base URL with `https`→`wss` (`http`→`ws`), path `/screens/<code>/ws` (`win/src/Kino.Core/Net/TheatreApi.cs:69-74`, `web/src/core/net.ts:152-156`).
 - Method `GET`. The `Upgrade` header must equal `websocket` **exactly** (case-sensitive comparison), otherwise `426` `bad_request` "expected a WebSocket upgrade" (`kino/theatre/src/index.ts:80`).
+- A **retired** code (one the screen had before `code.regenerate`, since 2026-12-09) still routes to the screen (`LobbyDO.route`, `lobby.ts:93-98`); the subtitle routes take it too. In the screen, a `hello` through a retired code is accepted only from a member or the host; anyone else gets `not_found` "no screen with that code on this theatre" and close `4001` (`screen.ts:333-337`). `/resolve` never takes a retired code.
 - Unknown code: `404 not_found` before the upgrade. Browsers hide this status (the socket just closes); .NET exposes it (`CollectHttpResponseDetails = true`, `win/src/Kino.Core/Net/ScreenConnection.cs:29-42`).
 - If the screen's state is gone, the screen answers `404` with plain text "screen closed" (`kino/theatre/src/screen.ts:192`).
 - No `Origin` check, no subprotocol, no authentication at upgrade time. Identity is proven in `hello`.
@@ -431,6 +434,7 @@ Full role model: [[Reference-People-and-Roles]].
 |---|---|---|---|---|
 | `hello` | §6.3 | not joined | Join | §6.4 |
 | `ping` | `t0`: finite number | joined | Replies to sender only | `pong {t0, ts}` to sender |
+| `name.set` | `name`: cleaned like `hello`'s name, 1–32 | joined (feature `name.set`, 2026-12-09) | Unchanged name → nothing. Else 5 per 60 s (`rate_limited` "slow down a little"); stores the name on the connection and the member. Clients must send the new name in later `hello`s. | `viewers`; `cohosts` if a co-host; `hold` if held for them; `chat` `<old> is now called <new>` (not for chat-muted viewers); lobby host name |
 | `rtt` | `value`: number 0–60,000 (ms) | joined | Stores `round(value)` on the connection | `viewers` (always) |
 | `status` | `value`: `sync`, `catching`, `buffering`, `mismatch`, `waiting`, `nofile` | joined | Stores status; `buffering = (value == "buffering")`. Not buffering any more → removed from the hold-ignore list. Then re-evaluates the buffering hold. | `viewers` if status or buffering changed; possibly `anchor`/`hold`/`chat` from the hold logic |
 | `buffering` | `value`: boolean | joined | Legacy form of `status`: `true` = `buffering`, `false` = `sync`. Neither client sends it. | as `status` |
@@ -520,14 +524,15 @@ Both clients send the whole co-host list for every change (add at the end, remov
 | `showDevices` | boolean. Off → every `ViewerInfo.device` is `null`, for everyone including yourself. |
 | `autoAdvance` | boolean |
 | `bufferingPolicy` | `keep` or `wait` |
+| `showNowPlaying` | boolean (since 2026-12-09, default `false`): the lobby shows the current item's name while the screen is public |
 
 Visibility rules, applied when any of `visibility`, `password`, `hidden` is present: target = `visibility` or the current one. **Private:** a non-empty `password` replaces the hash; with no hash at all → `bad_request` "private screens need a password"; `hidden` = given or current. **Public:** password cleared, `hidden = false` (a password or `hidden` sent while staying public is discarded). Viewers already in keep their place; members never need the new password.
 
-Broadcasts: `screen` (always, even for `{}`), `viewers` if `showDevices` was sent; lobby row updated. Then: `bufferingPolicy: "keep"` while held → the hold is released silently; otherwise the hold is re-evaluated.
+Broadcasts: `screen` (always, even for `{}`; per viewer, see §9.4), `viewers` if `showDevices` was sent; lobby row updated (including `nowPlaying`). Then: `bufferingPolicy: "keep"` while held → the hold is released silently; otherwise the hold is re-evaluated.
 
 | Type | Data | Who | Theatre does | Broadcasts |
 |---|---|---|---|---|
-| `code.regenerate` | `{}` | `screen.invite` | Up to 8 random codes; `bad_request` "couldn't allocate a new code; try again" if all taken. The old code stops resolving at once; connected viewers are unaffected. Clients must use the new code for subtitle HTTP and reconnects (both update it from `screen`). | `screen` |
+| `code.regenerate` | `{}` | `screen.invite` | Up to 8 random codes; `bad_request` "couldn't allocate a new code; try again" if all taken. The old code stops resolving at once; connected viewers are unaffected. It becomes a retired code (routes members only, §6.1). Only `screen.invite` holders get the new code (§9.4). Clients use `screen.code` for subtitle HTTP and reconnects (all update it from `screen`). | `screen` (per viewer) |
 | `subs.unshare` | `id`: `^s[0-9]{1,9}$` ("id must be a subtitle id") | the sharer; or `subtitles.share` and outranking the sharer (if still a member) | `not_found` "no such subtitles". Deletes the meta and the stored file. | `subs` |
 
 ---
@@ -544,7 +549,7 @@ Broadcasts: `screen` (always, even for `{}`), `viewers` if `showDevices` was sen
 | `viewers` | `ViewerInfo[]` | all | Join, leave, disconnect, grace expiry, rtt, status change, roles, overrides, mute, co-hosts, transfer, kick, ban, `showDevices` |
 | `roles` | `Role[]` | all | Role created, edited or deleted |
 | `cohosts` | `CoHostInfo[]` | all | `cohosts.set`, `host.transfer`, a co-host banned |
-| `screen` | `ScreenInfo` | all | `settings.update`, `code.regenerate` |
+| `screen` | `ScreenInfo` | all, **per viewer** (§9.4) | `settings.update`, `code.regenerate`; to one viewer when they gain or lose `screen.invite` (right after the `viewers` that shows it) |
 | `chat` | `ChatMessage` | all | Text, GIF or system line |
 | `react` | `{ from, name, emoji }` | all | `react` |
 | `subs` | `SubMeta[]` (full list) | all | Shared or removed |
@@ -557,7 +562,7 @@ Broadcasts: `screen` (always, even for `{}`), `viewers` if `showDevices` was sen
 | Field | Type | Notes |
 |---|---|---|
 | `self` | `ViewerInfo` | You. Later, find yourself in `viewers` by `self.id`. |
-| `screen` | `ScreenInfo` | Includes the current `code`. |
+| `screen` | `ScreenInfo` | The current `code` only with `screen.invite` (§9.4). |
 | `viewers` | `ViewerInfo[]` | Connected viewers (socket order), then viewers in reconnect grace (`connected: false`). |
 | `roles` | `Role[]` | Built-in first, then custom, in creation order. |
 | `coHosts` | `CoHostInfo[]` | Priority order, present or not. |
@@ -614,7 +619,11 @@ System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n>
 
 ### 9.4 ScreenInfo
 
-`{ code, name, visibility: "public"|"private", hidden, maxViewers, showDevices, autoAdvance, bufferingPolicy: "keep"|"wait" }`.
+`{ code, name, visibility: "public"|"private", hidden, maxViewers, showDevices, autoAdvance, bufferingPolicy: "keep"|"wait", showNowPlaying }`.
+
+- `showNowPlaying` (boolean) since 2026-12-09; absent on older theatres (treat as `false`, and don't offer the setting).
+- **`code` is per viewer** (C-6.11, feature `invite.permission`, `disclose.ts:24-36`): with `screen.invite`, the current code; without it, the code that viewer already has (the one they connected with, or the last one sent while they had the permission), never a newer one. It is never empty, absent or `null`, because every client reconnects (`/screens/<code>/ws`) and fetches subtitles with it: Windows 0.3.0 passes it to `Uri.EscapeDataString` (throws on `null`), Android 0.3.3 parses `code: String` with no default, and `""` routes nowhere. A retired code still routes members (§6.1), so clients keep using `screen.code` as before.
+- Clients show the code, links and invite controls only when their own `permissions` contain `screen.invite` (the same check on older theatres).
 
 ### 9.5 Role
 
@@ -631,7 +640,7 @@ System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n>
 
 ### 9.7 Lobby and HTTP types
 
-See §5. `LobbyScreen = { code, name, visibility, viewers, maxViewers, host }`.
+See §5. `LobbyScreen = { code, name, visibility, viewers, maxViewers, host, nowPlaying? }` (`nowPlaying`: string or `null`, since 2026-12-09).
 
 ### 9.8 Permission names
 
@@ -674,6 +683,7 @@ How texts are chosen:
 | Flood close | Each dropped message adds a strike; each accepted one removes 0.1; at 25 strikes | Per connection | `rate_limited` "too many messages", close `4001` (a joined viewer then gets the 60 s grace) | `ratelimit.ts:6, 21-31` |
 | Chat text + GIF | 5 per 5 s (sliding window) | Per connection (survives hibernation; reset on reconnect) | `rate_limited` "slow down a little" | `kino/theatre/src/chat.ts:7`, `screen.ts:1019-1030` |
 | Reactions | 10 per 5 s | Per connection | `rate_limited` "slow down a little" | `chat.ts:9` |
+| Name changes (`name.set`) | 5 per 60 s | Per connection | `rate_limited` "slow down a little" | `ratelimit.ts:33` |
 | Wrong passwords | 5 per key and 30 per screen within 60 s | Per screen | `rate_limited` "too many wrong passwords; try again in a minute", close `4001` | `screen.ts:44-46, 383-393` |
 | Screen creation | 30 per address per 10 min | Per theatre | HTTP `429 rate_limited` | `ratelimit.ts:8`, `lobby.ts:43-49` |
 
@@ -714,8 +724,10 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 | Negotiation | Once, in `hello.protocol`. Below `minProtocol` → `update_required`, fatal. | `kino/theatre/src/screen.ts:310` |
 | Newer clients | The theatre has **no upper bound**: a client claiming a higher version is accepted. A client must check `/info.protocol >= its version` itself; today both do so only when choosing a theatre to create on. | `kino/theatre/src/screen.ts:310`, `win/src/Kino.Core/Net/TheatreNetwork.cs:10` |
 | Additive changes | New optional fields or new message types do not bump the version. Clients **must** ignore unknown types and fields. | `kino/protocol/README.md` |
+| Features (since 2026-12-09) | Additive features are listed in `/info.features` and `welcome.features`: `name.set`, `lobby.nowPlaying`, `invite.permission`. A client uses a feature only when listed (read it from `welcome` once in a screen, from `/info` in the lobby), else behaves as before. The version stays 1, so released clients (which accept `minProtocol <= 1 <= protocol`) are unaffected and new clients still work with older theatres. | `kino/theatre/src/protocol.ts`, `index.ts:38` |
+| Mixed versions during a deploy | Right after a deploy the Lobby object may briefly still run the previous version; the Worker then routes current codes only (`index.ts:159-165`). | |
 | Breaking changes | Bump the version (and `minProtocol` when old clients must be refused). | same |
-| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, lists → empty, counters → 0, the old `known` map → `members`). | `kino/theatre/src/screen.ts:1315-1341` |
+| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, `showNowPlaying` → false, lists → empty, counters → 0, the old `known` map → `members`). The Lobby adds its `now_playing` column and `retired` table on start. | `kino/theatre/src/screen.ts:1315-1341` |
 | Deprecated | `reanchor` (ignored since 2026-12-01) and `buffering` (use `status`). Still accepted. | `screen.ts:416-418, 532-536` |
 | Directory | Only `version: 1` is understood. | §4 |
 | Contract tests | Every file in `kino/protocol/examples/client` must parse with the theatre's validator. | `kino/theatre/test/unit.test.ts:79` |

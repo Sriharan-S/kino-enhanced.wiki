@@ -53,7 +53,7 @@ There are exactly 19 permissions. The order below is the catalogue order. The th
 | 8 | `subtitles.share` | Screen | Share subtitles | Upload (`POST …/subs`); unsharing someone else's file (with the rank rule) |
 | 9 | `screen.ready_check` | Screen | Start a ready check | `ready.start` |
 | 10 | `screen.settings` | Screen | Edit screen settings | `settings.update` |
-| 11 | `screen.invite` | Screen | See and regenerate the invite code | `code.regenerate` only. Seeing the code is not gated. |
+| 11 | `screen.invite` | Screen | See and regenerate the invite code | `code.regenerate`, and since 2026-12-09 (C-6.11, feature `invite.permission`) who is sent the current code: `screen` is per viewer, and gaining or losing the permission re-sends it ([[Reference-Lobby-and-Screens#13-invite-and-screen-settings]]). |
 | 12 | `chat.send` | Chat | Send messages | `chat.send` (also needs "not muted") |
 | 13 | `chat.gif` | Chat | Send GIFs | `chat.gif` (also needs "not muted") |
 | 14 | `chat.react` | Chat | Send reactions | `react` (also needs "not muted") |
@@ -312,11 +312,13 @@ The top bar's `N viewer(s)` link (tooltip `Show viewers`) opens or toggles the V
 **Web** (`kino-enhanced-web/src/ui/Viewers.tsx:109-261`, `ScreenView.tsx:728-756`). The side panel has tabs `Viewers (N)`, `Playlist (n)`, `Chat`. Here N counts only connected viewers (`ScreenView.tsx:731`). The top bar's `N viewer(s)` link uses the same connected count (`ScreenView.tsx:215`, `:503-505`). The Viewers tab, top to bottom:
 
 1. A row with `Your ping: <ping>`, a spacer, then a `Roles` button (always shown).
-2. A wrapping row of buttons: `Invite…` (with an invite icon) and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running). Screen settings are on the top bar's gear only since 2026-12-04 (shown to everyone; read-only without permission).
+2. A wrapping row of buttons: `Invite…` (with an invite icon; only with `screen.invite` since 2026-12-09) and `Ready check` if `screen.ready_check` (title `Ask everyone if they're ready`, disabled while a check is running). Screen settings are on the top bar's gear only since 2026-12-04 (shown to everyone; read-only without permission).
 3. The list. Each row is a two-column grid:
    - Left, line 1 (one line, ellipsis): a 14 px monochrome device icon (only if Show devices is on and `device` is set), the name, then badges.
    - Left, line 2 (small, muted): status and ping, or `reconnecting…`.
-   - Right: a `⋯` button (ghost, aria-label `Actions for <name>`), on every row except your own.
+   - Right: a `⋯` button (ghost, aria-label `Actions for <name>`), on every row except your own. Your own row has
+     `Change name…` instead (small ghost button, tooltip `Change your name`), on theatres with `name.set` (C-3.2,
+     2026-12-09; [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
    - Reconnecting rows are at 50% opacity.
 4. One extra row per away co-host (on the co-host list, not in the viewers list): `Away: <name>` plus a `co-host #n` badge, with its own `⋯` menu, at 50% opacity.
 
@@ -564,7 +566,7 @@ This table shows what each client hides (H) or disables (D) without the permissi
 | `subtitles.share` | `Also share with viewers` box H; `Stop sharing this file` only for your own files (`MainWindow.Subtitles.cs:113-114`, `:146`) | Share option H; can unshare only your own (`Subtitles.tsx:116-118`, `:199`) |
 | `screen.ready_check` | `Ready check` H | `Ready check` H |
 | `screen.settings` | Fields D, `Save` H, hint `You can see the settings, but not change them.`; top-bar `Screen settings` H unless this or `screen.invite` (`MainWindow.Screen.cs:64-69`, `MainWindow.Chrome.cs:125`) | Settings read-only with `Only the host or someone with permission can change these.`; top-bar `Screen settings` H unless this or `screen.invite`; playlist `Auto-advance` checkbox H (`Settings.tsx:54`, `:105`, `ScreenView.tsx:524`, `:1417`) |
-| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`) | New-code button H (code and link still shown) (`ScreenView.tsx:1590`) |
+| `screen.invite` | `New code` H (code and link still shown) (`MainWindow.Screen.cs:59`). **To do (C-6.11):** hide the invite part (code, link, copy buttons, New code) and the code in the room pill's tooltip. | Since 2026-12-09: `Invite…` H; the invite panel closes if the permission goes; the code tooltip on the screen name H (`Viewers.tsx:122`, `ScreenView.tsx:91-96`); New-code button H. |
 | `chat.send` | Input and Send D, placeholder `You can't send messages here` (`MainWindow.Chat.cs:110-111`) | Input blocked, placeholder `You can't chat in this screen.` (`Chat.tsx:24-27`, `:120`) |
 | `chat.gif` | GIF button H; a pasted GIF link is sent as text (`MainWindow.Chat.cs:112`, `:132`) | GIF button H (`Chat.tsx:25`) |
 | `chat.react` | Reaction bar H (`MainWindow.Chat.cs:113`) | Reactions H (`Chat.tsx:26`) |
@@ -604,6 +606,7 @@ The theatre posts these as `chat` messages with `kind: "system"` ([[Reference-Ch
 | Ban | `<name> was banned by <actor>` | `screen.ts:724` |
 | Co-host added or removed | `<name> is now a co-host` / `<name> is no longer a co-host` | `screen.ts:736-737` |
 | Ownership transferred | `<name> is now the host` | `screen.ts:753` |
+| Display name changed with `name.set` (not for chat-muted viewers) | `<old name> is now called <new name>` | `disclose.ts:44-46` |
 | Someone becomes acting host | `<name> is standing in for the host` | `screen.ts:1092` |
 | Host back after someone acted | `The host is back` | `screen.ts:1093` |
 
@@ -640,7 +643,7 @@ These are places where [[docs]] says one thing and the code does another.
 7. **Join check order.** §6.4 says protocol → ban → capacity → password. The code does protocol → ban → owner claim → password → capacity. The host also skips capacity, and existing members skip the password.
 8. **Acting host trigger.** §7.2 describes the takeover on host disconnect. The code applies it whenever the host is not connected, including when a co-host joins later. It happens at the moment of disconnect, not after the grace period. While acting, deny overrides on that co-host stop applying.
 9. **"Host returns" message** (§7.4) is posted only if someone was acting. With no co-host present there is no message.
-10. **`screen.invite`.** §8.1 says "View and regenerate". Viewing the code and link is open to everyone in both clients. Only regeneration is gated.
+10. **`screen.invite`.** §8.1 says "View and regenerate". Since 2026-12-09 the theatre sends the current code only to holders, and the web shows the invite UI only to them (C-6.11). Windows 0.3.0 and Android 0.3.3 still show it to everyone (with the code that viewer has); only regeneration is gated there.
 11. **Kick keeps state.** §9 says only "can rejoin". The code keeps roles, overrides, mute and co-host place, and skips the password on rejoin. **Ban** also removes the target from the co-host list.
 12. **Mute is silent.** No system message is posted for a chat mute.
 13. **Limits missing from §22:** 20 custom roles, role name 1–32, max viewers cap 25 (minimum 2), 25 co-hosts, per-screen password limit of 30 per minute.
@@ -681,7 +684,7 @@ These are places where [[docs]] says one thing and the code does another.
 `kino-enhanced-android/app/.../ui/screen/PeopleUi.kt`, `RolesUi.kt`, `SettingsUi.kt`, `Banners.kt`, `PeopleRoute.kt`;
 rules in `core/.../people/People.kt` (order, which actions on whom, ranks, overrides, the ready tally).
 
-- **Viewers tab:** Invite…, Ready check (with `screen.ready_check`, off while a check is open), Roles (with
+- **Viewers tab:** Invite… (**to do, C-6.11:** only with `screen.invite`), Ready check (with `screen.ready_check`, off while a check is open), Roles (with
   `roles.manage` or `roles.assign`). Order as Windows (rank, co-host place, name); the count includes reconnecting
   viewers (as Windows). Row: a colour dot (host: primary; co-host or acting host: the Co-host role's colour; else the
   top custom role's; else outline), the name, a chat-muted icon, badges (you, host, acting host, co-host #n, custom

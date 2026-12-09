@@ -973,7 +973,9 @@ de-duplication on adding uses the same same-name rule on both.
 
 ## 17. Differences from the spec
 
-Compared with [[docs]] §13–§15 and §19.3, §22:
+Compared with [[docs]] §13–§15 and §19.3, §22. **Spec updated 2026-12-09 (C-0.10):** items 6 (§14.12 names
+`item.duration`) and 9 (§19.3 lists every message) are resolved; §13.7 now says a resume position is only ever an offer
+inside a screen (item 5: Windows still never offers it, roadmap C-13.21).
 
 1. **§13.3 default order.** Natural A–Z order applies within one added batch only. The theatre appends each batch (or inserts at `at`) and never re-sorts.
 2. **§13.4 step 4.** Unmapped items show "Pick your file" on Windows (row detail, and a line in the sync overlay, with or without the sync details). Web says `no file` in the row and shows a "Choose your copy" overlay.

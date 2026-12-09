@@ -161,7 +161,7 @@ Health, identity, version, latency probe.
 | `name` | string | `THEATRE_NAME` |
 | `protocol` | number | `PROTOCOL_VERSION` = `1` |
 | `minProtocol` | number | `MIN_CLIENT_PROTOCOL` = `1` |
-| `status` | string | Always `"ok"` in the current code. Clients must still treat anything else as unusable. |
+| `status` | string | `ok`, `degraded` or `quota_exhausted` (since 2026-12-09, `kino/theatre/src/health.ts`). Never from a Durable Object call: what this Worker instance saw of its own calls. `quota_exhausted`: a call failed on a free-plan limit (or `SQLITE_FULL`) within 5 min and none succeeded since. `degraded`: 3 or more failures within 1 min and none succeeded since, or the `THEATRE_STATUS` secret is `degraded` (draining, `kino/theatre/RUNBOOK.md`). Clients must treat anything but `ok` as unusable for creating screens. |
 | `time` | number | Theatre time (ms). Not used by clients. |
 | `deployedAt` | string \| null | `DEPLOYED_AT` (ISO time of the deploy; `"dev"` locally; `null` if unset). |
 | `features` | string[] | Since 2026-12-09: `FEATURES` = `["name.set", "lobby.nowPlaying", "invite.permission"]` (`protocol.ts`). Absent on older theatres (= none). Also in `welcome` ([§12](#12-versioning-and-compatibility)). |
@@ -304,6 +304,7 @@ Checks and effects, in order:
 | 1 | `protocol >= minProtocol` (1) | `update_required` "please update Kino" |
 | 2 | `key = SHA-256(token)`; key not in the ban list | `banned` "you are banned from this screen" |
 | 3 | Owner claim: if no owner yet, a claim is stored, `claim` was sent and `SHA-256(claim)` matches, then `ownerKey = key` and the claim is consumed for good | (no failure; a wrong claim is ignored) |
+| 3b | Retired code: the socket connected with a code the screen had before `code.regenerate`, and the key is neither the owner nor a member | `not_found` "no screen with that code on this theatre" |
 | 4 | Password: only if the screen has a password **and** the key is not the owner **and** not already a member. First the attempt limit (5 per key, 30 per screen, within 60 s) | `rate_limited` "too many wrong passwords; try again in a minute" |
 | 4b | Then the password itself. A missing password counts as a wrong attempt. | `wrong_password` "wrong password" |
 | 5 | Replace: every other connected socket with the same key gets close `4000` "replaced by a newer connection" (no error message first). | — |
@@ -730,7 +731,7 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 | Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, `showNowPlaying` → false, lists → empty, counters → 0, the old `known` map → `members`). The Lobby adds its `now_playing` column and `retired` table on start. | `kino/theatre/src/screen.ts:1315-1341` |
 | Deprecated | `reanchor` (ignored since 2026-12-01) and `buffering` (use `status`). Still accepted. | `screen.ts:416-418, 532-536` |
 | Directory | Only `version: 1` is understood. | §4 |
-| Contract tests | Every file in `kino/protocol/examples/client` must parse with the theatre's validator. | `kino/theatre/test/unit.test.ts:79` |
+| Contract tests | Since 2026-12-09 (C-2.3), run by CI: every file in `kino/protocol/examples/client` must parse with the theatre's validator, with every field understood; every file in `examples/server` must match the theatre's message types exactly (no missing, no extra fields); every message the theatre sends in a scripted test session is checked the same way and every type must appear; one example per type, named after it; a missing folder fails. | `kino/theatre/test/contract.test.ts`, `test/shapes.ts` |
 
 ---
 
@@ -765,6 +766,7 @@ Tokens and passwords are never stored in plain form (`kino/theatre/src/crypto.ts
 - Presence (who is connected, acting host, absence timers) is recomputed on join, leave, disconnect, kick, ban, co-host change and transfer.
 - **Closing** a screen (any reason): every connected socket gets `error closed <reason>` + close `4001`; the lobby row is deleted (the code is free again); the alarm and **all** storage are deleted. Afterwards the code gives `404`.
 - Bans, members and roles last exactly as long as the screen.
+- Unit-tested with a fake clock through the real alarm handler (`kino/theatre/test/lifecycle.test.ts`, C-5.12); capacity and held seats in `test/join.test.ts` (C-5.10).
 
 ---
 
@@ -846,19 +848,14 @@ Fixed on 2026-12-03 (no longer differences):
 
 Code is the truth in every case below.
 
-1. [[docs]] §4.3 says `/info` returns `{ id, name, protocolVersion, minClientProtocol, status }` with `status` `ok`, `degraded` or `quota_exhausted`. The code returns `protocol` and `minProtocol`, plus `time` and `deployedAt`, and `status` is always `"ok"` (`kino/theatre/src/index.ts:29-39`). A theatre whose quota is exhausted fails at the Cloudflare level instead, which clients treat as unreachable.
-2. [[docs]] §3.2 names the route `/resolve-code`. It is `GET /resolve/<code>`.
-3. [[docs]] §6.4 gives the join order "protocol → ban → capacity → password". The code checks protocol → ban → owner claim → password → capacity, and the owner skips password and capacity, members skip the password (§6.3).
-4. [[docs]] §11 and §22 give "5 wrong attempts per token per minute". The code also caps all wrong attempts on a screen at 30 per minute, and a `hello` without a password counts as a wrong attempt.
-5. [[docs]] §14.5 uses a `toggle{}` command. There is none: `play` and `pause` are separate (as §19.3 itself says).
-6. [[docs]] §19.3 lists `skip`, `playlist.*`, `item.ended`, `ready.*`, `chat.send`, `react`, `settings.update`, `leave`, `playlist`, `subs`, `chat`, `react` as "planned". All are implemented. The planned names differ from the real ones: `subs.share` is the HTTP `POST /screens/<code>/subs`, `ready.state` is `ready`, and `system` is a `chat` message with `kind: "system"`. §19.3 also omits `status`, `hold`, `hold.release`, `item.duration`, `code.regenerate`, `subs.unshare`, `chat.gif`.
-7. [[docs]] §11 gives the web invite link as `https://<domain>/join/<theatreId>/<code>`. Both clients generate `https://kino.sriharan.me/join#<theatreId>/<code>` (fragment, not path).
-8. `kino/protocol/README.md` §4.3 lists `Item.kind` as `"local"|"url"`; `"youtube"` is also used.
 9. `kino/protocol/README.md` §5 "Host away" says the acting host "re-anchors". Re-anchoring is ignored since 2026-12-01; the acting host only gains permissions.
-10. `kino/protocol/examples/server/error.json` uses the message "you don't have permission to control playback"; the theatre actually sends "you don't have permission: playback.toggle".
-11. `kino/protocol/README.md` §2's `/info` row omits `deployedAt` (it is mentioned in §4.4).
-12. [[docs]] §17.2 gives the share line as "{name} shared subtitles: {file}"; the theatre appends " (for <item name>)".
-13. [[docs]] §14.4 lists anchor changes as play, pause, seek, item change and buffering hold. The theatre also changes it when an item ends without a next item (pause at the end).
+
+Fixed on 2026-12-09 (C-0.10): the spec now has the real `/info` fields and the theatre reports `degraded` and
+`quota_exhausted` (§5.2); `GET /resolve/<code>` in §3.2; the theatre's join order in §6.4; both wrong-password limits
+in §11 and §22; `play`/`pause` instead of `toggle{}` in §14.5; every implemented message in §19.3; the
+`/join#<theatreId>/<code>` link in §11; `Item.kind` `"youtube"` and `deployedAt` in the protocol README; the real
+message in `examples/server/error.json` (now checked against the theatre by the contract tests); "(for <item>)" in
+§17.2; the pause at the end of the last item in §14.4.
 
 Fixed on 2026-12-03:
 
@@ -886,4 +883,4 @@ Fixed on 2026-12-03:
 - Windows raw JSON for HTTP errors: the body is parsed and the theatre's message shown as a sentence; the 429 text is now "Too many attempts. Wait a few minutes and try again." (`win/src/Kino.Core/Net/TheatreApi.cs:76-92`, `MainWindow.Lobby.cs:487`, `:489`).
 - Windows receive loop: malformed frames are skipped and handler exceptions are logged, so the loop no longer dies (`win/src/Kino.Core/Net/ScreenConnection.cs:85-97`).
 
-**Could not determine from code:** whether calls from the Screen DO to the Lobby DO let another WebSocket message be processed in between (a Cloudflare input-gate detail), and what HTTP status and body a theatre returns once its free daily quota is exhausted (Cloudflare's own response, not the Worker's).
+**Could not determine from code:** whether calls from the Screen DO to the Lobby DO let another WebSocket message be processed in between (a Cloudflare input-gate detail). Quota (since 2026-12-09): when a Durable Object call fails on a free-plan limit the theatre answers `503 quota_exhausted` and `/info` says `quota_exhausted`; when the Worker's own daily requests run out, Cloudflare answers instead of the theatre (its error page, not JSON), which clients count as unreachable.

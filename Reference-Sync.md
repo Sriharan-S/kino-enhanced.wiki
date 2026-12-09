@@ -662,7 +662,13 @@ Fixed on 2026-12-03 (no longer differences):
 
 ## 19. Differences from the spec
 
-Compared with [[docs]] §14, §12 and §22:
+Compared with [[docs]] §14, §12 and §22.
+
+**Spec updated 2026-12-09 (C-0.10):** items 4 (paused anchors ignore the personal offset; paused seeks at most every
+500 ms), 5 (minimum rate step), 8 (anyone with `playback.toggle` can resume anyway) and 10 (YouTube paused tolerance
+and initial seek latency) are now in [[docs]] §14.6, §14.7, §14.10 and §22, with the status debounce and the reconnect
+delays. The spec also says the 8-sample burst runs after every reconnect.
+
 
 1. **§14.3 RTT jump.** Matches the spec (C-11.4): factor 1.5, at least 20 ms more, at most once per 10 s, judged on the light round's own samples, the round discarded and an 8-sample burst run instead. Details the spec leaves out: the check needs the clock to be synced already and a committed RTT > 0; it is skipped for any round of 8 or more samples; the cooldown starts at −∞; a blocked jump commits normally; the jump burst doesn't reset the 2-min re-sync timer.
 2. **§14.3 commit details not in the spec.** Samples with RTT < 0 or > 10 s are dropped. The reported RTT is the median RTT of the best 3 samples. The first commit always replaces the offset. Each burst waits 500 ms after its last ping.

@@ -176,8 +176,13 @@ User-added theatres (spec §4.5) are not implemented.
 
 ### 3.2 `GET /info` and the probe
 
-`/info` returns `{ id, name, protocol, minProtocol, status, time, deployedAt }`. `status` is always `"ok"` in the
-current theatre code (`kino/theatre/src/index.ts:29-39`).
+`/info` returns `{ id, name, protocol, minProtocol, status, time, deployedAt, features }`. `status` is `ok`,
+`degraded` or `quota_exhausted` (since 2026-12-09, C-1.4; `kino/theatre/src/health.ts`). `/info` never calls a Durable
+Object, so it reports what that Worker instance saw of its own Durable Object calls: `quota_exhausted` for 5 minutes
+after one failed on a free-plan limit (or a full database), `degraded` after 3 failures within a minute, both only
+while no call has succeeded since; `degraded` also while the operator drains the theatre (Worker secret
+`THEATRE_STATUS`, `kino/theatre/RUNBOOK.md`). Requests that fail on a free-plan limit get `503 quota_exhausted`.
+Clients need no change: they already treat anything but `ok` as unusable for creating screens.
 
 A probe sends **two** `/info` requests in a row: the first warms up DNS, TLS and the connection; only the second is
 timed, and its round trip is the theatre's ping (`kino-enhanced-windows/src/Kino.Core/Net/TheatreNetwork.cs:42-63`,
@@ -596,11 +601,14 @@ found there, resolve on all theatres. So an invite whose theatre is gone or unkn
 
 ### 9.5 Passwords and members
 
-Theatre `hello` checks, in this order (`kino/theatre/src/screen.ts:308-381`):
+Theatre `hello` checks, in this order (`kino/theatre/src/screen.ts`, `onHello`; the spec's order since 2026-12-09,
+[[docs]] §6.4; unit-tested in `kino/theatre/test/join.test.ts`):
 
 1. `protocol < minProtocol` → `update_required` `please update Kino`, closed.
 2. Key in the ban list → `banned` `you are banned from this screen`, closed.
 3. If the screen has no owner yet and `claim` matches, this key becomes the owner (one time).
+   Then a connection made with a retired code (one the screen had before `code.regenerate`) by someone who is neither
+   the owner nor a member → `not_found` `no screen with that code on this theatre`, closed.
 4. If the screen has a password and the key is neither the owner nor a **member**:
    - more than the limit of recent wrong passwords → `rate_limited`
      `too many wrong passwords; try again in a minute`, closed. The limit is 5 per key per 60 s, or 30 per screen per
@@ -1207,20 +1215,19 @@ checksum or signature checked before anything runs).
 
 Items where [[docs]] says something other than the code.
 
-1. **§4.3 `/info` fields.** The spec lists `{ id, name, protocolVersion, minClientProtocol, status }`. The theatre sends
-   `{ id, name, protocol, minProtocol, status, time, deployedAt, features }` (`features` since 2026-12-09). `status` is always `ok`; `degraded` and
-   `quota_exhausted` are never produced.
-2. **§4.4 Quota awareness.** A theatre is "unavailable" only when its `/info` probe fails or is incompatible; nothing
-   reads quota state. The spec's "the client suggests the healthy theatre with the lowest latency" is implemented as
-   `Fastest` / `Automatic`.
+1. ~~**§4.3 `/info` fields.**~~ Resolved 2026-12-09: the spec lists the real fields, and the theatre reports
+   `degraded` and `quota_exhausted` (§3.2).
+2. **§4.4 Quota awareness.** A theatre is "unavailable" when its `/info` probe fails, is incompatible, or its
+   `status` isn't `ok` (since 2026-12-09 the theatre reports quota trouble there). The spec's "the client suggests the
+   healthy theatre with the lowest latency" is implemented as `Fastest` / `Automatic`.
 3. **§5 Display name.** The theatre also strips control characters and collapses inner whitespace. The web client only
    trims. Windows joins as `Viewer` when the name is empty; the web asks for a name.
-4. **§6.1 Max viewers** has a cap of 25 and a minimum of 2, not in the spec. Password length is 1–128, not in the spec.
-5. **§6.4 Join check order.** The spec says protocol → ban → capacity → password. The theatre does protocol → ban →
-   owner claim → password (skipped for the owner and members) → replace an existing connection → capacity (skipped for
-   the owner). Seats of viewers in their reconnect grace count toward capacity.
-6. **§6.5 Empty screen.** "No viewers at all" means no connected socket: viewers in their reconnect grace don't keep a
-   screen open. Host absence counts the owner and co-hosts, as specified.
+4. ~~**§6.1 Max viewers**~~ Resolved 2026-12-09: the spec gives 2–25 and the password's 1–128.
+5. ~~**§6.4 Join check order.**~~ Resolved 2026-12-09: the spec now has the theatre's order (password before capacity,
+   so only those with the password learn that a private screen is full; the owner never refused for capacity; held
+   seats count).
+6. ~~**§6.5 Empty screen.**~~ Resolved 2026-12-09: the spec says "no viewer connected" and that the reconnect grace
+   doesn't count.
 7. **§8.1 `screen.invite`** is described as "View and regenerate the screen code/link". Resolved for the theatre and
    the web on 2026-12-09 (C-6.11): only holders get the current code and see the invite UI. A viewer without it still
    has the code they connected with (they need it to reconnect), but never a newer one. Windows 0.3.0 and Android 0.3.3
@@ -1230,10 +1237,9 @@ Items where [[docs]] says something other than the code.
    Windows also shows the code in each row; the web does not.
 9. **§10.4 Ping.** The spec says ping is measured when the lobby opens. Windows re-measures on lobby open only if it has
    no ping yet (and before creating if the last ping is older than 60 s). The web measures on every lobby mount.
-10. **§11 Web link** is listed as `https://<kino-pages-domain>/join/<theatreId>/<code>`. The real form is
-    `https://kino.sriharan.me/join#<theatreId>/<code>` (§21.1 already says so).
-11. **§11 Brute-force protection** has a second limit: 30 wrong passwords per screen per minute, besides 5 per token.
-    Members and the owner skip the password check entirely, so their password is never verified.
+10. ~~**§11 Web link**~~ Resolved 2026-12-09: the spec gives `https://kino.sriharan.me/join#<theatreId>/<code>`.
+11. ~~**§11 Brute-force protection**~~ Resolved 2026-12-09: the spec has both limits and says the owner and members
+    are never asked.
 12. **§12 Latency bands.** Windows puts exactly 100 ms in the green band (≤ 100); the web and the spec put it in yellow
     (< 100 is green).
 13. **§19b Windows update check** runs 5 s after start and can be turned off with `checkForUpdates` in

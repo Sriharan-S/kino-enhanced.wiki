@@ -720,7 +720,8 @@ rules and limits as Windows and the web, with these Android specifics:
 
 ## 15. Differences from the spec
 
-This compares [[docs]] with the code.
+This compares [[docs]] with the code. **Spec updated 2026-12-09 (C-0.10):** items 7 (anyone with `playback.toggle`
+can resume anyway, §14.10) and 8 (§19.3 lists every implemented message) are resolved.
 
 1. **§18 GIFs:** there is **no GIF search proxy** in the theatre. Windows and Android search GIPHY directly with Kino's built-in key; the web asks its own Worker (`/api/gifs`), which holds the key ([§5.1](#51-how-it-works)).
 2. **§18 Reactions:** "optionally floating over the video". Reactions always float. Neither client has an option to turn them off. The spec doesn't give the 10 per 5 s reaction limit (`kino/theatre/src/chat.ts:9`) or the cap of 6 on screen.

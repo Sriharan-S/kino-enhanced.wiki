@@ -741,7 +741,9 @@ The lobby's footer has **About** (next to the version line and **Check for updat
 
 ## 10. Differences from the spec
 
-Compared with [[docs]] §14.15, §15.3, §16, §17, §18a and §19b:
+Compared with [[docs]] §14.15, §15.3, §16, §17, §18a and §19b. **Spec updated 2026-12-09 (C-0.10):** item 6's share
+line (`(for {item})`) and the subtitle timing offset (±10 s in 100 ms steps, per file, §17.4) are in the spec; §15.3
+says Windows observes only `paused-for-cache` for buffering (C-12.9).
 
 1. **§16 Reset to defaults.** The spec describes the web's rule (drop the override, or without one reset the defaults).
    Windows always drops the override *and* resets the defaults (`MainWindow.Player.cs:123-130`).

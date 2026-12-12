@@ -55,9 +55,14 @@ file name's extension, compared case-insensitively.
 | Theatre | Upload `format` must be one of `srt`, `vtt`, `ass`, `ssa` (lower-cased). | `kino/theatre/src/subs.ts:8,29-30` |
 
 **Windows: libmpv parses and renders.** Files are added with `sub-add <path> select`; libmpv/libass handles every
-format, including ASS styling and positioning (`kino-enhanced-windows/src/Kino.Player/MpvPlayer.cs:188-192`). Kino does
-not change libmpv's `sub-ass-override`, so with libmpv's default ASS/SSA files keep their own fonts and colours and
-Kino's style ([§1.6](#16-style)) applies fully only to text formats (SRT, VTT, embedded text tracks).
+format, including ASS positioning (`kino-enhanced-windows/src/Kino.Player/MpvPlayer.cs:188-192`). Since 0.5.0 libmpv
+starts with `sub-ass-override=force` (`SubtitleStyle.MpvOptions`), so Kino's style ([§1.6](#16-style)) applies to
+every text subtitle, ASS/SSA files and MKV tracks included, as on the web. **Why styling "didn't work" before (owner
+report, 0.4.x):** with libmpv's default (`scale`) ASS/SSA subtitles, which most MKV tracks are, kept their own font,
+colour, size, outline and box. It is set once as an option and never changed while playing: in libmpv 0.42, changing
+`sub-ass-override` at runtime left SRT subtitles stuck in their old look (checked offscreen with `screenshot-to-file`).
+Picture subtitles (PGS `hdmv_pgs_subtitle`, VobSub `dvd_subtitle`, DVB) can't be restyled; the flyout says so
+(`SubtitleStyle.IsPictureCodec`).
 
 **Web: Kino parses and draws the lines itself** (`kino-enhanced-web/src/core/subs.ts`). The result is a list of cues
 `{ start, end, text }` (seconds; lines separated by `\n`), sorted by start time (`subs.ts:89-92`).
@@ -254,8 +259,8 @@ numbers use invariant culture, format `0.###`; `AA` = round(opacity × 255) as t
 | `sub-font` | font | same |
 | `sub-font-size` | size | same |
 | `sub-color` | colour | same |
-| `sub-border-color` | outline colour | `#AA000000` |
-| `sub-border-size` | outline | max(2, outline) |
+| `sub-outline-color` (0.5.0; before, the deprecated alias `sub-border-color`) | outline colour | the box colour `#AA000000` |
+| `sub-outline-size` (0.5.0; before, `sub-border-size`) | outline | max(2, outline) |
 | `sub-back-color` | `#00000000` | `#AA000000` |
 | `sub-border-style` | `outline-and-shadow` | `background-box` |
 | `sub-pos` | position | same |

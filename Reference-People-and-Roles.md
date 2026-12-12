@@ -299,12 +299,13 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 **Windows** (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:114-160`). The side panel is 290 px wide, right of the video, never over it. It has a `SelectorBar` with the tabs **Viewers**, **Playlist**, **Chat**. The Viewers section, top to bottom:
 
 1. `Viewers (N)`, where N counts every entry including reconnecting ones (`MainWindow.Viewers.cs:25`), shown as the side panel's title (`SideTitle`, `UpdateSideTitle`), not again inside the panel (2026-12-04).
-2. The list. Each row is a vertical stack with 6 px top and bottom padding:
-   - Line 1: an 8 px colour dot, the device icon (0.4.0, [§6.5](#65-device)), the name in semibold (with ` (you)` appended for yourself), then a mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
-   - Line 2 (12 px, 85% opacity, wraps, hidden when empty): badges joined with ` · `.
-   - Line 3 (12 px, 60% opacity): details joined with ` · `.
-   - Right of the lines, on your own row only and on theatres with `name.set`: `Change name…` (a small link button, tooltip `Change your name`; C-3.2, 0.4.0, [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
-   - The whole row is at 50% opacity while reconnecting.
+2. The list. **Since 0.5.0 each viewer is a card** (owner redesign 2026-12-12; `Kino.Core/Ui/ViewerCard.cs`, `ViewerRow`, unit `ChromeTests`): padding 12,8, 4 apart, corner 4, `CardBackgroundFillColorDefaultBrush` with a 1 px `CardStrokeColorDefaultBrush` border.
+   - Line 1: an 8 px colour dot, the name in semibold (` (you)` for yourself, max 150, ellipsis), a badge `host` or `co-host` (co-host also for an acting host; 11 px, 1 px accent outline and accent text, no fill), then the mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
+   - Line 2 (12 px, secondary): the ping as plain text, `42 ms` (rounded) or `– ms`, no dots; `reconnecting…` while their connection is down.
+   - Line 3, on your own card only and on theatres with `name.set`: `Change name` (a small link button, tooltip `Change your name in this screen`; C-3.2, [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
+   - On the right, centred across the card: the device icon (16 px, secondary colour, [§6.5](#65-device)), or the device's name in text for one without an icon.
+   - The card's tooltip has the rest, joined with ` · `: acting host, `co-host #n`, custom roles (highest first), the sync status in words (`in sync`, `catching up`, `buffering`, `file differs`, `waiting`, `no file`), `chat-muted`, `pop-ups muted` / `chat hidden` (your quiet setting), the device. Its accessible name: name, badge, `ping 42 ms` (or `reconnecting…`), then those details.
+   - The whole card is at 50% opacity while reconnecting. A click opens the viewer's menu as before.
 3. `Away: <name> (co-host #n), …` (12 px, 70% opacity). It lists co-hosts on the co-host list who are not in the viewers list (that is, past their grace) and is hidden when there are none (`MainWindow.Viewers.cs:27-30`).
 4. A vertical stack of full-width buttons: `Invite & settings…` (always shown; it reads `Screen settings…` without `screen.invite`, 0.4.0, C-6.11), `Ready check` (needs `screen.ready_check`), `Roles…` (needs `roles.manage`), `Close screen…` (host only, text in `SystemFillColorCriticalBrush`) (`MainWindow.Viewers.cs:35-39`).
 

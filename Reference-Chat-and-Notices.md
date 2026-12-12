@@ -337,6 +337,15 @@ The reaction bar sits in the Chat tab only, between the message list and the inp
   `?profile=`; JSON `{ "<emoji>": { "count": n, "last": unixMs } }`, malformed entries dropped).
 - The bar is worked out **on entering the screen and after each pick from the picker**, not after each quick-bar
   click, so a button never moves under the pointer.
+- **Windows 0.5.0** (`MainWindow.Reactions.cs`, `Kino.Core/Chat/Reactions.cs` `Quick`/`Record`, unit `ChromeTests`):
+  the same rules; kept in the profile's `prefs.json` (`reactionUses`: `{ "<emoji>": { "count", "lastUsed" } }`).
+  Buttons 27 × 32 (Segoe UI Emoji 15), name `React with {emoji name}`, tooltip the name; More… is a `+` (`E710`)
+  button, name `More reactions`, tooltip `More reactions: any emoji`. Its flyout (windowed, 324 wide): `Search emoji`
+  box (every word must start a word of the name; an emoji pasted finds itself), one button per group (its first emoji,
+  named after the group), a 36 × 36 grid of the group or the results, and a box `Or type one (Win + .)` with `Send`
+  for Windows' emoji panel (one emoji only, `Reactions.IsOneEmoji`). The list is built in (`Chat/emoji.txt`, made by
+  `tools/make-emoji.mjs` from Unicode's emoji-test.txt: fully-qualified emoji up to Emoji 14.0, no skin-tone variants,
+  no Component group; no skin-tone row yet). Received reactions are drawn as sent, never looked up.
 - Each button: title "React *emoji*". The web disables them without `chat.react` or when muted ("You can't react here").
 
 **More reactions** (only when the theatre lists `react.emoji` and you may react): a 9th button at the end of the bar,

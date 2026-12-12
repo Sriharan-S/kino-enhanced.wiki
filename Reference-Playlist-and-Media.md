@@ -845,7 +845,7 @@ Both clients drive the official IFrame Player API with YouTube's own controls hi
 - **Never seek or play while a cue is pending** (web, since 2026-12-08): between `cueVideoById` and the video's cued (or playing/paused) state, `seek` keeps only the last target and `setPaused(false)` only records the wish; both are sent once it is cued. YouTube answers a seek or play sent in that gap with error 2 and then plays anyway; before this fix the web showed "This YouTube link isn't valid" and its overlay blocked the video.
 - **Error grace** (web): a player error is reported only if the same video doesn't reach cued, playing or paused within 2 s (`ERROR_GRACE_MS`); otherwise it is logged (`<id> ready after an error: ignored`) and dropped.
 
-Otherwise the YouTube area never takes the mouse or focus, so clicks reach the video area (play/pause, double-click fullscreen) and keys stay Kino's shortcuts.
+Otherwise the YouTube area never takes the mouse or focus, so clicks reach the video area (double-click fullscreen; a single click plays or pauses on Windows, and does nothing on the web since 2026-12-12) and keys stay Kino's shortcuts.
 
 **IFrame error texts:**
 

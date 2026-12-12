@@ -678,8 +678,9 @@ out after 3 s without mouse or keyboard input while playing, and the pointer hid
 pressing any key brings them back. They stay while the pointer is on them, while a menu from them is open, and while
 paused.
 
-**Mouse.** A click on the video plays or pauses (for everyone, with `playback.toggle`); a double-click toggles
-fullscreen and doesn't play or pause.
+**Mouse.** A double-click on the video toggles fullscreen and doesn't play or pause. On the web a single click or tap
+on the video does nothing (owner, 2026-12-12): the play button, Space, K and the media keys play or pause. (Windows
+and Android still play or pause on a single click or tap.)
 
 **Keyboard shortcuts.**
 
@@ -769,11 +770,11 @@ Timing offset (±10 s in 100 ms steps, per subtitle file), font, size, colour, o
 | **Text chat** | Per screen, sent over the screen's WebSocket. Up to 500 characters per message. |
 | **History** | The Screen DO keeps the last 100 messages. Late joiners receive them in the snapshot. |
 | **Rate limit** | 5 messages per 5 s per viewer *(tunable)* |
-| **Reactions** | A quick emoji set, optionally floating over the video. Never stored. |
+| **Reactions** | Any single emoji (theatre feature `react.emoji`, 2026-12-12; before, only 👍 ❤️ 😂 😮 😢 🔥 👏 🎉), floating over the video. Never stored. 10 per 5 s. The Chat tab's quick bar shows your 8 most used (most used first, the most recent among equals, filled up with the 8 above) and a **More reactions** button opens an emoji picker (search by name, categories, skin tone). Details: [[Reference-Chat-and-Notices]] §6. |
 | **GIFs** | Search uses **GIPHY** with Kino's own key: built into the Windows and Android apps from a repository secret, and for the web kept as a Cloudflare Worker secret behind the app's own `/api/gifs`. Nobody enters a key. **Only the GIF URL is sent** to the screen. The theatre accepts URLs only from allow-listed GIF media hosts (GIPHY, Tenor, KLIPY). A pasted GIF link works without a key. |
 | **System messages** | Joins, leaves, role changes, host handover, item changes, subtitle shares |
 | **Permissions** | `chat.send`, `chat.gif`, `chat.react`. Chat-muted viewers can't send. |
-| **Pop-ups** | While the chat isn't in view (another tab, a closed panel, or fullscreen), others' messages and GIFs pop up over the bottom right of the video for a few seconds (at most 3), newest at the bottom, 16 px from the right and bottom, fullscreen included (there they move up with the bars); notices sit above them in the same corner, never overlapping. In fullscreen only, a new pop-up gets a 2 px outline in the sender's colour and a 3 px ring in that colour at 45 % that pulses twice over 1.6 s and fades (with reduced motion it shows 1.6 s, then hides; flat colours, no blur). Clicking one opens the chat. |
+| **Pop-ups** | While the chat isn't in view (another tab, a closed panel, or fullscreen), others' messages and GIFs pop up over the bottom right of the video for a few seconds (at most 3), newest at the bottom, 16 px from the right and bottom, fullscreen included (there they move up with the bars); notices sit above them in the same corner, never overlapping. In fullscreen only, a new pop-up makes the edge of the video glow: an inset 3 px outline in the sender's colour that pulses twice over 1.6 s and fades out over 0.4 s; a new pop-up restarts it in its colour (with reduced motion it shows 1.6 s, then hides; a flat colour, no blur; it takes no clicks, under the bars and pop-ups). The bubbles look the same windowed and in fullscreen. Clicking one opens the chat. |
 | **Mute or hide, only for you** | From the viewers list, a pop-up or a message, anyone can **mute** someone's pop-ups (their messages stay in the chat) or **hide** their chat (messages, GIFs and reactions not shown; the chat says how many are hidden). The viewers list marks them and undoes it. Kept on the device per screen and never sent: unlike a moderator's chat-mute, the person isn't affected. |
 
 ---

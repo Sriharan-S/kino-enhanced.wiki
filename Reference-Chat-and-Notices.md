@@ -294,18 +294,73 @@ The theatre rejects any other host with `bad_request`, "GIFs must come from a su
 
 ## 6. Reactions
 
-### 6.1 The set and the rules
+### 6.1 What can be sent, and the rules
 
-Exactly 8, in this order: 👍 ❤️ 😂 😮 😢 🔥 👏 🎉 (`kino/theatre/src/chat.ts:11`; `kino-enhanced-web/src/core/chat.ts:5`; `kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:69`).
+Any **single emoji** since 2026-12-12 (feature `react.emoji` in `/info` and `welcome`, [[Reference-Protocol]]). Before
+it, exactly the legacy 8, in this order: 👍 ❤️ 😂 😮 😢 🔥 👏 🎉 (`kino/theatre/src/chat.ts` `REACTIONS`;
+`kino-enhanced-web/src/core/chat.ts:5`; `kino-enhanced-windows/src/Kino.Core/ScreenSession.cs:69`). They stay valid,
+and they are the quick bar's fallback (§6.2). A client offers other emoji **only when the theatre lists
+`react.emoji`**; an older theatre refuses them.
 
-- Client → theatre: `react { emoji }`. Any other value gets `bad_request`, "unsupported reaction" (`kino/theatre/src/protocol.ts:397-399`).
-- It needs `chat.react` and not being chat-muted. The limit is 10 per 5 s, else `rate_limited`, "slow down a little" (`kino/theatre/src/screen.ts:509-514`).
-- The theatre broadcasts `react { from, name, emoji }` to everyone, the sender included. It is **never stored** and late joiners never see it.
-- A reaction from someone you **hid** (§8) isn't shown. A reaction from someone whose pop-ups you **muted** is still shown (`kino-enhanced-web/src/ui/ScreenView.tsx:159`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:159`).
+- Client → theatre: `react { emoji }`. The theatre's rule (`kino/theatre/src/chat.ts` `isReaction`, unit
+  `test/chat.test.ts`): a string of 1–32 UTF-16 code units that is one of the legacy 8, or matches exactly one of:
+  - one or more **pieces joined by U+200D** (ZWJ), where a piece is an `Extended_Pictographic` code point followed by
+    at most one of: U+FE0F, a skin tone (U+1F3FB–1F3FF), or a tag sequence (U+E0020–E007E, then U+E007F);
+  - a **flag**: two regional indicators;
+  - a **keycap**: `#`, `*` or 0–9, an optional U+FE0F, then U+20E3.
 
-### 6.2 Picker placement
+  So 👍 ❤️ ❤ 🦄 👍🏽 👨‍👩‍👧 🏳️‍🌈 🇮🇳 🏴󠁧󠁢󠁥󠁮󠁧󠁿 1️⃣ pass; "a", "1", " ", "👍👍", "hi 👍", a dangling ZWJ, a lone skin tone, control
+  characters and anything over 32 code units are refused with `bad_request`, "a reaction must be one emoji" (before
+  2026-12-12: "unsupported reaction"). Every fully-qualified emoji of Unicode 16.0 passes (checked against
+  `emoji-test.txt`); emoji added later mostly use reserved pictographic code points, so they pass too.
+- It needs `chat.react` and not being chat-muted. The limit is 10 per 5 s, else `rate_limited`, "slow down a little" (`kino/theatre/src/screen.ts`).
+- The theatre broadcasts `react { from, name, emoji }` to everyone, the sender included, **whatever their client**. It is **never stored** and late joiners never see it.
+- **Old clients**: Windows 0.4.1, Android 0.4.1/0.4.2 and the web parse `emoji` as a plain string and draw it as text
+  (Windows `TextBlock`, Android `Text`, web `<span>`); none looks it up in the fixed set. So any emoji is forwarded to
+  everyone: the worst case is an emoji the device's font doesn't have, drawn as an empty box.
+- A client draws a received `emoji` as text and never checks it against a list.
+- A reaction from someone you **hid** (§8) isn't shown. A reaction from someone whose pop-ups you **muted** is still shown (`kino-enhanced-web/src/ui/ScreenView.tsx`, `kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:159`).
 
-The reaction bar sits in the Chat tab only, between the message list and the input (§3.1). There is no reaction button on the player bar in either client.
+### 6.2 The quick bar and the picker
+
+The reaction bar sits in the Chat tab only, between the message list and the input (§3.1). There is no reaction button on the player bar in any client.
+
+**Quick bar** (shared rules, web `core/reactions.ts` `quickBar`/`recordUse`, unit `test/reactions.test.ts`):
+
+- **8 slots**: the emoji this profile sent most, **most used first**; equal counts: the **most recently used** first;
+  then (only so the order is always the same) by the emoji string. Empty slots are filled with the legacy 8 in their
+  order, skipping ones already there. A new profile sees exactly the legacy 8.
+- Every reaction sent counts (quick bar or picker): count + 1, last use = now. At most **64** emoji are remembered;
+  beyond that the lowest-ranked (fewest uses, then oldest) go.
+- Against a theatre **without** `react.emoji`, only legacy emoji count for the bar (so it holds only the 8).
+- Kept on this device **per profile** (web: `localStorage` `kino.reactions`, or `kino.reactions.<profile>` with
+  `?profile=`; JSON `{ "<emoji>": { "count": n, "last": unixMs } }`, malformed entries dropped).
+- The bar is worked out **on entering the screen and after each pick from the picker**, not after each quick-bar
+  click, so a button never moves under the pointer.
+- Each button: title "React *emoji*". The web disables them without `chat.react` or when muted ("You can't react here").
+
+**More reactions** (only when the theatre lists `react.emoji` and you may react): a 9th button at the end of the bar,
+the "add reaction" icon (Material Symbols `add_reaction`), title and accessible name "More reactions". It opens the
+**emoji picker** over the chat (web: like the GIF picker, `ui/EmojiPicker.tsx`, lazy-loaded with its list):
+
+- Header "Reactions", six **skin-tone** buttons (✋ without a tone, then light → dark; accessible names "Default skin
+  tone" … "Dark skin tone"; the chosen one is outlined), Close (✕, also Escape).
+- A search box ("Search emoji by name", focused). A query matches an emoji when **every word of the query starts a
+  word of its CLDR name** (lower case, words split on anything but letters and digits: "thumb up" finds "thumbs up",
+  "flag ind" finds "flag: India"), or when the query is the emoji itself. Enter sends the first match. No match: "No
+  emoji called “*query*”."
+- Without a query: a row of the 9 **categories** (Unicode groups, each shown by its first emoji, name as title):
+  Smileys & Emotion, People & Body, Animals & Nature, Food & Drink, Travel & Places, Activities, Objects, Symbols,
+  Flags. A click scrolls to that group's heading; below, every group as a heading and a grid of emoji (title and
+  accessible name: the CLDR name).
+- **The list**: Unicode `emoji-test.txt` (generated by `scripts/make-emoji.mjs` into `ui/emoji.generated.ts`, 1,849
+  emoji, about 16 KB gzipped, self-hosted): the fully-qualified emoji up to **Emoji 14.0** (so every current system
+  font draws them), in CLDR order, without the Component group and without skin-tone variants. An emoji is
+  **toneable** when Unicode has its medium-tone form made by the rule below.
+- **Skin tone**: applied to toneable emoji by putting the tone right after the first code point and dropping a U+FE0F
+  that was there (👍 → 👍🏽, 🕵️ → 🕵🏽, 👩‍💻 → 👩🏽‍💻). Multi-person emoji (people holding hands) aren't toneable. The choice is
+  kept per profile (`kino.emojiTone` / `kino.emojiTone.<profile>`, 0 = none, 1–5 = U+1F3FB–1F3FF).
+- A pick sends the reaction, counts it, closes the picker and works out the quick bar again.
 
 ### 6.3 Floating animation
 
@@ -362,31 +417,40 @@ and Android implement the same):
   fullscreen it moves up with the bars as now.
 - Web toasts (`.corner-stack`) sit **above** the pop-ups in the same corner, never overlapping.
 - The near-pointer mute icon keeps its behaviour (top right of the stack).
-- **In fullscreen only**: each new pop-up bubble gets a **2 px outline in the sender's colour** (CHAT_PALETTE), plus an
-  **outer ring 3 px wide in the sender's colour at 45 % opacity** just outside the outline that **pulses** (opacity
-  0 → 1 → 0.35, twice, over 1.6 s total) and then fades out, leaving the 2 px outline for the rest of the pop-up's life.
-  Solid colours only — no blur, no gradients (use `box-shadow: 0 0 0 3px <rgba>` with no blur, or an
-  outline/pseudo-element). `prefers-reduced-motion`: no pulse; the ring shows 1.6 s then hides. Muted senders never pop
-  up. Windowed: unchanged look.
+- **Fullscreen attention glow** (owner correction 2026-12-12: the **screen**, not the bubble): in fullscreen only, when
+  a chat pop-up appears (muted or hidden senders never pop up, so never glow), the **edge of the video area** gets an
+  **inset outline 3 px wide in the sender's colour** (CHAT_PALETTE, §7.4) that **pulses**: opacity, linear, 0 (0 s) →
+  1 (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s), then fades to 0 (2.0 s), and is removed. A new pop-up during the
+  glow **restarts** it from 0 s in the new sender's colour. A solid colour: no blur, no glow shadow, no gradient. It
+  takes no clicks or touches, and sits above the video (and subtitles' band) but **below the bars and the pop-ups**.
+  Reduced motion (web `prefers-reduced-motion`, Windows animations off, Android animator scale 0): no pulse; opacity 1
+  for 1.6 s, then hidden. Windowed: never. Leaving fullscreen hides it. The bubbles look the same windowed and in
+  fullscreen (no outline, no ring).
 - Click still opens the chat.
 
 - **Web**: `.chat-pops` is inside `.corner-stack` (absolute, `right: 16px; bottom: 16px`, z-index 7, a grid aligned
   right, 8 px gap), after `.toast-stack`: the toasts above, the pop-ups under them, one grid, so they never overlap.
   The pop-ups: a grid aligned right, 6 px apart, at most 320 px wide (the corner stack at most `min(360px, 100% − 32px)`)
   (`ScreenView.tsx` `ChatPops`, `styles.css`). In fullscreen, while the bars show, the corner stack moves up 120 px
-  (200 ms `translate`), and back down when they fade. Fullscreen attention (`.stage:fullscreen .chat-pop`):
-  `outline: 2px solid var(--who)` with no offset, and a `::after` at `inset: -2px`, radius 18, `box-shadow: 0 0 0 3px
-  var(--who-ring)` (no blur; `--who-ring` is the colour as `rgb(r g b / 0.45)`, `core/chatColors.ts` `withAlpha`),
-  animated `pop-ring` 1.9 s linear, kept at its end: opacity 0 → 1 (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s)
-  → 0 (1.9 s, the fade). Reduced motion: `pop-ring-still`, opacity 1 for 1.6 s, then 0 (`steps(1, end)`). A bubble
-  that was showing when fullscreen begins gets the ring then. Since 2026-12-12; before, `.chat-pops` was its own stack
-  at the bottom left.
+  (200 ms `translate`), and back down when they fade. Since 2026-12-12; before, `.chat-pops` was its own stack at the
+  bottom left. **Glow** (`ScreenView.tsx` `glow` state, `styles.css` `.attention-glow`): when a pop-up is added while
+  `document.fullscreenElement` is set, a `div.attention-glow` keyed by the message id (a new id remounts it, which
+  restarts the animation) with `--who` = the sender's colour is put in the video box before the subtitles: `position:
+  absolute; inset: 0; z-index: 3; border: 3px solid var(--who); pointer-events: none`, animation `attention-glow` 2 s
+  linear forwards (keyframes 0 % 0, 20 % 1, 40 % 0.35, 60 % 1, 80 % 0.35, 100 % 0); removed by a 2000 ms timer
+  (`GLOW_MS`), restarted with each new pop-up. Shown only under `.stage:fullscreen` (`display: none` otherwise).
+  In fullscreen the video box is the whole screen, the bars are z-index 4 and the corner stack 7. Reduced motion:
+  `attention-glow-still` 1.6 s `steps(1, end)`: 1, then 0. E2E: the glow is 3 px solid in the avatar's colour, covers
+  the video box, takes no pointer, sits below the bars and the corner stack, has no shadow, the bubble has no outline,
+  a second message remounts it, and it is gone 2.4 s later; windowed there is none. The 2 px bubble outline and the
+  45 % ring (web 2026-12-12 morning, `withAlpha`) are gone.
 - **Windows** (0.4.1): the windowed `ChatPopPopup` (a `StackPanel`, 6 px spacing; each bubble's box aligned right),
   placed so the bubbles end 16 px from the video's right edge (each box keeps 8 px on its right and top for the mute
   icon, `ChatPops.MuteRoom`, so the stack's own right edge is 8 px from the video's) and the stack's bottom is 16 px
   plus the fullscreen bottom bar's height (while it shows) above the video's bottom (`MainWindow.Chat.cs`
   `LayoutChatPops`, `Kino.Core/Chat/ChatPops.cs` `StackLeft`, unit `ChatPopsTests`). It is placed again when a GIF
-  loads and the stack's size changes. Fullscreen attention (`PopRing`, `ChatPops.RingFrames`): a bubble made while
+  loads and the stack's size changes. **To do: the screen glow above replaces the following** (released 0.4.1, the
+  superseded bubble spec): fullscreen attention (`PopRing`, `ChatPops.RingFrames`): a bubble made while
   fullscreen has a 2 px border in the person's colour, 3 px more margin on every side, and behind it a `Border` 3 px
   wide (radius 19) in that colour at alpha 115 (45 %) that fills that margin, ignores the mouse and animates its
   opacity linearly 0 (0 s) → 1 (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s) → 0 (2.0 s, the fade), starting when
@@ -397,7 +461,8 @@ and Android implement the same):
 - **Android** (0.4.2; `ChatOverlay.kt`, rules `core/.../chat/ChatPops.kt`, unit `ChatPopsTest`, screenshot and bounds
   tests in `ChatScreenshotTest`): a column aligned to the video's bottom right, bubbles right-aligned, 6 dp apart,
   16 dp from the right and from the bottom (plus the fullscreen bottom bar's height while it shows, animated with the
-  bar), at most min(320 dp, 80 % of the video's width). Fullscreen attention (`Pop` + `popRing`): every bubble shown in
+  bar), at most min(320 dp, 80 % of the video's width). **To do: the screen glow above replaces the following**
+  (released 0.4.2, the superseded bubble spec): fullscreen attention (`Pop` + `popRing`): every bubble shown in
   the fullscreen video has a 2 dp `border` in the person's colour (inside the bubble's rounded shape) and a 3 dp margin
   round it in which a flat rounded stroke 3 dp wide (corner radius 17.5 dp at its centre) is drawn in that colour at
   alpha 0x73 (45 %); its opacity follows `ChatPops.ringOpacity` from the bubble's first frame there: linear 0 (0 s) → 1
@@ -412,7 +477,7 @@ and Android implement the same):
 
 | | Every client |
 |---|---|
-| Surface | flat `#141218` at 85 % opacity (Windows `#D9141218`), radius 16, padding 8 × 12, at most 320 wide. No gradient, no border (in fullscreen: the outline and ring, §7.3) |
+| Surface | flat `#141218` at 85 % opacity (Windows `#D9141218`), radius 16, padding 8 × 12, at most 320 wide. No gradient, no border, windowed or fullscreen |
 | Avatar | a 28 circle filled with the person's colour, their initial in `#141218`, SemiBold, 13 |
 | Colour | `CHAT_PALETTE[fnv1a(viewerId) % 8]`; palette `#CFBDFF #FFB1C8 #FFB4A1 #FFC774 #C5E17A #7FDBB6 #83CFFF #B9C8FF`; FNV-1a 32-bit over the id's UTF-16 code units (start `0x811C9DC5`, multiply `0x01000193`, mod 2³²). No id: index 0. Checks: `"abc"` → `0x1A47E90B` → 3; `"0f9e8d7c6b5a"` → `0xEF22A651` → 1 (web `core/chatColors.ts`, Windows `Kino.Core/Chat/ChatColors.cs`, Android core) |
 | Initial | the first letter or digit of the name, upper-cased (`"  _9lives"` → "9", `"élan"` → "É"), else "?" |
@@ -422,12 +487,12 @@ and Android implement the same):
 | Mute | a 28 round icon button (crossed bell; web the "mute" icon 16, Windows Segoe Fluent `RingerSilent` U+E7ED) on `#2B292F`, over the bubble's top right corner. Title "Mute pop-ups from *name* (their messages stay in the chat)", accessible name "Mute pop-ups from *name*" |
 | Mute shows | **only while the pointer is near the bubbles**: within 48 of the stack's box. It fades in and out in 120 ms and takes no clicks while hidden, so the area around the bubbles still takes the video's clicks. Web: the video box's `pointermove` sets `.near` on the stack; on touch screens (`hover: none`) the icon always shows. Windows: the video is its own window, so the cursor is read every 100 ms while pop-ups show (`UpdatePopsNear`). With keyboard focus it shows either way |
 | Enter animation | web `pop-in` 160 ms; Windows none |
-| Fullscreen attention | in fullscreen only: a 2 px outline in the person's colour for the bubble's whole life, and just outside it a 3 px ring in that colour at 45 % that pulses (0 → 1 → 0.35, twice, 1.6 s) and fades out; reduced motion: the ring shows 1.6 s, then hides. Flat colours, no blur (§7.3). Windowed: no outline |
+| Fullscreen attention | not on the bubble: the edge of the video glows in the person's colour (§7.3). The bubble looks the same windowed and in fullscreen (Windows 0.4.1 and Android 0.4.2 still outline it, to be replaced) |
 
 ### 7.5 Text and GIF bubbles
 
-Both are the same bubble (§7.4): a GIF bubble has the GIF where the text would be, and both get the fullscreen outline
-and ring (§7.3). Before 2026-12-08 a GIF showed on its own with the name over it, and Windows had a "Mute" text button.
+Both are the same bubble (§7.4): a GIF bubble has the GIF where the text would be, and both start the fullscreen glow
+(§7.3). Before 2026-12-08 a GIF showed on its own with the name over it, and Windows had a "Mute" text button.
 
 ### 7.6 Interaction with toasts
 
@@ -629,7 +694,7 @@ The toast (§12.1) shows as well. Windows has no in-chat notice.
 
 | Code | Messages the theatre sends (verbatim) | Closes the socket |
 |---|---|---|
-| `bad_request` | e.g. "messages must be 1-500 characters", "GIFs must come from a supported GIF service", "unsupported reaction", "that ready check is over", "title must be 1-100 characters", "url must be 1-2048 characters", "message too large", "send hello first" (closes), "already joined" | only "send hello first" |
+| `bad_request` | e.g. "messages must be 1-500 characters", "GIFs must come from a supported GIF service", "a reaction must be one emoji" (before 2026-12-12 "unsupported reaction"), "that ready check is over", "title must be 1-100 characters", "url must be 1-2048 characters", "message too large", "send hello first" (closes), "already joined" | only "send hello first" |
 | `update_required` | "please update Kino" | yes |
 | `not_found` | "no screen with that code on this theatre" (HTTP), "no such item", "no such subtitles" | no |
 | `forbidden` | "you don't have permission: *perm*", "you are muted in this screen", "only the host can do that", "you can only do that to viewers ranked below you", and others in [[Reference-People-and-Roles]] | no |
@@ -740,7 +805,7 @@ rules and limits as Windows and the web, with these Android specifics:
 - **Pop-ups** (the bubble of §7.4, since 2026-12-08; `ChatOverlay.kt` `Pop`, colours `core/chat/ChatColors.kt`): while
   the chat isn't in view (another tab, or fullscreen with the chat panel closed): bottom right of the video, 16 dp in,
   right-aligned (0.4.2; bottom left, 12 dp in, before), at most min(320 dp, 80 % of the video's width); in fullscreen
-  the outline and pulsing ring of §7.3, at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bottom bar's
+  the outline and pulsing ring (0.4.2; the screen glow of §7.3 replaces it), at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bottom bar's
   height while it shows, and kept below the top bar (72 dp) then. A stack taller than the video grows upwards and loses
   the oldest at the top, so the newest always shows. The Chat tab shows the unread count (`99+` above 99).
   **Tap** a bubble: the Chat tab, or in fullscreen the chat panel (fullscreen stays); this clears the pop-ups and the

@@ -57,8 +57,12 @@ The window is one `Grid` (`Root`) with three rows (`kino-enhanced-windows/src/Ki
 | Row | Height | Content |
 |---|---|---|
 | 0 | Auto | `TopBar` (top bar, `MainWindow.xaml:44`) |
-| 1 | * | `StageGrid`: video column (`*`) and side-panel column (`SideColumn`, width 0 or 290). No rail since 0.3.0 (2026-12-09, the owner's request): the panel's tabs are in the bottom bar (section 10). The lobby, roles and screen-settings pages also live in this row and cover it. |
+| 1 | * | `StageGrid`: video column (`*`) and side-panel column (`SideColumn`, width 0 or 290, animated between them since 0.5.0, section 10). No rail since 0.3.0 (2026-12-09, the owner's request): the panel's tabs are in the bottom bar (section 10). |
 | 2 | Auto | `TransportBar` (bottom bar: seek row, then button row) |
+
+Since 0.5.0 (owner request 2026-12-12) the **home page** (`LobbyPanel`, the lobby) spans all three rows and the top and
+bottom bars are collapsed while it shows: no player controls on it ([[Reference-Lobby-and-Screens]]). Invite and screen
+settings, roles and confirmations are **dialogs over the video** (section 17), not pages in row 1.
 
 Over the video there are only windowed popups (section 15). The bars use `RequestedTheme="Dark"` and the brush
 `PlayerBarBrush` = `#FF161616`. The rest of the app follows the system theme. The accent everywhere is the original
@@ -89,7 +93,7 @@ Labels in `[ ]` are buttons; `( )` are notes. Icons are named in section 21.
 
 ```
 +-------------------------------------------------------------------------------------------------------+
-| Item title (16, SemiBold)          ( ● Movie night  3 viewers  42 ms  Aurora )  [⚙] [Open] [Lobby] [Leave] |
+| Item title (16, SemiBold)            ( Movie night · Aurora · 42 ms )      [⚙] [Open] [Lobby or Leave] |
 +---------------------------------------------------------------------------+---------------------------+
 | (sync overlay, 16,16)  (notice / ready check, top centre)                 | Viewers (Subtitle)    [✕] |
 |                                                                           |                           |
@@ -102,14 +106,14 @@ Labels in `[ ]` are buttons; `( )` are notes. Icons are named in section 21.
 +-------------------------------------------------------------------------------------------------------+
 ```
 The panel tabs (web and Windows: in the bottom bar, left of the right-hand group behind a divider) show only in a
-screen.
+screen. Windows 0.5.0: `[Lobby]` only outside a screen (playing alone), `[Leave]` only in a screen.
 
 ### Windows, fullscreen
 
 ```
 +------------------------------------------------------------------------------------------------+
 |#Item title                                                           [Settings Screen settings]#| top bar in a popup,
-|#3 viewers | Movie night | 42 ms (dot) Aurora                                                   #| flat scrim, black 60%
+|#( Movie night · Aurora · 42 ms )                                                                #| flat scrim, black 60%
 |  (sync overlay, below the bar)    (notice, below the bar)                                        |
 |                                                                                                  |
 |          video, full window (side panel closed on entry, a tab opens it beside the video)       |
@@ -202,25 +206,34 @@ screen readers; collapsed if the file is missing), then, 10 to its right, a stac
 2. `SessionText`, 12, secondary colour. `"Not in a screen"` outside a screen; `"Reconnecting… (playback continues)"`
    while reconnecting; empty (collapsed) otherwise.
 
-**Middle column: the room pill** (`SessionInfo`, a `Border`, only in a screen; `MainWindow.xaml:63`): corner radius
-18, height 36, padding 14,0, `ControlFillColorDefaultBrush` with a 1 px `ControlStrokeColorDefaultBrush` border. In a
-horizontal stack (spacing 10):
+**Middle column: the room pill** (`SessionInfo`, a `Border`, only in a screen; owner redesign 2026-12-12, Windows
+0.5.0): corner radius 18, height 36, padding 16,0, `ControlFillColorDefaultBrush` with a 1 px
+`ControlStrokeColorDefaultBrush` border. In a horizontal stack (spacing 8): `Screen name · Theatre name · 42 ms`.
+There is **no dot and no viewer count** (the Viewers tab's badge has the count, and its accessible name is
+`"Viewers, {n} here"`).
 
-1. `PingDot`: 8 × 8 ellipse, `#6CCB5F` at rtt ≤ 100 ms, `#FCE100` at ≤ 250 ms, `#FF99A4` above, grey when unknown.
-2. `ScreenNameText`: the screen name, 13, SemiBold, max width 260, ellipsis, primary text colour. Tooltip
-   `"Screen code {code} · you are {role}"`, role = `the host`, `acting host`, `a co-host` or `a viewer`.
-3. `ViewersCountButton`: hyperlink button, 12, padding 0: `"{n} viewer"` / `"{n} viewers"` (every viewer in the
-   list, connected or not). Tooltip `"Show viewers"`. Opens the side panel on Viewers (it never folds it).
-4. A group with tooltip `"Round trip to the theatre"` (spacing 8): `PingText` (`"{rtt} ms"`, or `"– ms"`) and
-   `TheatreText` (theatre name).
+1. `ScreenNameText`: the screen name, 13, SemiBold, max width 260, ellipsis, primary text colour. Its accessible name
+   is the whole pill: `"Screen {name} on {theatre}, ping {rtt} ms"`, or `"…, reconnecting"` (`RoomPill.AccessibleName`);
+   the other parts are hidden from screen readers.
+2. `·`, then `TheatreText` (theatre name, 12, secondary, max width 160, ellipsis).
+3. `·`, then `PingText` (`"{rtt} ms"`, rounded, or `"– ms"`; 12, secondary; `RoomPill.Ping`). While reconnecting
+   (C-19.3) `"Reconnecting…"` (12, SemiBold, caution colour) takes the ping's place.
+
+The pill's tooltip (`RoomPill.ToolTip`): `"Screen code {code} · you are {role} · ping is the round trip to the theatre"`
+for `screen.invite` holders, else `"You are {role} · ping is the round trip to the theatre"`; role = `the host`,
+`acting host`, `a co-host` or `a viewer`. Unit tests: `ChromeTests`.
+
+**Window title** (owner request 2026-12-12, 0.5.0; `WindowTitle.For`): `"{item name} – Kino"` while something is
+loaded (the screen's current item, or the file playing alone), `"Kino"` with nothing; a non-default profile adds
+`" — {profile}"` after `Kino`. The taskbar and Alt+Tab show the same title.
 
 **Right column, left to right** (stack, spacing 4):
 
 | # | Element | Content | Accessible name | Tooltip | Visible / enabled |
 |---|---|---|---|---|---|
-| 1 | `ScreenSettingsButton` | icon `Settings` only | `Screen settings` | `Invite and screen settings` | In a screen with `screen.settings` or `screen.invite`. Opens the screen page (section 17). |
+| 1 | `ScreenSettingsButton` | icon `Settings` only | `Screen settings` | `Invite and screen settings` | In a screen with `screen.settings` or `screen.invite`. Opens the invite and settings dialog (section 17). |
 | 2 | `OpenButton` | icon `OpenFile` | `Open a file` | `Open a file` | Always (hidden in fullscreen). File picker, any type, starting in Videos. Solo: plays it. In a screen: offers it for matching and adds it if allowed. |
-| 3 | `LobbyButton` | icon `Lobby` + text `Lobby`, or `Back to video` while a page covers the stage | (from content) | none | Always (hidden in fullscreen). Toggles between the video and the lobby without leaving the screen. |
+| 3 | `LobbyButton` | icon `Lobby` + text `Lobby` | (from content) | none | **Outside a screen only** (playing alone; hidden in fullscreen): back to the home page, the file stays open. Since 0.5.0 (owner request 2026-12-12) there is no way to the lobby from a screen but Leave; an invite to another screen opened meanwhile asks "Join another screen?" (Leave and join / Cancel) first. |
 | 4 | `LeaveButton` | icon `Leave` + text `Leave` | `Leave screen` | `Leave the screen` | In a screen only (hidden in fullscreen). Leaves and shows the lobby. |
 
 Items 2 to 4 are in `AppButtons`, which is collapsed in fullscreen. All four use the `PlayerButton` style:
@@ -468,10 +481,10 @@ the tab row under the video instead.
 | | Windows | Web |
 |---|---|---|
 | Panel tabs | `PanelTabs` (`MainWindow.xaml`, in `TransportBar`'s right-hand `StackPanel`, first): three `PlayerButton`s (`ViewersTabButton`, `PlaylistButton`, `ChatButton`; names `Viewers`, `Playlist`, `Chat`, or `Chat, n unread`) with icons `Viewers`, `Playlist`, `Chat`, then a 1 × 24 `DividerStrokeColorDefaultBrush` border with margin 6,0. Each icon has an `InfoBadge` at its top right (margin 0,-8,-10,0): Viewers the connected count and Playlist the item count (`AttentionValueInfoBadgeStyle`), Chat the unread (default). The open tab's button gets a fixed `#1FFFFFFF` fill and `SystemAccentColorLight2` text (the bar is always dark, so not the app theme's brushes); the others clear to the style's. Tooltip `<label>: open in the side panel`, or `<label>` when open (`MainWindow.Chrome.cs`, `UpdateRail`). Shown only in a screen, fullscreen too. | **Wide (840 px and up):** `.tabs.panel-tabs` (`PanelTabButtons` in `ScreenView.tsx`), right after the bar's spacer and before the YouTube-controls / audio button, behind a 1 px `outline-variant` divider on its right (`margin-right` and `padding-right` 8 px): three icon buttons, `role="tab"` in a `role="tablist"` named `Side panel` (one tab stop; Left/Right move and open; `aria-selected` only while the panel is open on it; `aria-controls="side-panel"`). Each has a hidden label (`Viewers`, `Playlist`, `Chat`) and a 16 px badge at its top right: Viewers and Playlist counts in `surface-container-highest`, Chat unread (class `unread`) in the accent, `99+` above 99. Icons `viewers`/`viewersFilled`, `playlist`, `chat`/`chatFilled`; the open one is `secondary-container`. Title `<label>: open in the side panel` (or `<label>` when open). A mouse click lets go of focus, so Space plays or pauses again. **Narrow:** `nav.tabs.rail` as a horizontal navigation bar under the video (as before), and the panel tabs and ✕ are hidden. |
-| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. A head row: a close button at the right (`SideCloseButton`, 32 × 32, `FontIcon` `E711`, name and tooltip `Close the side panel`, takes no focus) and a title (`SideTitle`, Subtitle style) with the count: `Viewers (n)`, `Playlist (n)` (or `Playlist (empty)`, `Playlist (n) · w need attention`) or `Chat`; the panels no longer repeat it (2026-12-04). The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A head (`.side-head`): the title (`.side-title`, Title Large, padding 20 20 8: `Viewers`, `Playlist` or `Chat`) and a ✕ icon button (`close`, aria-label and title `Close the side panel`). `id="side-panel"`; `hidden` when closed (not under 840 px, where it always shows). |
+| Panel | 290 DIP when open, 0 when folded; padding 12,4,12,8, `LayerFillColorDefaultBrush`. **Open and close animate** (owner request 2026-12-12, 0.5.0; `MainWindow.Chrome.cs` `OpenSidePanel`, `Motion.PanelWidth`): the column width goes 0 ↔ 290 over **200 ms**, Fluent decelerate `(0.1, 0.9, 0.2, 1)` opening and accelerate `(0.7, 0, 1, 0.5)` closing, one whole-DIP width per frame from `CompositionTarget.Rendering`; each width moves the native video window once (`SetWindowPos` with `SWP_NOCOPYBITS`), so the video shrinks or grows smoothly instead of jumping; the panel keeps its 290 width, left-aligned, and slides in clipped by the window (its lists aren't laid out per frame); picture settings that depend on the shape are applied once at the end; a reversal starts from the current width. Collapsed (out of the tab order) while folded. Windows' animation effects off: instant. A head row: a close button at the right (`SideCloseButton`, 32 × 32, `FontIcon` `E711`, name and tooltip `Close the side panel`, takes no focus) and a title (`SideTitle`, Subtitle style) with the count: `Viewers (n)`, `Playlist (n)` (or `Playlist (empty)`, `Playlist (n) · w need attention`) or `Chat`; the panels no longer repeat it (2026-12-04). The `SelectorBar` (`SideTabs`) is collapsed and only holds the selection. | 360 px; `surface-container-low`, 1 px left border `outline-variant`. A head (`.side-head`): the title (`.side-title`, Title Large, padding 20 20 8: `Viewers`, `Playlist` or `Chat`) and a ✕ icon button (`close`, aria-label and title `Close the side panel`). `id="side-panel"`; `hidden` when closed (not under 840 px, where it always shows). |
 | Initially | Folded. | Open on Viewers, unless it was folded last time (`localStorage["kino.panel"] = "0"`). |
-| Open / fold | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab (`OpenSideTab(tab, toggle: false)`); the close button folds it (`OnSideCloseClick`). Opening Chat clears unread and focuses the message box. | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab and remember it open; another tab switches it; the ✕ closes it and remembers that (`localStorage["kino.panel"] = "0"`). |
-| Fullscreen | Entering fullscreen folds the panel, remembering the width; leaving restores it (unless it was opened meanwhile). The tabs stay in the bottom bar (in its popup): one opens the panel beside the video, inside fullscreen, and the bars shrink to the video's width. | The panel is outside the fullscreen element; the panel tabs are in the bottom bar there too, and opening one leaves fullscreen first. |
+| Open / fold | The panel tabs and a chat pop-up open the panel on that tab (`OpenSideTab(tab, toggle: false)`; the pill has no viewer count since 0.5.0); the close button folds it (`OnSideCloseClick`). Opening Chat clears unread and focuses the message box. | The panel tabs, the pill's viewer count and a chat pop-up open the panel on that tab and remember it open; another tab switches it; the ✕ closes it and remembers that (`localStorage["kino.panel"] = "0"`). |
+| Fullscreen | Entering fullscreen folds the panel at once (no animation), remembering whether it was open; leaving restores it at once (unless it was opened meanwhile); inside fullscreen it animates as windowed. The tabs stay in the bottom bar (in its popup): one opens the panel beside the video, inside fullscreen, and the bars shrink to the video's width. | The panel is outside the fullscreen element; the panel tabs are in the bottom bar there too, and opening one leaves fullscreen first. |
 | Leaving a screen | Folds; the panel tabs hide. | The whole view unmounts. |
 
 Tab contents: [[Reference-People-and-Roles]] (Viewers), [[Reference-Playlist-and-Media]] (Playlist),
@@ -491,8 +504,8 @@ Both clients: the top bar sits above the video and the bottom bar below it; both
 |---|---|---|
 | What goes fullscreen | The window (`AppWindowPresenterKind.FullScreen`) (`MainWindow.Chrome.cs:372-413`). | The `.stage` element (`requestFullscreen`), so the side panel and anything outside the stage are not shown (`ScreenView.tsx:266-269`). |
 | Ways in | Fullscreen button, F, F11, double-click on the video. | Fullscreen button, F, double-click on the picture. |
-| Ways out | Same, plus Esc. Opening the lobby, roles or screen-settings page also leaves fullscreen (`MainWindow.Lobby.cs:45`). | Same, plus Esc (the browser handles it). Chat and Playlist buttons leave fullscreen. Opening a dialog (Screen settings, Invite, Roles, Add a link) leaves fullscreen too, because dialogs are drawn outside `.stage` (`ScreenView.tsx:86-91`). |
-| On entry | Side panel closed; if a page covers the stage, back to the video; both bars removed from `Root` and put in `TopBarPopup` / `BottomBarPopup`; `AppButtons` collapsed; bars get the scrim; bars shown and the hide countdown starts. | `.stage` becomes `display: block`, the video box fills it, the bars become absolute (top 0 / bottom 0, z-index 4), no borders, text `#e8eaf6`. |
+| Ways out | Same, plus Esc. Going to the home page also leaves fullscreen (`MainWindow.Lobby.cs` `ShowPage`); since 0.5.0 the dialogs (invite and settings, roles) open over fullscreen and don't leave it. | Same, plus Esc (the browser handles it). Chat and Playlist buttons leave fullscreen. Opening a dialog (Screen settings, Invite, Roles, Add a link) leaves fullscreen too, because dialogs are drawn outside `.stage` (`ScreenView.tsx:86-91`). |
+| On entry | Side panel closed; if the home page shows, back to the video; both bars removed from `Root` and put in `TopBarPopup` / `BottomBarPopup`; `AppButtons` collapsed; bars get the scrim; the screen glow's four edge popups open (before the bars, so the bars are above them, §14); bars shown and the hide countdown starts. | `.stage` becomes `display: block`, the video box fills it, the bars become absolute (top 0 / bottom 0, z-index 4), no borders, text `#e8eaf6`. |
 | On exit | Bars back in rows 0 and 2 with `#FF161616`, `AppButtons` visible, side width restored, minimum size re-applied, pointer shown. | CSS returns to the windowed layout. |
 | Keyboard focus | After the switch, focus goes to the play button unless something in the bars or side panel has it (`MainWindow.Chrome.cs:332-337`). | Unchanged. |
 
@@ -534,13 +547,13 @@ them back and keeps them.
 |---|---|---|
 | Delay | 3000 ms without input (`HideControlsAfterMs`, `MainWindow.Chrome.cs:29`). | 3000 ms (`HIDE_CONTROLS_MS`, `ScreenView.tsx:64`). |
 | How it is checked | A 200 ms timer reads the cursor position; any movement counts as input (`MainWindow.Chrome.cs:488-508`). A failed cursor read (locked or disconnected desktop) counts as no movement. | A timer set by each input; when it fires and the bars must stay, it checks again every 1000 ms (`ScreenView.tsx:332-347`). |
-| Hide only if | Fullscreen, controls shown, 3 s since the last input, playing, no flyout open (Picture and sound, Subtitles, Audio, Boost), the video page is shown, and the pointer is not over either bar. | Fullscreen on the stage, playing, the pointer's last position was not on `.topbar` or `.controls`, and neither the Picture and sound popover (`.offset-pop`) nor the Subtitles panel (`.subs-pop`) is open (`ScreenView.tsx:342`). |
-| Fade out | Opacity to 0 over 200 ms (100 ms with Windows animations off); then the popups close. | `opacity: 0; pointer-events: none`, 200 ms ease (100 ms with reduced motion). |
-| Fade in | Opacity to 1 over 100 ms. | 200 ms ease (100 ms with reduced motion). |
+| Hide only if | Fullscreen, controls shown, 3 s since the last input, playing, no flyout open (Picture and sound, Subtitles, Audio, Boost, the emoji picker), the video page is shown with no dialog over it, and the pointer is not over either bar. | Fullscreen on the stage, playing, the pointer's last position was not on `.topbar` or `.controls`, and neither the Picture and sound popover (`.offset-pop`) nor the Subtitles panel (`.subs-pop`) is open (`ScreenView.tsx:342`). |
+| Fade out | Opacity to 0 over 200 ms, Fluent accelerate (since 0.5.0; at once with Windows animations off); then the popups close. | `opacity: 0; pointer-events: none`, 200 ms ease (100 ms with reduced motion). |
+| Fade in | Opacity to 1 over 150 ms, Fluent decelerate (since 0.5.0; at once with animations off). | 200 ms ease (100 ms with reduced motion). |
 | Pointer | Hidden over the video window while the bars are hidden (`VideoHost.CursorHidden`, takes effect immediately) (`VideoHost.cs:77-86`). | `cursor: none !important` on the stage and every descendant while idle (`styles.css:571-574`). |
 | Brought back by | Any cursor movement, a click on the video, any key that is not typed into a text field, a flyout opening or closing (`MainWindow.Chrome.cs:442-457`, `:536`), and the screen pausing: the 200 ms timer shows the hidden bars whenever nothing is playing on the video page, so they come back and stay while paused (`MainWindow.Chrome.cs:492-497`). | `pointermove` or `pointerdown` on the stage, any key outside text entry, entering or leaving fullscreen, and the screen pausing (anyone pauses, or the item ends) (`ScreenView.tsx:348-368`, `:379`). |
 | Alone | Same rules, with playing = the local player not paused. | Same rules, with playing = the `<video>` not paused; its `pause` event (paused or ended) brings the bars back (`SoloView.tsx:186-217`). |
-| A tap while hidden | Shows the bars and is also a click (play/pause after 300 ms). | Only brings the bars back; it does not play or pause (since 2026-12-12 no single click or tap does, §12). |
+| A tap while hidden | Only brings the bars back (since 0.5.0, owner 2026-12-12, C-12.14; before, it was also a click that played or paused). | Only brings the bars back; it does not play or pause (since 2026-12-12 no single click or tap does, §12). |
 | Seek preview | Closed when the bars hide. | Part of the bar; hidden with it. |
 
 ---
@@ -549,10 +562,10 @@ them back and keeps them.
 
 | | Windows | Web |
 |---|---|---|
-| Single click | After 300 ms with no second click, play/pause (for everyone, with `playback.toggle`; solo, the local player). Also takes keyboard focus out of a text field to the play button (`MainWindow.Chrome.cs:302-315`). | **Nothing** since 2026-12-12 (owner, C-12.14): only the play button, Space, K and the media keys play or pause. In fullscreen any pointer down wakes the bars (§11). Before: after 250 ms with no second click, play/pause. |
-| Alone | The same, on the local player, always allowed. | The same: a click on the `<video>` does nothing (`SoloView.tsx`). |
+| Single click | **Nothing** since 0.5.0 (owner, C-12.14; `VideoClicks.Single`, unit `ChromeTests`): only the play button, Space, K and the media keys play or pause. It still waits 300 ms for a second click (`_clickTimer`), so a double click is never also a click; in fullscreen with the bars hidden it only brings them back. It also takes keyboard focus out of a text field to the play button (`MainWindow.Chrome.cs` `OnVideoClicked`). Before 0.5.0: after 300 ms with no second click, play/pause. | **Nothing** since 2026-12-12 (owner, C-12.14): only the play button, Space, K and the media keys play or pause. In fullscreen any pointer down wakes the bars (§11). Before: after 250 ms with no second click, play/pause. |
+| Alone | The same: a click does nothing. | The same: a click on the `<video>` does nothing (`SoloView.tsx`). |
 | Double click | Cancels the pending click and toggles fullscreen; does not play or pause (`MainWindow.Chrome.cs:317-321`). | Toggles fullscreen; does not play or pause (`ScreenView.tsx` `onDoubleClick`; alone too). |
-| Where it counts | Left button on the native video window (`WM_LBUTTONUP`, `WM_LBUTTONDBLCLK`; the release ending a double-click is swallowed) (`VideoHost.cs:126-143`). For YouTube, `Tapped` / `DoubleTapped` on `VideoArea` under the view. | The `<video>` element, or inside `.yt-box` / `.video-box` but not on a banner, overlay, toast stack or button (`ScreenView.tsx:275-283`). |
+| Where it counts | Left button on the native video window (`WM_LBUTTONUP`, `WM_LBUTTONDBLCLK`; the release ending a double-click is swallowed) (`VideoHost.cs:126-143`). For YouTube, `Tapped` / `DoubleTapped` on `VideoArea` under the view: the same rules (no play/pause). | The `<video>` element, or inside `.yt-box` / `.video-box` but not on a banner, overlay, toast stack or button (`ScreenView.tsx:275-283`). |
 | With YouTube's controls on | The view takes the mouse, so Kino's click and double-click do not fire over it. | The iframe takes the mouse; same effect. |
 
 ---
@@ -628,8 +641,8 @@ fullscreen bar while it shows, and 0 otherwise.
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
 | Toasts | Bottom centre; when chat pop-ups would overlap them, left of the pop-ups (8 apart), or lifted above them when there is no room left of them (`ChatPops.ToastPlacement`, 0.4.1). | Bottom right, in `.corner-stack`, above the chat pop-ups (one grid, never overlapping). | [[Reference-Chat-and-Notices]] |
-| Chat pop-ups | Bottom right (shared spec, owner 2026-12-12; 0.4.1): the bubbles 16 from the right and the bottom (+ the fullscreen bottom bar while it shows), right-aligned, newest at the bottom (`LayoutChatPops`). In fullscreen 0.4.1 still gives a new bubble the 2 px outline and pulsing ring; to be replaced by the screen glow (row below). | Bottom right (shared spec, owner 2026-12-12, every client): `.chat-pops` inside `.corner-stack`, under the toasts, 16 px from the right and bottom, newest at the bottom, right-aligned; up 120 px while fullscreen bars show. The bubbles look the same windowed and in fullscreen (no outline or ring since the evening of 2026-12-12). | [[Reference-Chat-and-Notices]] |
-| Attention glow (fullscreen only) | To do (shared spec, owner 2026-12-12): the edge of the whole video area, an inset 3 px outline in the sender's colour; above the video, below the bars and pop-ups; takes no clicks. | `.attention-glow` in `.video-box` (before the subtitles): `inset: 0`, `border: 3px solid` the sender's colour, z-index 3, `pointer-events: none`, shown only under `.stage:fullscreen`. Starts when a pop-up appears, pulses 0 → 1 → 0.35 twice over 1.6 s, fades by 2.0 s and goes; a new pop-up restarts it in the new colour; reduced motion: 1.6 s steady, then hidden. | [[Reference-Chat-and-Notices]] §7.3 |
+| Chat pop-ups | Bottom right (shared spec, owner 2026-12-12; 0.4.1): the bubbles 16 from the right and the bottom (+ the fullscreen bottom bar while it shows), right-aligned, newest at the bottom (`LayoutChatPops`). Since 0.5.0 a bubble has no outline or ring (the 0.4.1 ones are gone); it arrives with a 150 ms fade and 8 DIP rise (Fluent decelerate; none with animations off). | Bottom right (shared spec, owner 2026-12-12, every client): `.chat-pops` inside `.corner-stack`, under the toasts, 16 px from the right and bottom, newest at the bottom, right-aligned; up 120 px while fullscreen bars show. The bubbles look the same windowed and in fullscreen (no outline or ring since the evening of 2026-12-12). | [[Reference-Chat-and-Notices]] |
+| Attention glow (fullscreen only) | 0.5.0 (shared spec, owner 2026-12-12; `MainWindow.Glow.cs`, `ChatPops.GlowFrames` / `GlowEdges`, unit `ChatPopsTests`): four windowed popups, one per edge of `VideoArea` (top and bottom the full width, the sides between them), each a 3 DIP strip in the sender's colour (`ChatColors`, solid, no blur or gradient), hit-test invisible. Opened (empty, opacity 0) on entering fullscreen before the bars, so the bars and the pop-ups, opened later, draw above them; closed on leaving. A pop-up that shows starts it (a muted or hidden sender never pops up, so never glows): opacity 0 → 1 → 0.35 → 1 → 0.35 at 0.4 s steps (1.6 s), then to 0 by 2.0 s, linear key frames; a new pop-up restarts it in the new colour; animations off: 1 at once, 0 at 1.6 s. Stopped while a dialog or the home page shows. | `.attention-glow` in `.video-box` (before the subtitles): `inset: 0`, `border: 3px solid` the sender's colour, z-index 3, `pointer-events: none`, shown only under `.stage:fullscreen`. Starts when a pop-up appears, pulses 0 → 1 → 0.35 twice over 1.6 s, fades by 2.0 s and goes; a new pop-up restarts it in the new colour; reduced motion: 1.6 s steady, then hidden. | [[Reference-Chat-and-Notices]] §7.3 |
 | Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across; 108 px above it while fullscreen bars show. Not moved for pop-ups. | [[Reference-Chat-and-Notices]] |
 | Bottom banners (web) | n/a | One centred column `.bottom-banners`, 12 px from the bottom, gap 6 px, so several stack instead of overlapping. Top to bottom (DOM order): controller notice, resume offer, format warning, length mismatch. Hidden when empty. The whole column is pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
 | Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay, shown even with the sync details off) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
@@ -637,7 +650,7 @@ fullscreen bar while it shows, and 0 otherwise.
 | Seek preview | Above the seek bar (section 5). | Above the seek bar (section 5). | this page |
 
 Windows recomputes every position in `LayoutOverlays` when the video area resizes, the bars show or hide, a pop-up
-changes size, or a toast or notice opens (`MainWindow.xaml.cs:361-379`). Positions jump; they are not animated. The
+changes size, or a toast or notice opens (`MainWindow.xaml.cs:361-379`); while the side panel slides, once per frame. Positions jump; they are not animated. The
 web moves banners, the bottom-banner column, the corner stack and subtitles with fixed offsets and a 200 ms `translate` transition, and floating reactions with a 200 ms transition on `bottom`
 (`styles.css:551-563`, `:1170-1172`).
 
@@ -757,7 +770,10 @@ is why they are moved clear of them.
 **Windows:** the native video window is below all XAML popups. Each overlay is a separate windowed popup; the code sets
 no order between them. In practice the one opened last is on top. Declared order in XAML: notice, toasts, chat
 pop-ups, drop hint, sync overlay, fullscreen top bar, fullscreen bottom bar, seek preview (`MainWindow.xaml:529-769`).
-Reactions are created at run time. All overlays are kept clear of each other by position rather than by z-order.
+Reactions are created at run time. All overlays are kept clear of each other by position rather than by z-order. Two
+orders are kept on purpose (0.5.0): the screen glow's edges open before the fullscreen bars (so they lie under the bars
+and pop-ups), and the dialog popup is the last opened and every other overlay is closed while it shows (so it is on
+top).
 
 ---
 
@@ -775,9 +791,11 @@ cannot draw over it (`VideoHost.cs:5-13`). Rules that follow:
   the drop hint; 12 from the bottom for reactions. In fullscreen, the visible bars' heights are added
   (`BarInsets`, `MainWindow.Chrome.cs:438-439`).
 - The side panel is a grid column beside the video, never over it.
-- Pages that must draw in the stage (lobby, roles, screen settings) hide the native window; playback continues
-  (`MainWindow.Lobby.cs:43-58`, `VideoHost.cs:64-72`). Overlays close on those pages (sync overlay, notice, toasts, chat
-  pop-ups, reactions).
+- The home page (the lobby) hides the native window; playback continues (`MainWindow.Lobby.cs` `ShowPage`,
+  `VideoHost.cs:64-72`). Overlays close there (sync overlay, notice, toasts, chat pop-ups, reactions, glow).
+- Dialogs (invite and settings, roles, confirmations; 0.5.0) are a windowed popup the size of the window with a scrim,
+  so the video keeps showing, dimmed, under them (section 17); the overlays close while one is open.
+- The side panel's animation moves the native window once per frame (section 10).
 - The native window answers hit tests itself, reports left clicks and double-clicks, and hides the cursor while the
   fullscreen bars are hidden.
 - Files dragged over the video go to the native window's own OLE drop target; elsewhere XAML takes them.
@@ -795,7 +813,7 @@ own surface (render API) can draw overlays as ordinary UI and only needs the sam
 | Minimum | 720 × 480 DIP, set as physical pixels (× scale, rounded up) on the overlapped presenter; set before the first size, again when the window moves to a display with another scale, and when leaving fullscreen (`MainWindow.Chrome.cs:349-362`, `MainWindow.xaml.cs:51`, `:105`). | None; under 840 px wide the layout stacks (section 1). |
 | DPI | Per-monitor v2 (`kino-enhanced-windows/src/Kino.App/app.manifest:6`). XAML in DIP; the video window and minimum size in physical pixels. | CSS px. |
 | Closing | See "Closing the window" below. | The tab closes. |
-| Title | `Kino`, or `Kino — {profile}` with a non-default profile. Does not change with the item (`MainWindow.xaml.cs:56`). Icon `Assets/Kino.ico`. | `Kino` (`kino-enhanced-web/index.html:10`). Does not change. |
+| Title | Since 0.5.0 (owner 2026-12-12): `{item name} – Kino` while something is loaded, `Kino` with nothing; a non-default profile adds ` — {profile}` after `Kino` (`WindowTitle.For`, set in `UpdateTitle`). The taskbar and Alt+Tab use it. Icon `Assets/Kino.ico`. | `Kino` (`kino-enhanced-web/index.html:10`). Does not change. |
 | Theme | Bars always dark; everything else follows the system. | Dark by default; light palette when the system prefers light (`styles.css:2-41`). In fullscreen the bars use `#e8eaf6` text on the flat dark scrim in both palettes. |
 | Font | Segoe UI (system); Consolas for times and the sync overlay. | `15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; `ui-monospace, Consolas, monospace` for times. |
 
@@ -822,10 +840,19 @@ thread with a plain wait, and a Kino that never exited could leave libmpv's disa
 
 ## 17. Other pages over the stage (Windows)
 
-Windows has four pages in row 1 (`MainWindow.Lobby.cs:36-77`): `Video`, `Lobby`, `Roles`, `Screen`. Opening any page but
-the video leaves fullscreen, hides the native video window, closes the overlays and sets the Lobby button text to
-`Back to video`. The top bar and the bottom bar stay visible on every page. `Screen settings` opens the `Screen`
-page; `Roles…` in the viewers panel opens `Roles`. The web shows these as modal dialogs (`.backdrop`, black at 55%,
+Since 0.5.0 (owner request 2026-12-12) Windows has two pages (`MainWindow.Lobby.cs` `ShowPage`): `Video` and `Lobby`
+(the home page, which spans the window and collapses both bars). Invite and screen settings, roles and confirmations
+are **dialogs** (`MainWindow.Dialogs.cs`): one windowed popup (`DialogPopup`) the size of the window, a flat scrim
+(`#99000000`, no blur) and a centred card (`SolidBackgroundFillColorBaseBrush`, 1 px `SurfaceStrokeColorDefaultBrush`,
+corner 8, padding 24,16,16,24): title (Subtitle) and a ✕ (`Close`, tooltip `Close (Esc)`), then the body. Widths: invite
+and settings 560, roles 880 × 640, confirmations 460, each at most the window less 24 a side. Opening: the scrim fades
+in over 150 ms and the card fades and grows from 96 % over 200 ms (Fluent decelerate); closing: fades out over 150 ms;
+no animation with animation effects off. Esc or ✕ closes; Tab cycles inside the card (`TabFocusNavigation="Cycle"`);
+the body's first control takes focus, and focus returns where it was. The video keeps playing under it, also in
+fullscreen (the bars are shown first and stay while it is open). `Screen settings` and `Invite & settings…` open
+`Invite and screen settings` (or `Screen settings` without `screen.invite`); `Roles…` opens `Roles`, a viewer's
+`Permissions…` opens `Permissions for {name}`; refusals show inside (`SettingsMessage`, `RolesMessage`). Before 0.5.0
+these were pages in row 1 that hid the video. The web shows these as modal dialogs (`.backdrop`, black at 55%,
 z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.css:180-206`). Page contents:
 [[Reference-Lobby-and-Screens]], [[Reference-People-and-Roles]].
 
@@ -835,10 +862,10 @@ z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.cs
 
 | | Windows | Web |
 |---|---|---|
-| Version | `VersionText` at the bottom of the lobby's right column: `Kino {version}`, or `Kino {version} · {new} available` (12, 55% opacity, top margin 8) (`MainWindow.xaml:410`, `kino-enhanced-windows/src/Kino.App/MainWindow.Updates.cs:11-22`). | In About. |
-| About | 0.4.0 (C-20.7): `About` after `Check for updates` in the lobby opens the dialog `About Kino` ([[Reference-Subtitles-View-and-Storage]] §9.1, `MainWindow.About.cs`). | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
+| Version | `VersionText` in the home page's About card: `Kino for Windows, version {version}`, or `… · {new} available` (since 0.5.0; `MainWindow.Updates.cs`). Under it a **Check for updates** button with a progress ring and a status line (polite live region): `Checking…`, `You're up to date ({version}).`, `Kino {new} is available.` (and the update dialog), or `Couldn't check for updates: Kino couldn't reach GitHub. Check your connection and try again.` | In About. |
+| About | The home page's About card (0.5.0) has the version, updates, licence, GitHub links, kino.sriharan.me and credits; its `Privacy and more about Kino…` link opens the 0.4.0 dialog `About Kino` (C-20.7) ([[Reference-Subtitles-View-and-Storage]] §9.1, `MainWindow.About.cs`). | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
 | Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
-| Notice | `UpdateBar` InfoBar at the top of the lobby's right column: title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:334-350`, `styles.css:1233-1244`). Not inside the fullscreen stage, so not visible in fullscreen. |
+| Notice | `UpdateBar` InfoBar under the home page's header (0.5.0; before, the lobby's right column): title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:334-350`, `styles.css:1233-1244`). Not inside the fullscreen stage, so not visible in fullscreen. |
 
 ---
 

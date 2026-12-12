@@ -353,14 +353,34 @@ Pop-ups show in fullscreen too, on both clients (on Windows unless the side pane
 - The newest is at the bottom of the stack.
 - Clicking a pop-up's body opens the chat and clears **all** pop-ups. On web this also leaves fullscreen (`ScreenView.tsx:679-684`, `:230-234`). On Windows it opens the side panel on the Chat tab (`MainWindow.Chat.cs:249-255`). Both reset the unread count. Tooltip / title: "Open the chat"; its accessible name "*name*: *text*. Open the chat" (or "*name* sent a GIF. Open the chat").
 
-### 7.3 Placement (bottom left)
+### 7.3 Placement (bottom right)
 
-The owner's design (2026-12-08), the same on every client: the bubbles stack at the **bottom left** of the video, newest
-at the bottom.
+The shared spec for every client (owner request 2026-12-12; it reverses the 2026-12-08 bottom-left placement; Windows
+and Android implement the same):
 
-- **Web**: `.chat-pops` at `left: 16px; bottom: 16px`, z-index 7, items aligned left, 6 px apart, at most
-  `min(320px, 80%)` wide (`ScreenView.tsx` `ChatPops`, `styles.css`). In fullscreen, while the bars show, it moves up
-  120 px with the corner stack, and back down when they fade.
+- Position: **bottom right** of the video, newest at the bottom, right-aligned, 16 px from right and bottom; in
+  fullscreen it moves up with the bars as now.
+- Web toasts (`.corner-stack`) sit **above** the pop-ups in the same corner, never overlapping.
+- The near-pointer mute icon keeps its behaviour (top right of the stack).
+- **In fullscreen only**: each new pop-up bubble gets a **2 px outline in the sender's colour** (CHAT_PALETTE), plus an
+  **outer ring 3 px wide in the sender's colour at 45 % opacity** just outside the outline that **pulses** (opacity
+  0 → 1 → 0.35, twice, over 1.6 s total) and then fades out, leaving the 2 px outline for the rest of the pop-up's life.
+  Solid colours only — no blur, no gradients (use `box-shadow: 0 0 0 3px <rgba>` with no blur, or an
+  outline/pseudo-element). `prefers-reduced-motion`: no pulse; the ring shows 1.6 s then hides. Muted senders never pop
+  up. Windowed: unchanged look.
+- Click still opens the chat.
+
+- **Web**: `.chat-pops` is inside `.corner-stack` (absolute, `right: 16px; bottom: 16px`, z-index 7, a grid aligned
+  right, 8 px gap), after `.toast-stack`: the toasts above, the pop-ups under them, one grid, so they never overlap.
+  The pop-ups: a grid aligned right, 6 px apart, at most 320 px wide (the corner stack at most `min(360px, 100% − 32px)`)
+  (`ScreenView.tsx` `ChatPops`, `styles.css`). In fullscreen, while the bars show, the corner stack moves up 120 px
+  (200 ms `translate`), and back down when they fade. Fullscreen attention (`.stage:fullscreen .chat-pop`):
+  `outline: 2px solid var(--who)` with no offset, and a `::after` at `inset: -2px`, radius 18, `box-shadow: 0 0 0 3px
+  var(--who-ring)` (no blur; `--who-ring` is the colour as `rgb(r g b / 0.45)`, `core/chatColors.ts` `withAlpha`),
+  animated `pop-ring` 1.9 s linear, kept at its end: opacity 0 → 1 (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s)
+  → 0 (1.9 s, the fade). Reduced motion: `pop-ring-still`, opacity 1 for 1.6 s, then 0 (`steps(1, end)`). A bubble
+  that was showing when fullscreen begins gets the ring then. Since 2026-12-12; before, `.chat-pops` was its own stack
+  at the bottom left.
 - **Windows**: the windowed `ChatPopPopup` (a `StackPanel`, 6 px spacing), its left edge 16 px from the video's left and
   its bottom 16 px plus the fullscreen bottom bar's height (while it shows) above the video's bottom
   (`MainWindow.Chat.cs` `LayoutChatPops`). It is placed again when a GIF loads and the stack's size changes.
@@ -380,15 +400,16 @@ at the bottom.
 | Mute | a 28 round icon button (crossed bell; web the "mute" icon 16, Windows Segoe Fluent `RingerSilent` U+E7ED) on `#2B292F`, over the bubble's top right corner. Title "Mute pop-ups from *name* (their messages stay in the chat)", accessible name "Mute pop-ups from *name*" |
 | Mute shows | **only while the pointer is near the bubbles**: within 48 of the stack's box. It fades in and out in 120 ms and takes no clicks while hidden, so the area around the bubbles still takes the video's clicks. Web: the video box's `pointermove` sets `.near` on the stack; on touch screens (`hover: none`) the icon always shows. Windows: the video is its own window, so the cursor is read every 100 ms while pop-ups show (`UpdatePopsNear`). With keyboard focus it shows either way |
 | Enter animation | web `pop-in` 160 ms; Windows none |
+| Fullscreen attention | in fullscreen only: a 2 px outline in the person's colour for the bubble's whole life, and just outside it a 3 px ring in that colour at 45 % that pulses (0 → 1 → 0.35, twice, 1.6 s) and fades out; reduced motion: the ring shows 1.6 s, then hides. Flat colours, no blur (§7.3). Windowed: no outline |
 
 ### 7.5 Text and GIF bubbles
 
-Both are the same bubble (§7.4): a GIF bubble has the GIF where the text would be. Before 2026-12-08 a GIF showed on its
-own with the name over it, and Windows had a "Mute" text button.
+Both are the same bubble (§7.4): a GIF bubble has the GIF where the text would be, and both get the fullscreen outline
+and ring (§7.3). Before 2026-12-08 a GIF showed on its own with the name over it, and Windows had a "Mute" text button.
 
 ### 7.6 Interaction with toasts
 
-- Web: toasts stay in the bottom-right corner stack; the pop-ups have their own stack at the bottom left.
+- Web: toasts and pop-ups share the bottom-right corner stack: the toasts above, the pop-ups under them (§7.3).
 - Windows: toasts are centred at the bottom of the video (§12.2). When the toast column would reach within 8 px of the pop-ups' right edge, the toasts are lifted by the pop-up stack's height plus 8 px (`MainWindow.Toasts.cs:85-94`, `MainWindow.xaml.cs:377-378`). They are lowered again when pop-ups go (`MainWindow.Chat.cs:329`).
 
 ---
@@ -536,7 +557,7 @@ Not posted: chat-mute or unmute, subtitle unshare, settings changes, role create
 - Playing alone (outside a screen), the player has the same toast stack, timing and look (`kino-enhanced-web/src/ui/SoloView.tsx:74-78`, `:364-372`), with these toasts: "Resumed at *m:ss* · Home restarts" (*h:mm:ss* from an hour) when a saved position is applied, "Those aren't video or audio files." after a pick or drop with neither, and a subtitle file's read error ("Kino reads .srt, .vtt, .ass and .ssa subtitle files.", "No subtitle lines found in *name*.").
 - Each toast is removed after **5 s**. Adding one keeps the last 2 and adds the new one, so up to **3** show at once, as on Windows. The same text isn't merged.
 - None is sticky, and there is no dismiss button.
-- Look: panel background, 1 px border, radius 8 px, padding 8 × 12 px, 0.9rem, at most 320 px wide. They sit bottom right; the chat pop-ups are at the bottom left (§7.3).
+- Look: panel background, 1 px border, radius 8 px, padding 8 × 12 px, 0.9rem, at most 320 px wide. They sit bottom right, above the chat pop-ups in the same corner stack (§7.3).
 
 Other web notices over the video are banners (`.banner`, top centre, or `.banner.bottom`, bottom centre 12 px up) from the player controller: "Reading *n* of *m*: *file*", "Reading *file*…", "There are no files on the playlist to match yet.", "Matched *n* of *m* items." (6 s). Also "⚠ Your file's length differs from the host's; it may not line up.", the resume offer and format warnings. Those are covered in [[Reference-Playlist-and-Media]] and [[Reference-Player-Layout]].
 

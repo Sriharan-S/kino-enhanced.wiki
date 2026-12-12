@@ -129,7 +129,7 @@ screen.
 +------------------------------------------------------------------------------+                     |
 |              (hold banner / ready check, top centre, 16 px)                  | side panel, 360 px, |
 |                         <video> or YouTube frame                            | closable            |
-| (chat pop-ups, bottom left)  (bottom banners, centre)  (toasts) (reactions)  |                     |
+| (reactions)       (bottom banners, centre)       (toasts over chat pop-ups) |                     |
 +------------------------------------------------------------------------------+                     |
 | 00:12:34  ====primary=====o-------------------  01:45:00                     |                     |
 | (PLAY) [Back10][Fwd10][Prev][Next] [Vol]-o- [In sync]                        |                     |
@@ -627,8 +627,8 @@ fullscreen bar while it shows, and 0 otherwise.
 | Sync overlay / readout | Top left: x 16, y 16 + top inset. | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
-| Toasts | Bottom centre; with chat pop-ups showing, to the right of them. | Bottom right, in `.corner-stack`. | [[Reference-Chat-and-Notices]] |
-| Chat pop-ups | Bottom left (the owner's design, 2026-12-08): 16 from the left and the bottom (+ the fullscreen bottom bar while it shows) (`LayoutChatPops`). | Bottom left: `.chat-pops` at 16 px from the left and bottom; up 120 px while fullscreen bars show. Android: bottom left too. | [[Reference-Chat-and-Notices]] |
+| Toasts | Bottom centre; with chat pop-ups showing, to the right of them. | Bottom right, in `.corner-stack`, above the chat pop-ups (one grid, never overlapping). | [[Reference-Chat-and-Notices]] |
+| Chat pop-ups | Bottom left (the owner's design, 2026-12-08): 16 from the left and the bottom (+ the fullscreen bottom bar while it shows) (`LayoutChatPops`). | Bottom right (shared spec, owner 2026-12-12, every client): `.chat-pops` inside `.corner-stack`, under the toasts, 16 px from the right and bottom, newest at the bottom, right-aligned; up 120 px while fullscreen bars show. In fullscreen only, a new bubble gets a 2 px outline in the sender's colour and a 3 px ring at 45 % that pulses twice (1.6 s) and fades (Reference-Chat-and-Notices §7.3). | [[Reference-Chat-and-Notices]] |
 | Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across; 108 px above it while fullscreen bars show. Not moved for pop-ups. | [[Reference-Chat-and-Notices]] |
 | Bottom banners (web) | n/a | One centred column `.bottom-banners`, 12 px from the bottom, gap 6 px, so several stack instead of overlapping. Top to bottom (DOM order): controller notice, resume offer, format warning, length mismatch. Hidden when empty. The whole column is pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
 | Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay, shown even with the sync details off) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
@@ -666,8 +666,8 @@ min(380, max(200, video width − 32)), left = max(16, (width − stack width)/2
 most 3 (the oldest goes). The same text again replaces the old one. If the chat pop-ups are shown and the toast
 stack's right edge is past `popsLeft − 8`, the stack is lifted by the pop-ups' height + 8 (`MainWindow.Toasts.cs:85-94`).
 
-**Web toasts** (`ScreenView.tsx:145-149`, `styles.css:499-515`): in `.corner-stack` (absolute, right 12, bottom 12,
-z-index 7, grid aligned right, gap 6, max width min(340 px, 100% − 24 px)), above the chat pop-ups. Each: padding 8 px
+**Web toasts** (`ScreenView.tsx`, `styles.css`): in `.corner-stack` (absolute, right 16, bottom 16, z-index 7, grid
+aligned right, gap 8, max width min(360 px, 100% − 32 px)), in `.toast-stack` above the chat pop-ups (same grid). Each: padding 8 px
 12 px, radius 8, `--panel`, `--line` border, shadow, 0.9rem, max width 320. 5 s each; at most 3 at once.
 
 **Windows chat pop-ups** (`kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:239-359`): a right-aligned stack,
@@ -678,7 +678,8 @@ name on a `#8C000000` tag (radius 6, padding 6,1, margin 6) at bottom left, a `�
 a button with tooltip `Open chat`: it clears the pop-ups and opens the side panel on Chat. Mute tooltip:
 `Mute pop-ups from {name} (their messages stay in the chat)`.
 
-**Web chat pop-ups** (`ScreenView.tsx:1092-1130`, `styles.css:1254-1349`): `.chat-pops` grid aligned right, gap 6;
+**Web chat pop-ups** (`ScreenView.tsx` `ChatPops`, `styles.css`; the current bubble is in [[Reference-Chat-and-Notices]]
+§7.3–7.4, which wins over this older description): `.chat-pops` in `.corner-stack` under the toasts, grid aligned right, gap 6;
 text card padding 6 6 6 10, background `rgb(10 12 24 / 0.82)`, text `#e8eaf6`, card radius 12, 3-line clamp; GIF
 alone (max 200 × 150, radius 10), name tag at bottom left (`rgb(0 0 0 / 0.55)`, radius 6); the `mute` icon button
 (16 px) shows on GIFs only on hover or focus. Entry animation `pop-in` 160 ms (from opacity 0, 8 px right); none with

@@ -185,8 +185,12 @@ Before 0.4.0 Windows had no "Open now" for links and always added them at the en
 
 The buttons are enabled when the viewer may add links and the text is a YouTube link/id or matches `^https?://\S+$` (case-insensitive). On submit:
 
-1. YouTube → `{kind:"youtube", name:"YouTube video <id>", url: watch URL}`. Otherwise `name` = last non-empty path segment, URL-decoded, cut to 200 characters, else the host name.
-2. Close the dialog. For a `url` item, probe its length first (up to 10 s, [§13](#13-link-items)). For YouTube, look up the title (up to 5 s).
+1. YouTube → `{kind:"youtube", name:"YouTube video <id>", url: watch URL}`. Otherwise a `url` item, its name found in step 2.
+2. Close the dialog. For a `url` item (both **Add** and **Open now**), ask its server first ([§13.1](#131-asking-the-server-web)):
+   the name is the file name its server gives in `Content-Disposition` (through the app's `/api/link`), else the last
+   non-empty path segment (URL-decoded), else the host name, cleaned ([§13.2](#132-the-name-of-a-link)); the length
+   comes from a Matroska header read in byte ranges when there is one, else from a throwaway `<video>` (CORS mode when
+   the server allows the page), up to 10 s ([§13](#13-link-items)). For YouTube, look up the title (up to 5 s).
 3. If **Open now** was clicked **or there is no current item** → `load`; else `playlist.add` at the end.
 
 Enter in the input submits the form, which acts as **Add**. **Open now** is a plain button (`type="button"`) and acts only when clicked (`ScreenView.tsx:1633-1669`).
@@ -681,7 +685,7 @@ When the `<video>` reports an error (it must have a `src`), the message depends 
 | link | 3 | `This video couldn't be decoded in this browser. Try Chrome or Edge, an MP4/WebM copy, or Kino for Windows.` |
 | link | other | `This link didn't play here. The server may refuse it (private, expired, or blocked on your network), it may be a web page rather than a video file, or the format isn't supported in this browser.` |
 
-The failed source is remembered and not retried until the viewer picks another copy. For links, a follow-up `HEAD` request ([§13](#13-link-items)) may replace the message with a more precise one.
+The failed source is remembered and not retried until the viewer picks another copy. For links, the server is asked again ([§13](#13-link-items)) and may replace the message with a more precise one.
 
 ### 12.4 Windows codec and playback errors
 
@@ -725,20 +729,58 @@ Sources: `kino-enhanced-android/core/.../media/PlaybackProblems.kt` (the rules, 
 ## 13. Link items
 
 - **Adding**: [§4.4](#44-links-and-youtube). Links need `playlist.add_external`.
-- **Playback**: every viewer streams the URL directly. Windows hands it to libmpv (`loadfile`), so CORS does not apply. Web sets it as the `<video>` `src`; cross-origin playback needs no CORS headers, but the page can't read the response.
+- **Playback**: every viewer streams the URL directly. Windows hands it to libmpv (`loadfile`), so CORS does not apply. Web (since 2026-12-12, `kino-enhanced-web/src/player/links.ts`): before the `<video>` gets a link, its server is asked ([§13.1](#131-asking-the-server-web)); then
+  - a Matroska file the browser can't open, when the server allows the page (CORS) and its size is known, is read in byte ranges (`httpReader`: `Range` GETs that must answer 206; reads under 256 KB come from 256 KB blocks, the last 16 kept; larger reads go straight; one retry on a network error) and rewrapped as MP4 like a local file ([§12.2](#122-web-format-check-formatsts), C-15.4);
+  - otherwise the link itself is the `src`: with `crossOrigin="anonymous"` (CORS mode) when the server allows the page, else without (no-cors, as before). CORS mode is not subject to `Cross-Origin-Resource-Policy`, which blocks a cross-site no-cors load (Google Drive sends `same-site`). If a CORS-mode load fails anyway, the link loads once more without it, and stays so for the session (`dropCors`);
+  - the format check of a local file ([§12.2](#122-web-format-check-formatsts)) runs on the bytes read the same way, so a codec this browser can't decode is named (for example an AC-3 track: `…plays without sound…` when rewrapped, `…may play without sound…` when the browser opens the file itself), and the warning can be dismissed as a file's. A Matroska link's chapters show; its embedded subtitle tracks don't (they need the file).
+  - Files never get `crossOrigin` (it is removed when a file loads). YouTube has its own player. Nothing draws the video on a canvas.
 - **Length**:
-  - Web, when adding: `probeLinkDuration(url)` loads metadata in a throwaway `<video>` for at most 10 s; the result (or `null`) is sent as `duration` (`media.ts:149`).
+  - Web, when adding: from the Matroska header read for the format check when there is one, else `probeLinkDuration(url, cors)` loads metadata in a throwaway `<video>` (CORS mode when the server allows the page) for at most 10 s; the result (or `null`) is sent as `duration` (`media.ts`).
   - Windows, when adding: none; `duration` is `null`.
   - Afterwards: when the timeline authority's player has loaded a `url` item whose `duration` is still `null`, it sends `item.duration` with the player's length (Windows `MainWindow.Playlist.cs:123-125`; Web `controller.ts:290-293`). The theatre accepts only the first value, re-broadcasts the playlist and the item, and schedules the end. Until then the item can't end by itself, so auto-advance stops there.
-- **Why it failed (Web)**: `probeLink(url)` sends `HEAD`, `mode: "cors"`, no referrer, 5 s timeout (`controller.ts:47-69`):
+- **Why it failed (Web)**: when a link doesn't play, `probeLink(url)` asks its server again ([§13.1](#131-asking-the-server-web)) and its answer replaces the first message:
 
 | Answer | Message |
 |---|---|
-| 405 or 501 | none (the server doesn't do HEAD) |
-| 404 or 410 | `The link answered {status} {statusText}: the video isn't there any more.` |
-| other ≥ 400 | `The link answered {status} {statusText}: it may be private, expired, or blocked on your network.` |
-| `Content-Type` starts with `text/html` | `That link is a web page, not a video file. Use a direct link to the video itself (for example one ending in .mp4 or .webm).` |
+| 404 or 410 (from the GET; or from `HEAD` when the GET doesn't get through) | `The link answered {status} {statusText}: the video isn't there any more.` |
+| other ≥ 400 (the same way; a `HEAD` 405 or 501 alone says nothing) | `The link answered {status} {statusText}: it may be private, expired, or blocked on your network.` |
+| a web page: the GET's `Content-Type` is `text/html` or `application/xhtml+xml` (a `HEAD` saying so is not enough) | `That link is a web page, not a video file. Use a direct link to the video itself (for example one ending in .mp4 or .webm).` |
 | CORS refusal, network error, timeout | none |
+
+### 13.1 Asking the server (Web)
+
+`probeLinkHttp(url)` (`kino-enhanced-web/src/player/links.ts`), each request `mode: "cors"`, `cache: "no-store"`, no
+referrer, 5 s timeout:
+
+1. `HEAD`. If it answers 2xx with a `Content-Type` that is not a web page, and a `Content-Length` that is not `0`,
+   that is the answer: CORS allowed, its type and length.
+2. Otherwise (no answer, not 2xx, a web page, no type, or length 0; Google Drive answers `HEAD` with
+   `200 text/html`, length 0): `GET` with `Range: bytes=0-15`; the body is cancelled as soon as the headers are in.
+   Its status and type decide (the table above); the size is from `Content-Range` when the page may read it.
+3. "CORS allowed" = either request got an answer the page could read (the browser only hands the page an answer
+   whose `Access-Control-Allow-Origin` is `*` or the app's origin).
+
+Together with it (`linkFacts`, kept 5 minutes per URL), the app's own Worker is asked about the link:
+`GET /api/link?url=<encoded>` (`kino-enhanced-web/worker/link.ts`; same origin only, 403 cross-site; GET only, 405
+otherwise; 400 for anything but http(s), more than 2048 characters, a user or password, a private, loopback or
+link-local host, or a port that isn't the default, except for a request from this machine: `CF-Connecting-IP`
+loopback, as under `wrangler dev`, never in production). The Worker sends `GET` with `Range: bytes=0-0`, following redirects, 5 s timeout, cancels the body
+unread and answers `{ name, type, size, status }`: the file name from `Content-Disposition` (cleaned, or `null`),
+the type without parameters, the whole size (from `Content-Range`, or a 200's `Content-Length`) and the status;
+`{ "error": "upstream" }` with 502 when the server can't be reached. Never the content. The answer is cached 5 minutes
+(per data centre; the browser `private, max-age=300`). The file's size is the page's own probe's, else the Worker's.
+
+### 13.2 The name of a link
+
+The file name in `Content-Disposition` (`dispositionName`, `kino-enhanced-web/src/core/link.ts`): `filename*`
+(RFC 5987: `charset'lang'percent-encoded`, UTF-8 or ISO-8859-1) first, then `filename` (quoted with `\"` escapes, or
+a bare token; a plain value that is clearly percent-encoded is decoded); only the last part of a path is kept. Else
+the last non-empty path segment, URL-decoded (kept as written if it isn't valid percent-encoding); else the host
+name; else `Link`. Cleaned (`cleanLinkName`): control characters out, whitespace collapsed, trimmed, at most 200
+UTF-16 units (never half a surrogate pair), and **never empty**. So a Google Drive link
+`…/download?id=…&export=download` is named after the file, not `download`. Used by the screen's link dialog
+(**Add** and **Open now**) and when a link plays alone ([§15.2](#152-web)); the title shows the fallback until the
+server has answered. Windows and Android name a link from its path today.
 
 - **Why it failed (Windows, 0.4.0, C-14.11)**: `Can't play this file` for a link becomes the sticky toast `This link didn't play here. The server may refuse it (private, expired, or blocked on your network), it may be a web page rather than a video file, or the format isn't supported.`; then `LinkProbe.ExplainAsync` (`kino-enhanced-windows/src/Kino.Core/Media/LinkProbe.cs`, unit `LinkProbeTests`) asks the server, 5 s in all, following redirects: `HEAD`, or on 405/501 a `GET` with `Range: bytes=0-0`. Windows can read any answer (no CORS), so it adds one case: no answer at all (name lookup, refused connection, TLS) → `The link couldn't be reached (network error). Check the connection and try again.` The status texts and the web-page text are the web's (`{statusText}` is the reason phrase, left out when there is none, as over HTTP/2); a timeout keeps the first text. The answer replaces the first toast if the link is still the one loaded (`MainWindow.Toasts.cs:125-149`).
 
@@ -914,7 +956,10 @@ player), `kino-enhanced-web/src/ui/Lobby.tsx:67-90`, `:157-187` (ways in), `kino
 - **Play a link**: the `Play a link` dialog. The text is trimmed; it must match `^https?://\S+$` (case-insensitive)
   and parse as a URL; it is kept as `new URL(text).toString()`, as the screen's link dialog keeps links, so both use
   one resume key (`soloLink`, `core/solo.ts:31-41`). A YouTube link or bare id is refused with
-  `YouTube videos play only in a screen. Create one; it can be just you.` (`YOUTUBE_ALONE`, `:25`).
+  `YouTube videos play only in a screen. Create one; it can be just you.` (`YOUTUBE_ALONE`, `:25`). A link is
+  asked about and loaded as in a screen ([§13](#13-link-items)); its title is the end of its path (else its host)
+  until the server's file name arrives ([§13.2](#132-the-name-of-a-link)). Before 2026-12-12 the title was the whole
+  link.
 - A drop anywhere on the lobby (overlay `Drop to watch alone`), and in the player a drop (overlay `Drop to play here`)
   or its top bar's **Open a file**, which replace what is playing.
 

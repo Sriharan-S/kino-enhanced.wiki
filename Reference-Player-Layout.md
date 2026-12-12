@@ -95,7 +95,7 @@ Labels in `[ ]` are buttons; `( )` are notes. Icons are named in section 21.
 |                                                                           |                           |
 |              native video window (libmpv)                                 | side panel, 290 DIP,      |
 |                                                                           | closed by default         |
-|  (chat pops, bottom left)   (toasts, bottom centre)   (reactions)         |                           |
+|  (reactions)      (toasts, bottom centre)      (chat pops, bottom right)  |                           |
 +---------------------------------------------------------------------------+---------------------------+
 | 00:12:34   ======|=========|==============o=======================   01:45:00                        |
 | [Play][Back10][Fwd10][Prev][Next]  [Vol]--o-- (100)   [Viewers³][Playlist¹][Chat²] | [Audio][CC][Options][Full] |
@@ -627,8 +627,8 @@ fullscreen bar while it shows, and 0 otherwise.
 | Sync overlay / readout | Top left: x 16, y 16 + top inset. | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
-| Toasts | Bottom centre; with chat pop-ups showing, to the right of them. | Bottom right, in `.corner-stack`, above the chat pop-ups (one grid, never overlapping). | [[Reference-Chat-and-Notices]] |
-| Chat pop-ups | Bottom left (the owner's design, 2026-12-08): 16 from the left and the bottom (+ the fullscreen bottom bar while it shows) (`LayoutChatPops`). | Bottom right (shared spec, owner 2026-12-12, every client): `.chat-pops` inside `.corner-stack`, under the toasts, 16 px from the right and bottom, newest at the bottom, right-aligned; up 120 px while fullscreen bars show. In fullscreen only, a new bubble gets a 2 px outline in the sender's colour and a 3 px ring at 45 % that pulses twice (1.6 s) and fades (Reference-Chat-and-Notices §7.3). | [[Reference-Chat-and-Notices]] |
+| Toasts | Bottom centre; when chat pop-ups would overlap them, left of the pop-ups (8 apart), or lifted above them when there is no room left of them (`ChatPops.ToastPlacement`, 0.4.1). | Bottom right, in `.corner-stack`, above the chat pop-ups (one grid, never overlapping). | [[Reference-Chat-and-Notices]] |
+| Chat pop-ups | Bottom right (shared spec, owner 2026-12-12; 0.4.1): the bubbles 16 from the right and the bottom (+ the fullscreen bottom bar while it shows), right-aligned, newest at the bottom (`LayoutChatPops`). In fullscreen a new bubble gets the 2 px outline and the pulsing ring (Reference-Chat-and-Notices §7.3). | Bottom right (shared spec, owner 2026-12-12, every client): `.chat-pops` inside `.corner-stack`, under the toasts, 16 px from the right and bottom, newest at the bottom, right-aligned; up 120 px while fullscreen bars show. In fullscreen only, a new bubble gets a 2 px outline in the sender's colour and a 3 px ring at 45 % that pulses twice (1.6 s) and fades (Reference-Chat-and-Notices §7.3). | [[Reference-Chat-and-Notices]] |
 | Floating reactions | Along the bottom: 12 + bottom inset above the bottom edge, 8–78% across, left of any chat pop-ups. | Along the bottom: 12 px above it, 8–78% across; 108 px above it while fullscreen bars show. Not moved for pop-ups. | [[Reference-Chat-and-Notices]] |
 | Bottom banners (web) | n/a | One centred column `.bottom-banners`, 12 px from the bottom, gap 6 px, so several stack instead of overlapping. Top to bottom (DOM order): controller notice, resume offer, format warning, length mismatch. Hidden when empty. The whole column is pushed up 96 px with fullscreen bars. | [[Reference-Playlist-and-Media]] |
 | Centre overlays (web) | n/a ("pick your file" is a line in the sync overlay, shown even with the sync details off) | Full-area `.overlay` with a centred box. | [[Reference-Playlist-and-Media]] |
@@ -663,20 +663,18 @@ Result for 5 s: `Everyone is ready` or `Ready check: {n} of {m} ready`.
 min(380, max(200, video width − 32)), left = max(16, (width − stack width)/2), bottom 16 + bottom inset. Each: border
 `#E6202020`, radius 8, padding 12,8,8,8, white wrapping text; sticky ones add a `Dismiss` button (dark theme, padding
 8,2) on the right. Ordinary toasts last 6 s; errors that need an action stay until dismissed or the item changes. At
-most 3 (the oldest goes). The same text again replaces the old one. If the chat pop-ups are shown and the toast
-stack's right edge is past `popsLeft − 8`, the stack is lifted by the pop-ups' height + 8 (`MainWindow.Toasts.cs:85-94`).
+most 3 (the oldest goes). The same text again replaces the old one. With chat pop-ups showing (bottom right), a stack
+that would come within 8 of them moves left of them; if it would then start less than 16 from the video's left edge it
+stays centred and is lifted by the pop-ups' height + 8 (`ChatPops.ToastPlacement`, 0.4.1).
 
 **Web toasts** (`ScreenView.tsx`, `styles.css`): in `.corner-stack` (absolute, right 16, bottom 16, z-index 7, grid
 aligned right, gap 8, max width min(360 px, 100% − 32 px)), in `.toast-stack` above the chat pop-ups (same grid). Each: padding 8 px
 12 px, radius 8, `--panel`, `--line` border, shadow, 0.9rem, max width 320. 5 s each; at most 3 at once.
 
-**Windows chat pop-ups** (`kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs:239-359`): a right-aligned stack,
-spacing 6, measured at width 360; newest at the bottom; at most 3; 6 s (a GIF 8 s). Text card: border `#D8181A26`,
-radius 8, padding 10,6,6,6, max width 340; name (SemiBold, 12, white), text (white, up to 3 lines, ellipsis); a
-`Mute` button (padding 8,2) on the right. GIF: the picture alone, within 180 × 130 keeping its shape, radius 10, the
-name on a `#8C000000` tag (radius 6, padding 6,1, margin 6) at bottom left, a `🔕` mute button top right. The body is
-a button with tooltip `Open chat`: it clears the pop-ups and opens the side panel on Chat. Mute tooltip:
-`Mute pop-ups from {name} (their messages stay in the chat)`.
+**Windows chat pop-ups** (`kino-enhanced-windows/src/Kino.App/MainWindow.Chat.cs` `PopChat`, `LayoutChatPops`): a
+right-aligned stack at the bottom right, spacing 6, measured at width 360; newest at the bottom; at most 3; 6 s (a GIF
+8 s). The bubble, its mute icon and the fullscreen outline and ring are in [[Reference-Chat-and-Notices]] §7.3–7.5. The
+body is a button with tooltip `Open the chat`: it clears the pop-ups and opens the side panel on Chat.
 
 **Web chat pop-ups** (`ScreenView.tsx` `ChatPops`, `styles.css`; the current bubble is in [[Reference-Chat-and-Notices]]
 §7.3–7.4, which wins over this older description): `.chat-pops` in `.corner-stack` under the toasts, grid aligned right, gap 6;
@@ -794,9 +792,29 @@ own surface (render API) can draw overlays as ordinary UI and only needs the sam
 | Initial size | 1280 × 800 physical pixels, unless `--window x,y,w,h` (`MainWindow.xaml.cs:52-55`). | The browser tab. |
 | Minimum | 720 × 480 DIP, set as physical pixels (× scale, rounded up) on the overlapped presenter; set before the first size, again when the window moves to a display with another scale, and when leaving fullscreen (`MainWindow.Chrome.cs:349-362`, `MainWindow.xaml.cs:51`, `:105`). | None; under 840 px wide the layout stacks (section 1). |
 | DPI | Per-monitor v2 (`kino-enhanced-windows/src/Kino.App/app.manifest:6`). XAML in DIP; the video window and minimum size in physical pixels. | CSS px. |
+| Closing | See "Closing the window" below. | The tab closes. |
 | Title | `Kino`, or `Kino — {profile}` with a non-default profile. Does not change with the item (`MainWindow.xaml.cs:56`). Icon `Assets/Kino.ico`. | `Kino` (`kino-enhanced-web/index.html:10`). Does not change. |
 | Theme | Bars always dark; everything else follows the system. | Dark by default; light palette when the system prefers light (`styles.css:2-41`). In fullscreen the bars use `#e8eaf6` text on the flat dark scrim in both palettes. |
 | Font | Segoe UI (system); Consolas for times and the sync overlay. | `15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; `ui-monospace, Consolas, monospace` for times. |
+
+**Closing the window (Windows, 0.4.1).** Everything ends in `AppWindow.Closing` (the X, Alt+F4, the taskbar), before
+the window is destroyed, synchronously; `Window.Closed` runs the same sequence for `Window.Close()` (after an update),
+and it runs once (`MainWindow.Shutdown.cs` `ShutDown`, `Kino.Core/Shutdown.cs` `ShutdownSequence`, unit
+`ShutdownTests`). In order, each step running even if an earlier one fails: start the exit watchdog; stop every timer;
+send the screen's `leave` on the thread pool (not awaited); release the display; save the position, prefs and sync
+log; close every windowed popup (chat pop-ups, toasts, notices, the drop hint, the fullscreen bars, the seek preview,
+reactions, open menus); release the media keys; give libmpv's windows their input back and hide the video window
+(`VideoHost.PrepareForShutdown`; from then on `ReleaseChildInput`, `SetBounds` and showing it do nothing); hide the
+main window; close the YouTube view; end libmpv (`MpvPlayer.Shutdown`, at most 2 s: `mpv_terminate_destroy` on its
+own thread once Kino's calls and the event thread are out of libmpv, while the UI thread answers only cross-thread
+sent messages, `NativeWait.PumpingSentMessages`, because libmpv's video thread needs answers from the UI thread to
+destroy its window inside the video host; every player call does nothing afterwards); revoke the file drop target;
+destroy the video window only if libmpv ended (destroying it under a stuck libmpv window would wait for ever); wait
+for the `leave` until 1.5 s after closing began. Then the app exits (`Application.Exit` on `Closed`). The watchdog
+(`ExitWatchdog`) calls `Environment.Exit(0)` if the process is still alive 4 s after closing began, and terminates
+it 2 s after that. Before 0.4.1 this ran in `Closed` after an `await` of the `leave`, libmpv was ended on the UI
+thread with a plain wait, and a Kino that never exited could leave libmpv's disabled video window over the screen
+(every click gave the error sound) and kept an update from replacing Kino.exe.
 
 ---
 

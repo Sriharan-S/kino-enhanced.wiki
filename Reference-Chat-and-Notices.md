@@ -381,16 +381,26 @@ and Android implement the same):
   → 0 (1.9 s, the fade). Reduced motion: `pop-ring-still`, opacity 1 for 1.6 s, then 0 (`steps(1, end)`). A bubble
   that was showing when fullscreen begins gets the ring then. Since 2026-12-12; before, `.chat-pops` was its own stack
   at the bottom left.
-- **Windows**: the windowed `ChatPopPopup` (a `StackPanel`, 6 px spacing), its left edge 16 px from the video's left and
-  its bottom 16 px plus the fullscreen bottom bar's height (while it shows) above the video's bottom
-  (`MainWindow.Chat.cs` `LayoutChatPops`). It is placed again when a GIF loads and the stack's size changes.
+- **Windows** (0.4.1): the windowed `ChatPopPopup` (a `StackPanel`, 6 px spacing; each bubble's box aligned right),
+  placed so the bubbles end 16 px from the video's right edge (each box keeps 8 px on its right and top for the mute
+  icon, `ChatPops.MuteRoom`, so the stack's own right edge is 8 px from the video's) and the stack's bottom is 16 px
+  plus the fullscreen bottom bar's height (while it shows) above the video's bottom (`MainWindow.Chat.cs`
+  `LayoutChatPops`, `Kino.Core/Chat/ChatPops.cs` `StackLeft`, unit `ChatPopsTests`). It is placed again when a GIF
+  loads and the stack's size changes. Fullscreen attention (`PopRing`, `ChatPops.RingFrames`): a bubble made while
+  fullscreen has a 2 px border in the person's colour, 3 px more margin on every side, and behind it a `Border` 3 px
+  wide (radius 19) in that colour at alpha 115 (45 %) that fills that margin, ignores the mouse and animates its
+  opacity linearly 0 (0 s) → 1 (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s) → 0 (2.0 s, the fade), starting when
+  the bubble is first shown. With Windows' animations off (`UISettings.AnimationsEnabled`, read at start): opacity 1 at
+  once and 0 at 1.6 s, no steps between. So in fullscreen the ring, not the bubble, is 16 px from the right and bottom.
+  A bubble keeps its look for its life: one shown before fullscreen began gets no ring, one made in fullscreen keeps
+  its outline after leaving it. Before 0.4.1 the stack was at the bottom left.
 - **Android**: see §14a.
 
 ### 7.4 The bubble
 
 | | Every client |
 |---|---|
-| Surface | flat `#141218` at 85 % opacity (Windows `#D9141218`), radius 16, padding 8 × 12, at most 320 wide. No gradient, no border |
+| Surface | flat `#141218` at 85 % opacity (Windows `#D9141218`), radius 16, padding 8 × 12, at most 320 wide. No gradient, no border (in fullscreen: the outline and ring, §7.3) |
 | Avatar | a 28 circle filled with the person's colour, their initial in `#141218`, SemiBold, 13 |
 | Colour | `CHAT_PALETTE[fnv1a(viewerId) % 8]`; palette `#CFBDFF #FFB1C8 #FFB4A1 #FFC774 #C5E17A #7FDBB6 #83CFFF #B9C8FF`; FNV-1a 32-bit over the id's UTF-16 code units (start `0x811C9DC5`, multiply `0x01000193`, mod 2³²). No id: index 0. Checks: `"abc"` → `0x1A47E90B` → 3; `"0f9e8d7c6b5a"` → `0xEF22A651` → 1 (web `core/chatColors.ts`, Windows `Kino.Core/Chat/ChatColors.cs`, Android core) |
 | Initial | the first letter or digit of the name, upper-cased (`"  _9lives"` → "9", `"élan"` → "É"), else "?" |
@@ -410,7 +420,7 @@ and ring (§7.3). Before 2026-12-08 a GIF showed on its own with the name over i
 ### 7.6 Interaction with toasts
 
 - Web: toasts and pop-ups share the bottom-right corner stack: the toasts above, the pop-ups under them (§7.3).
-- Windows: toasts are centred at the bottom of the video (§12.2). When the toast column would reach within 8 px of the pop-ups' right edge, the toasts are lifted by the pop-up stack's height plus 8 px (`MainWindow.Toasts.cs:85-94`, `MainWindow.xaml.cs:377-378`). They are lowered again when pop-ups go (`MainWindow.Chat.cs:329`).
+- Windows (0.4.1): toasts are centred at the bottom of the video (§12.2). When the centred column would come within 8 px of the pop-ups' left edge, it moves left of the pop-ups instead (its right edge 8 px from them); only when that would put it less than 16 px from the video's left edge does it stay centred and lift by the pop-up stack's height plus 8 px (`ChatPops.ToastPlacement`, unit `ChatPopsTests`; `MainWindow.Toasts.cs` `LayoutToasts`, called from `LayoutOverlays`). It moves back when the pop-ups go.
 
 ---
 

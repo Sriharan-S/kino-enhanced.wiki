@@ -394,7 +394,19 @@ and Android implement the same):
   once and 0 at 1.6 s, no steps between. So in fullscreen the ring, not the bubble, is 16 px from the right and bottom.
   A bubble keeps its look for its life: one shown before fullscreen began gets no ring, one made in fullscreen keeps
   its outline after leaving it. Before 0.4.1 the stack was at the bottom left.
-- **Android**: see §14a.
+- **Android** (0.4.2; `ChatOverlay.kt`, rules `core/.../chat/ChatPops.kt`, unit `ChatPopsTest`, screenshot and bounds
+  tests in `ChatScreenshotTest`): a column aligned to the video's bottom right, bubbles right-aligned, 6 dp apart,
+  16 dp from the right and from the bottom (plus the fullscreen bottom bar's height while it shows, animated with the
+  bar), at most min(320 dp, 80 % of the video's width). Fullscreen attention (`Pop` + `popRing`): every bubble shown in
+  the fullscreen video has a 2 dp `border` in the person's colour (inside the bubble's rounded shape) and a 3 dp margin
+  round it in which a flat rounded stroke 3 dp wide (corner radius 17.5 dp at its centre) is drawn in that colour at
+  alpha 0x73 (45 %); its opacity follows `ChatPops.ringOpacity` from the bubble's first frame there: linear 0 (0 s) → 1
+  (0.4 s) → 0.35 (0.8 s) → 1 (1.2 s) → 0.35 (1.6 s) → 0 (2.0 s). Frame time (`withFrameNanos`), not an animation
+  spec, so Android's "Remove animations" (animator duration scale 0) gives opacity 1 at once and 0 at 1.6 s, no steps
+  between. So in fullscreen the ring, not the bubble, is 16 dp from the right and bottom. Portrait and fullscreen are
+  separate overlays, so a bubble showing when fullscreen begins gets the ring then (as the web), and loses outline and
+  ring when fullscreen ends. Reactions keep to the left of the pop-ups. Before 0.4.2 the stack was at the bottom left,
+  12 dp in. More in §14a.
 
 ### 7.4 The bubble
 
@@ -421,6 +433,12 @@ and ring (§7.3). Before 2026-12-08 a GIF showed on its own with the name over i
 
 - Web: toasts and pop-ups share the bottom-right corner stack: the toasts above, the pop-ups under them (§7.3).
 - Windows (0.4.1): toasts are centred at the bottom of the video (§12.2). When the centred column would come within 8 px of the pop-ups' left edge, it moves left of the pop-ups instead (its right edge 8 px from them); only when that would put it less than 16 px from the video's left edge does it stay centred and lift by the pop-up stack's height plus 8 px (`ChatPops.ToastPlacement`, unit `ChatPopsTests`; `MainWindow.Toasts.cs` `LayoutToasts`, called from `LayoutOverlays`). It moves back when the pop-ups go.
+- Android (0.4.2): outside fullscreen the notices are under the controls, not over the video, so they never meet. In
+  fullscreen they sit at the bottom right too (16 dp in, at most 320 dp wide): 16 dp above the bottom (plus the bar),
+  or, while pop-ups show, 8 dp above the pop-ups' column. When that would reach past the room between the top and
+  bottom bars (a GIF in the low landscape video), they go left of the pop-ups instead (their right edge 8 dp from the
+  column, bottom 16 dp), if at least 200 dp is left there; otherwise above anyway (`ChatPops.noticesPlace`, unit
+  `ChatPopsTest`; `ScreenUi.kt` `FullscreenVideo`).
 
 ---
 
@@ -716,11 +734,13 @@ rules and limits as Windows and the web, with these Android specifics:
   screen.` / `You can't chat in this screen.`. No Enter-to-send: the box takes new lines; Send sends.
 - **Reactions:** the 8 as a bar between the list and the input; received ones rise 40 dp and fade over 3 s, at most 6,
   with the sender's name; with Android's "Remove animations" they fade without rising (as Windows). Placed as on
-  Windows (centre at 8–78% of the width), 12 dp above the video's bottom, right of the pop-ups when there is room; they
+  Windows (centre at 8–78% of the width), 12 dp above the video's bottom, left of the pop-ups when there is room
+  (right of them before 0.4.2, when the pop-ups were at the bottom left); they
   draw over the pop-ups where both meet (the narrow portrait video).
 - **Pop-ups** (the bubble of §7.4, since 2026-12-08; `ChatOverlay.kt` `Pop`, colours `core/chat/ChatColors.kt`): while
-  the chat isn't in view (another tab, or fullscreen with the chat panel closed): bottom left of the video, 12 dp in,
-  at most min(320 dp, 80 % of the video's width), at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bottom bar's
+  the chat isn't in view (another tab, or fullscreen with the chat panel closed): bottom right of the video, 16 dp in,
+  right-aligned (0.4.2; bottom left, 12 dp in, before), at most min(320 dp, 80 % of the video's width); in fullscreen
+  the outline and pulsing ring of §7.3, at most 3, 6 s (8 s for a GIF); lifted by the fullscreen bottom bar's
   height while it shows, and kept below the top bar (72 dp) then. A stack taller than the video grows upwards and loses
   the oldest at the top, so the newest always shows. The Chat tab shows the unread count (`99+` above 99).
   **Tap** a bubble: the Chat tab, or in fullscreen the chat panel (fullscreen stays); this clears the pop-ups and the
@@ -759,7 +779,8 @@ rules and limits as Windows and the web, with these Android specifics:
   the playlist.`, `Added n; k already on the playlist.`, `No media files in that folder.`), a failed add or link,
   diagnostics saved or not. Work in progress (`Reading i of n: <file>`, `Looking up the YouTube video…`) is a line of
   its own above them, not a notice. Where: in portrait under the controls (above the tabs), full width; in fullscreen
-  over the video, bottom right, 16 dp in, at most 320 dp wide, 12 dp above the bottom bar while it shows. Flat
+  over the video, bottom right, 16 dp in, at most 320 dp wide, 16 dp above the bottom bar while it shows (12 dp before
+  0.4.2), above the chat pop-ups or left of them (§7.6). Flat
   `secondaryContainer`, radius 12 dp, a polite live region for TalkBack. Errors that stop the video (`Can't play
   here`) stay in the video area until resolved (§9.2 of [[Reference-Playlist-and-Media]]).
 

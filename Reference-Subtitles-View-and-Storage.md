@@ -477,6 +477,12 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
   same labels (disabled with one track, "No audio track." with none; choosing sets `aid`), for YouTube the switch
   "YouTube's own controls (quality, captions)", then the personal sync offset (§4, moved from Picture and sound) and what
   boost means.
+- **Windows 0.6.1:** `aid` and `sid` go back to `auto` for every file (per-file `loadfile` options): a track picked in one
+  file used to stay picked for the next, which then had **no sound** when it had no track with that id. A track the file
+  doesn't have is never selected; the item's pick comes back when its file loads again (only if it has it); `Switching
+  the audio track…` (and `Loading the subtitles…` in Subtitles for a subtitle file) shows until libmpv's track list has
+  it. Every change is sent to libmpv asynchronously, so the window never waits for it (it froze on links). The sound
+  output falls back to WASAPI, then libmpv's default, then says so ([[Reference-Player-Layout]] §9).
 - **Windows up to 0.5.0:** the Audio track button (tooltip "Audio track") opens a menu (`MainWindow.Chrome.cs:210-236`). One radio
   item per libmpv `audio` track, label `title · LANG · codec · {n} ch` (empty parts skipped) or `Track {id}`, the
   selected one checked; items are disabled when there is only one track; "No audio track" (disabled) when there are
@@ -608,6 +614,7 @@ is given (several instances on one PC, for testing).
 | WebView2 data (YouTube player) | `<root>\WebView2\` | WebView2 user data folder | — |
 | Shared subtitle cache | `%TEMP%\Kino\subs\<code>\<id>.<format>` | the decompressed file | never deleted by Kino |
 | Chapter pictures (0.6.0) | `<root>\cache\chapters\<hash>-<index>-<ms>.jpg` | 160 × 90 JPEG ([[Reference-Player-Layout]] §9a) | at most 64 MB, least recently written first |
+| Log files (0.6.1) | `<root>\Logs\kino-<yyyyMMdd-HHmmss>-<pid>.log` (default profile; another profile `<root>\Logs\<profile>\…`), crash and hang dumps `…-crash.dmp`, `…-hang.dmp` beside them | text ([§8.2a](#82a-windows-log-file-061)) | the last 10 runs and at most 50 MB in all (oldest first), 20 MB a file, 3 dumps |
 | Sync test log | path given by `--synclog` | text | test hook only |
 
 `prefs.json` (`System.Text.Json` web defaults: camelCase names; enums as numbers):
@@ -750,8 +757,60 @@ YouTube video ids do appear.
 | Text | "A text log of what this PC received, sent and did in this screen (no chat, no file names). It stays on this PC until you save it." | "A log of what this device received, sent and did with the video, for reporting a sync problem. It stays on this device until you download it, and doesn't include file names." |
 | Button | "Save diagnostics…" → `FileSavePicker` (starts on the Desktop, type "Text" `.txt`) | "Download diagnostics" → a `text/plain` blob download |
 | File name | `kino-diagnostics-{code or "none"}-{local yyyyMMdd-HHmmss}.txt` | `kino-diagnostics-{code}-{UTC YYYY-MM-DD-HH-MM-SS}.txt` |
-| Header lines (each `# `) | `Kino for Windows {version} ({OS description})` · `WebView2 Runtime {version or "not installed"}` · `screen {code} · theatre {name} · me {id6} ({host\|acting host\|viewer\|not in a screen})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {0} ms` (`MainWindow.Screen.cs:26-45`) | `Kino web ({bundle file name or "dev"}) · {user agent}` · `screen {code} · me {id6} ({host\|acting host\|viewer})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {n} ms` |
-| After | "Saved {count} entries to {file name}." | — |
+| Header lines (each `# `) | `Kino for Windows {version} ({OS description})` · `WebView2 Runtime {version or "not installed"}` · `screen {code} · theatre {name} · me {id6} ({host\|acting host\|viewer\|not in a screen})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {0} ms` · (0.6.1) `log file {path, %LOCALAPPDATA% not expanded} (this run; the last ten runs are in that folder)` (`MainWindow.Screen.cs:26-45`) | `Kino web ({bundle file name or "dev"}) · {user agent}` · `screen {code} · me {id6} ({host\|acting host\|viewer})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {n} ms` |
+| After | "Saved {count} entries to {file name}." Windows 0.6.1: `Saved {count} entries to {file name}. Kino's log of this run is {log file name}, in %LOCALAPPDATA%\Kino\Logs.` | — |
+
+### 8.2a Windows log file (0.6.1)
+
+Owner request 2026-12-13: the owner reported crashes and freezes (switching tracks on a link, opening then closing the
+chat, a Google Drive link) that left nothing to send. Kino for Windows now keeps a **log file per run**, never shown in
+the UI (`Kino.Core/Log.cs`, `Kino.App/AppLog.cs`, `MainWindow.Logging.cs`; unit `LogTests`).
+
+| | |
+|---|---|
+| Where | `%LOCALAPPDATA%\Kino\Logs\` (portable: `Data\Logs\` next to `Kino.exe`); another `--profile` writes to `Logs\<profile>\` (profiles keep separate data and can run at once) |
+| File | `kino-<local yyyyMMdd-HHmmss>-<pid>.log`, UTF-8, one per run (the dump helper and a launch that hands over to a running Kino write none / a two-line one) |
+| Kept | the newest 10 runs, then the oldest files go until the folder is under 50 MB; at most 3 dumps; a file stops at 20 MB with `this file reached 20 MB: only errors are written from here on` (errors go on for 1 MB more) |
+| Line | `2026-12-13T10:15:42.123Z +05:30 WARN  player   text`: UTC with milliseconds, the local offset, the level (`DEBUG` `INFO` `WARN` `ERROR` `FATAL`), the area padded to 8, the text; more lines (a stack) are indented 4 under it |
+| Writing | a background thread (`kino-log`) from a queue of at most 20 000 lines (when full, quiet lines are counted and dropped, then `<n> lines dropped (too many at once)`; warnings never are), written at least once a second and at once for warnings, errors and crashes; never waits on the UI thread or libmpv's threads |
+| Clean end | the last line of a normal close is `exit: done`; the next run copies a run's last 8 lines when they don't have it, and Windows' own record since then (Application Error 1000, .NET Runtime 1026, Application Hang 1002 for `Kino.exe`, via `wevtutil`, 5 s at most) |
+
+**What it has:** the version, architecture, portable or not, pid; Windows' version, .NET, CPUs and memory; the profile and
+the command line's flags without their values (`--profile` with its value; a media argument only as `(a file (.mkv))` or
+the link's host and path; an invite link as `(an invite link)`); each graphics adapter (name, vendor and device ids, video
+memory) with its displays (`\\.\DISPLAY1 2560x1440 HDR on 10 bit`), the window's display HDR state and scale, animations,
+WebView2; page (`home` / `video`), dialog and side panel changes; **the controls used** (`click: Join (Button)`, `key Enter:
+…`: the control's accessible name, else its text or `x:Name`; never what's typed); joins and creates (theatre, role, the
+error); every link loaded and probed as `scheme://host/path?query` with the values of `at`, `token`, `key`, `sig`,
+`signature`, `password`, `uuid`, `api_key`, `access_token`, `auth` and `claim` replaced by `***` (`id` kept), a local file as
+`a file (.mkv)`; the probe's HEAD and ranged GET (status, type, length, the host it ended at) and the Google Drive steps;
+libmpv's version and its messages at `info` and above (verbose `v` ones only during a track change, for 12 s, from `ffmpeg`,
+`stream`, `demux`, `vd`, `ad`, `ao`, `sub`, `cplayer`, `lavf`, `file`, `cache`); every property and command Kino sends
+libmpv with its result and time (`set aid=2 → ok (3 ms)`, `loadfile https://… → ok`; the sync engine's speed and seek steps
+only when they fail or take over a second); start, load, end (with its reason) of each file, the tracks when they change
+(`audio 2 (eng, ac3, 6 ch, selected)`, no titles), video and audio reconfiguration, waiting for data; everything the
+diagnostics ring records ([§8.1](#81-recording)), zone changes at most one line every 2 s; every caught exception with its
+stack where it matters (a slide, a background read, a GIF search); and the closing steps.
+
+**Never in it:** device keys or tokens, passwords, invite codes (`/screens/<code>/`, `/resolve/<code>`, `kino://join/…/<code>`,
+`"code":"…"` are replaced by `***`), the GIPHY key, chat text, `Bearer` values; Windows folder names (they hold the user
+name) are cut to the last part (`…\film.mkv`). People's names are allowed (the owner's rule) but the diagnostics ring
+already leaves them out.
+
+**Crashes:** .NET's unhandled exceptions (`AppDomain.UnhandledException`), XAML's (`Application.UnhandledException`) and
+unobserved tasks (a warning; Kino goes on) are written as `FATAL crash …` with their stack and flushed before the process
+ends (`crash.log` in the data folder is still written as before). A **native crash** (an access violation in libmpv or a
+driver) never reaches .NET: Kino sets Windows' unhandled-exception filter (again after XAML starts), which logs
+`native crash 0xC0000005 at libmpv-2.dll+0x1a2b3c on thread …`, has a second Kino.exe (`Kino.exe --kino-dump <pid> <thread>
+<exception pointers> <path>`, which only writes the dump and exits, no window) write a minidump
+(`MiniDumpWithIndirectlyReferencedMemory | MiniDumpScanMemory | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules`, a few
+hundred KB) to `…-crash.dmp`, and then hands over to the filter that was there before (Windows Error Reporting). A process
+can't safely dump itself, so it is always the helper (`CrashDump`; checked offscreen: a native thread's access violation
+→ the filter → a 320 KB dump with the exception). **A frozen UI:** a watchdog thread posts a heartbeat to the UI thread every
+second; 8 s without it logs `the UI thread hasn't answered for <n> s` (again every 10 s while it lasts), and the first time
+in a run the helper writes `…-hang.dmp`; `the UI thread answers again` when it does. A PC that slept isn't a hang.
+
+**Save diagnostics** names the log (§8.2). There is no log viewer in Kino; the owner sends the folder's newest files.
 
 ---
 

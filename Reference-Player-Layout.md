@@ -488,6 +488,19 @@ NumberBox (as it was in Picture and sound, enabled in a screen) with a line `Pla
 100% up to 200% for quiet videos. Kino asks first, once each time it starts: …`, or, after a yes, `Boost is on for this
 session…`).
 
+**Windows 0.6.1** (owner reports: no sound sometimes, track switches that froze or crashed Kino on links;
+`MpvPlayer`, `MpvRules`, unit `MpvRulesTests`): the track list is libmpv's observed `track-list` (JSON), never read with
+calls on the UI thread; picking a track sends `aid` asynchronously, and the hint under the list says `Switching the
+audio track…` until the track list shows it. A track id the file doesn't have is never sent (it would silence the
+file). Every file is loaded with per-file options `aid=auto,sid=auto` (`loadfile <url> replace -1 <options>`): before,
+a track picked in one file stayed libmpv's choice for the next file, which had no sound when it had no such track
+(checked offscreen with libmpv 0.42). The track picked for an item is picked again when that item's file loads again,
+only if it has it (`MpvRules.Reapply`). When the sound output fails (libmpv's `Could not open/initialize audio device`,
+`Failed to initialize audio driver`, `ao/…: init failed`), Kino retries with `ao=wasapi` and `ao-reload`, then with
+libmpv's default list and `audio-device=auto`, then shows a sticky notice `Kino couldn't start the sound on this PC.
+Check the sound output in Windows' settings (and that no other app has it to itself), then pick the audio track again in
+Audio.` (`AudioFallback`; failures less than 3 s apart count as one).
+
 **Web:** no menu. See the Audio track row in section 6.
 
 ### 9a. Chapters drop-up (Windows 0.6.0)
@@ -508,6 +521,17 @@ each for a local 720p file. A file on this PC starts 5 s after it loads; a link 
 Pictures are cached in `%LOCALAPPDATA%\Kino\cache\chapters` named by a hash of the file's key, the index and the time
 (the path never appears), at most 64 MB (oldest first); a new item cancels the job and closes the hidden player; only
 paths are kept in memory, and the list's images go when it closes. Never on the UI thread, never through the main player.
+
+**Windows 0.6.1** (owner request): the drop-up is 380 wide and each picture is **160 wide and as tall as its own shape**
+(`ChapterList.ThumbHeight`: 90 for 16:9, 68 for 2.35:1, 120 for 4:3; the shape is read from the JPEG's header,
+`JpegSize`), shown `UniformToFill` in a box of exactly that size, so there's no letterbox; until a picture is there the
+placeholder has the video's shape (`video-params/aspect`; 16:9 before it's known or for a shape outside 0.5–4). The
+**Chapters button names the chapter playing**: the icon and the chapter's name (`ChapterList.ButtonText`; `Chapter n`
+for an untitled one; `Chapters` before the first chapter starts), cut with an ellipsis at 200 px, updated as playback
+moves (only when the chapter changes); its accessible name is `Chapters, now: <name>` and its tooltip `Chapter n: <name>`.
+The hidden player gets a browser's user agent for Google's hosts (as the main player, [[Reference-Playlist-and-Media]]),
+and its work on a link stops when the viewer switches an audio or subtitle track (it reads the same stream); opening the
+list again restarts it. Unit `ChapterRowTests`.
 
 ---
 
@@ -680,6 +704,7 @@ fullscreen bar while it shows, and 0 otherwise.
 
 | Overlay | Windows placement | Web placement | Content page |
 |---|---|---|---|
+| Buffering indicator (Windows 0.6.1) | The middle of the video (`BusyFeedback.Centre`; `BusyPopup`, `MainWindow.Busy.cs`): a 56 DIP circle of black at 55% with a 32 DIP white `ProgressRing`, shown 300 ms after libmpv starts opening a file or waits for data or a seek while it should play (`MpvPlayer.IsBusy`: opening, or `paused-for-cache`, `seeking`, or `core-idle` while not paused and not at the end), so quick seeks never flash it; after 2 s a short `Buffering…` (or `Loading…` while a file opens) on a dark pill under it. Gone as soon as playback goes on, and while a dialog or the home page shows; in fullscreen too; hit-test invisible. Never for YouTube items. | none (the `<video>` element's own) | this page |
 | Sync overlay / readout | Top left: x 16, y 16 + top inset. |
 | Volume indicator (Windows 0.6.0) | Top left: x 16, y 16 + top inset, below the sync overlay (its height + 8) when that shows (`LayoutVolumePopup`); §7. | none | this page | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
@@ -906,7 +931,7 @@ z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.cs
 
 | | Windows | Web |
 |---|---|---|
-| Version | `VersionText` in the home page's About card: `Kino for Windows, version {version}`, or `… · {new} available` (since 0.5.0; `MainWindow.Updates.cs`). Under it a **Check for updates** button with a progress ring and a status line (polite live region): `Checking…`, `You're up to date ({version}).`, `Kino {new} is available.` (and the update dialog), or `Couldn't check for updates: Kino couldn't reach GitHub. Check your connection and try again.` | In About. |
+| Version | `VersionText` in the home page's About card: `Kino for Windows, version {version}`, or `… · {new} available` (since 0.5.0; `MainWindow.Updates.cs`). Under it a **Check for updates** button (0.6.1: while it checks, the button itself shows a small ring and `Checking…`, as Join and Create) and a status line (polite live region): `You're up to date ({version}).`, `Kino {new} is available.` (and the update dialog), or `Couldn't check for updates: Kino couldn't reach GitHub. Check your connection and try again.` | In About. |
 | About | The home page's About card (0.5.0) has the version, updates, licence, GitHub links, kino.sriharan.me and credits; its `Privacy and more about Kino…` link opens the 0.4.0 dialog `About Kino` (C-20.7) ([[Reference-Subtitles-View-and-Storage]] §9.1, `MainWindow.About.cs`). | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
 | Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on); 0.6.0: the automatic pop-up only on the home page with nothing playing ([[Reference-Lobby-and-Screens]]). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
 | Notice | `UpdateBar` InfoBar under the home page's header (0.5.0; before, the lobby's right column): title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:334-350`, `styles.css:1233-1244`). Not inside the fullscreen stage, so not visible in fullscreen. |

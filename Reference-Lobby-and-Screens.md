@@ -291,6 +291,15 @@ Two columns: left (fills), right (320 px, scrolls).
 
    Full rows are at half opacity but still clickable.
 
+   **Windows 0.6.1** (owner request 2026-12-13; `LobbyRow`, `MainWindow.Lobby.cs` `OnLobbyJoinClick`): a row is **not a
+   click target** any more (`IsItemClickEnabled=False`); each row ends with its own **Join** button (accent, at least 104
+   wide; accessible name `Join <name>`). A full screen's button reads `Full` and is disabled. On a click the button shows a
+   small `ProgressRing` (16 DIP) and `Joining…` and is disabled, and every other row's Join waits (disabled) until it ends
+   (also while the code form or Create is joining). A failure is said in red **under that row** (`“<name>” is full.`, `“<name>”
+   has closed.`, or the join's error text, [§9.6](#96-join-error-texts)) and the button is back; the state survives the
+   lobby's 15-s refresh (kept by the row's `theatre|code`), and a successful join clears every row's error. A private screen
+   still asks for its password in the Join card ([§9.2](#92-private-screens-the-password-prompt)).
+
 **Right column, top to bottom**
 
 1. Update bar (closed unless an update was found, [§17](#17-update-checks-and-the-in-app-updater)).
@@ -433,7 +442,7 @@ Ties: name (case-insensitive), then key (ordinal), so the order is stable betwee
 
 **Full** means `viewers >= maxViewers` as listed.
 
-**Clicking a row**
+**Clicking a row** (Windows 0.6.1: its Join button, above; errors go under the row instead of the join message)
 
 | Step | Windows (`MainWindow.Lobby.cs:245-273`) | Web (`Lobby.tsx:92-101`) |
 |---|---|---|
@@ -463,7 +472,8 @@ Right column of the lobby (`MainWindow.xaml:386-409`, `MainWindow.Lobby.cs:402-4
    2–25; step 1; compact spin buttons).
 4. Password box, placeholder `Password (required)`; shown only when Private.
 5. Check box `Hide from lobby (join by code only)`; shown only when Private.
-6. `Create screen` (accent).
+6. `Create screen` (accent). Windows 0.6.1: while the screen is created and joined it shows a small ring and `Creating…`
+   and is disabled (so are the Join buttons), then reads as before.
 7. Create message (red).
 
 `Create screen` is enabled when: the name trimmed is non-empty, and (Public, or the password is non-empty), and the
@@ -583,7 +593,7 @@ the text is not a link. Links built by the clients are always the invite-page fo
 | Input is a link | Join that invite ([§9.3](#93-invite-links)). | Same. |
 | Otherwise | Normalise, resolve on all theatres. | Normalise, validate ([§8.1](#81-codes)), resolve on all theatres. |
 | Theatre list not loaded | `The theatre list is still loading.` | `Join` is disabled. |
-| While resolving | `Join` disabled. | `Looking for <CODE>…` card. |
+| While resolving | `Join` disabled; Windows 0.6.1: the button shows a small ring and `Joining…` (also while a password or an invite joins), then `Join` again. | `Looking for <CODE>…` card. |
 | Not found, all answered | `No screen with code <CODE>.` | `No screen with code <CODE>.` |
 | Not found, some unreachable | `No screen with code <CODE> (1 theatre is unreachable, so it may be there).` / `(<n> theatres are unreachable, so it may be there).` | `No screen <CODE> found. <n> theatre didn't answer; try again in a moment.` (`theatres` when n > 1) |
 
@@ -799,6 +809,15 @@ that arrives before the theatre list has loaded waits for it (`LobbyViewModel.op
 
 - Windows `Leave` (top bar; tooltip `Leave the screen`): sends `leave`, closes, shows the lobby. No message
   (`MainWindow.xaml.cs:283-287`).
+- **Windows 0.6.1, the host leaving** (owner request 2026-12-13: the host could only close the screen; `HostLeave`,
+  `MainWindow.xaml.cs` `OnLeaveClick`, unit `HostLeaveTests`): the host has `Leave` in the top bar and also `Leave the
+  screen…` above `Close screen…` in Viewers (tooltip `Leave without closing the screen`). The host is asked first, a
+  confirmation dialog titled `Leave the screen?` with `Leave` and `Cancel`, saying what the theatre will do
+  ([§16](#16-screen-lifecycle-on-the-theatre), `screen.ts` `actingHostKey`, `HOST_ABSENT_TTL_MS`, `EMPTY_SCREEN_TTL_MS`):
+  `<co-host> will take over while you're away.` (the first co-host, in priority order, who is in the screen, connected
+  or within their reconnect grace); with no co-host there but others, `It closes in 15 minutes if you don't come back.`;
+  alone, `It closes in 5 minutes if no one comes back.` Leaving then sends `leave` as for anyone; `Close screen…` still
+  closes it for everyone. Other viewers (co-hosts included) leave without a question.
 - Web `Leave`: same, back to the lobby, no message, the address fragment is cleared (`App.tsx:246-256`).
 - The theatre on `leave`: posts `<name> left`, frees the seat at once (no reconnect grace) and updates the lobby
   (`screen.ts:765-777`). Closing the window or tab also sends `leave` (Windows `Closed` handler; web `pagehide`).

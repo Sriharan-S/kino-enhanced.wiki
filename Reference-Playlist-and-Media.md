@@ -989,7 +989,7 @@ Android plays YouTube items with the same IFrame player, on the same page (`http
 - **On CI's emulator** (`ScreenDeviceTest.online_links_play`, 2026-12-08): the WebView, the page and the bridge work (the item gets cued), but YouTube answers play with error 150 (`The owner of this YouTube video doesn't allow it to be played in other apps.`) for Big Buck Bunny, which plays on the web and in Kino for Windows. A browser user agent (without `; wv`) made no difference, and neither did turning off the `X-Requested-With` header (`WebSettingsCompat.setRequestedWithHeaderOriginAllowList` with no origins: supported there, still error 150), so both are left as they were; YouTube limits players on cloud machines, so the test accepts "plays, or says why it can't", as the web's browser test. Whether YouTube plays on a phone is to be checked by hand.
 - **Not yet checked on a phone:** whether YouTube keeps playing while Kino is in the background (the WebView's page may be paused by the system). Checked by unit and screenshot tests, not by hand.
 
-### 14.6 Native YouTube playback (spec 2026-12-13, no client yet)
+### 14.6 Native YouTube playback (spec 2026-12-13; Windows 0.7.0)
 
 Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; the web keeps the IFrame player.
 
@@ -1004,6 +1004,24 @@ Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; th
 | Audio languages | Audio tracks described by YouTube's language code and name; automatic choice: the original, else the first. Switching keeps the position. |
 | Audio panel | No `YouTube's own controls` switch while native; it comes back only in the fallback. |
 | Tracks for everyone | Apply to captions and audio languages as to a file's tracks ([[Reference-Subtitles-View-and-Storage]] §3.4). |
+
+**Windows 0.7.0** (`Kino.Core/Media/YtDlp.cs`, `YtInfo.cs`, `YtPlayback.cs`, `Kino.App/MainWindow.YouTubeNative.cs`; unit
+`YouTubeNativeTests`):
+
+| | |
+|---|---|
+| Files | `yt-dlp\yt-dlp.exe` (yt-dlp's official build: `yt-dlp.exe` on x64, `yt-dlp_x86.exe` on x86, `yt-dlp_arm64.exe` on ARM64; it carries the EJS scripts), `yt-dlp\qjs.exe` (QuickJS-ng: `qjs-windows-x86_64.exe` on x64, `qjs-windows-x86.exe` on x86 and ARM64, where Windows runs it through its x86 emulation: QuickJS-ng has no ARM64 Windows build), `version.txt`, `THIRD-PARTY-NOTICES.txt`; pinned with SHA-256 in `tools/Fetch-YtDlp.ps1` (yt-dlp 2026.12.12, QuickJS-ng 0.18.0), required by `Build-Release.ps1` |
+| Writable copy | `<data root>\yt-dlp\yt-dlp.exe` (portable: `Data\yt-dlp`), made from the shipped one when missing or when a newer Kino ships a newer one (`version.txt` against `update.json`'s `version`); a copy that can't be made leaves the shipped one in use |
+| Update | a minute after start, in the background, at most once a day (`update.json`: `lastCheck`, `version`): HEAD `https://github.com/yt-dlp/yt-dlp/releases/latest` (its redirect names the tag); if newer, `SHA2-256SUMS` of that tag and this architecture's file from `releases/download/<tag>/`, the SHA-256 compared, a test run (`--version` must print the tag), then the file is moved over the copy (never while yt-dlp runs). Kino's own check rather than `yt-dlp -U`, which installs a build without a checksum after a warning. Any failure is logged and keeps the copy |
+| Run | `yt-dlp --ignore-config --no-playlist --no-progress --no-colors --no-js-runtimes --js-runtimes quickjs:<qjs.exe> --compat-options no-certifi --cache-dir <data root>\yt-dlp\cache -J -- <watch URL>` off the UI thread, no console window (`CreateNoWindow`), UTF-8, one run at a time, stopped (with its children) after 60 s. `no-certifi`: Windows' certificate store, as the rest of Kino (a company's TLS inspection works). The answer is cached for the session (3 h; older ones are asked again since the links expire) |
+| Choice | the format string applied by Kino to `-J`'s list (yt-dlp lists formats worst first: "best" is the last that fits): playable = `https`/`http`/`m3u8`/`m3u8_native`, no DRM, not a storyboard; `bv*` needs a known video codec and a height; `ba` = audio-only with a known codec (an unknown codec such as `iamf` is left out). So a quality change needs no second extraction |
+| To libmpv | one `edl://` address: `!new_stream;!no_clip;!no_chapters;<video>`, then one stream per audio language (original first), each with `!track_meta,lang=…,title=…`; only the playing language is opened, the others are `!delay_open,media_type=audio,codec=…` (opened when chosen; `!delay_open` must come before `!track_meta`) with `length=`; every value escaped by length (`%n%…`). Per-file options: `aid=<language>`, `sid=no`, the hosts' `User-Agent` and comma-free headers (`http-header-fields`), `start=` for a reload. A muxed format alone is its plain link. Checked offscreen with libmpv 0.42 (vo/ao null) on Big Buck Bunny: loaded in 0.8 s, AV1 1080p, seek 2 s, speed 1.05, audio language switch at the same position, captions added |
+| Log | `youtube` lines: the extraction (formats, heights, languages, captions, time), yt-dlp's warnings and errors, the choice (`item i1: native, cap 1080 (Screen), YouTube 1080p av01… + mp4a.40.2 (en), edl (https://rr1---…googlevideo.com/videoplayback)`), the picture, a retry, the fallback with its reason (also in Save diagnostics); googlevideo and timedtext links never with their query (signed, and they name the viewer's IP) |
+| Fallback | `YtPlayback`: after a yt-dlp error (its reason in words: age, sign-in, members, private, country, DRM, live, unavailable, no network, the challenge, else `yt-dlp: <its message>`), missing files, a live stream, no picture 20 s after the load (libmpv's picture aspect known), or a stream error before the picture; after the picture one error is retried natively at the shared position with a fresh extraction, the next falls back. The libmpv file is closed, the item plays in the WebView2 for the session (reset on leaving the screen) |
+| Busy | the buffering ring shows while yt-dlp reads the video |
+| End | `eof-reached` sends `item.ended` once, as the IFrame player does |
+| Captions | `From YouTube: {title}` in the Subtitles list; the WebVTT (else SRT) file is fetched with the hosts' user agent into `%TEMP%\Kino\captions\<id>.<n>.<lang>.<ext>` when chosen and added with `sub-add <file> select <title> <lang>`; chosen again after a reload |
+| Chapters | none yet (YouTube's chapters aren't passed to libmpv) |
 
 ## 15. Playing alone (outside a screen)
 

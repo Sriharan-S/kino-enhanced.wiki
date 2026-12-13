@@ -976,10 +976,14 @@ Opened from the top bar's gear `Screen settings` (title `Screen settings and dia
     has `showNowPlaying` (theatres with `lobby.nowPlaying`); off by default. Sent as `showNowPlaying` only when it
     changed (`Settings.tsx:31-52`, `:166-172`; Android 0.4.1: a switch, `SettingsUi.kt`, `People.settingsChange`).
 8. `When someone is buffering`: radios `Keep playing (they catch up)` and `Wait for everyone`.
-8a. (Spec 2026-12-13, not built yet) `YouTube quality`: a drop-down `Auto`, `144p` … `1080p`, `1440p`, `2160p (4K)`,
+8a. (Spec 2026-12-13; Windows 0.7.0, web and Android not yet) `YouTube quality`: a drop-down `Auto`, `144p` … `1080p`, `1440p`, `2160p (4K)`,
     `4320p (8K)`, shown only when the screen info has `youtubeQuality` (feature `youtube.quality`), with the note `For
     Kino on Windows and Android. In browsers, YouTube chooses the quality.` Sent as `youtubeQuality` only when changed.
-    Windows and Android: the same drop-down (without the note) after the buffering choice.
+    Windows and Android: the same drop-down (without the note) after the buffering choice. Windows 0.7.0
+    (`MainWindow.Screen.cs`, `YouTubeQuality.SettingOptions`): a ComboBox `YouTube quality` after `When someone is
+    buffering`, tooltip `The highest picture height for YouTube videos in Kino for Windows and Android. Each viewer may
+    choose otherwise for themselves.`; disabled without `screen.settings`; a value off the list shows as the closest
+    step; part of the "form still shows the screen" check, so a change from elsewhere refills it.
 9. Message line.
 10. `Diagnostics`: text `A log of what this device received, sent and did with the video, for reporting a sync
     problem. It stays on this device until you download it, and doesn't include file names.`;

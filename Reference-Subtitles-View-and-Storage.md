@@ -491,15 +491,17 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
 - **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)". A rewrapped MKV ([[Reference-Playlist-and-Media]], C-15.4) plays its default audio track if this browser can, else the first that it can; Chromium playing an MKV itself plays only its first audio track.
   During YouTube items it is replaced by a gear button titled "YouTube's own controls on this device: its gear sets the
   quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:955-974`).
-- **YouTube played natively** (spec 2026-12-13, [[docs]] §15.6; no client yet): the Audio panel lists YouTube's audio
+- **YouTube played natively** (spec 2026-12-13, [[docs]] §15.6; Windows 0.7.0): the Audio panel lists YouTube's audio
   languages like a file's tracks (automatic choice: the one YouTube marks as original, else the first) and has no
   "YouTube's own controls" switch; that switch is there only while an item plays in the IFrame player (fallback).
+  Windows 0.7.0: the languages are libmpv's tracks of the `edl://` address ([[Reference-Playlist-and-Media]] §14.6),
+  labelled `{YouTube's name} · {LANG}` (no codec or channels); switching sets `aid` and keeps the position.
 
 ### 3.4 Tracks for everyone (feature `tracks.control`)
 
 Spec [[docs]] §13.8 (owner decision 2026-12-13). The theatre side is live (feature `tracks.control`, message
-`item.tracks`, `Item.tracks`: [[Reference-Protocol]] §7.5 and §9.2); **no client implements it yet**. These are the
-rules every client follows.
+`item.tracks`, `Item.tracks`: [[Reference-Protocol]] §7.5 and §9.2); **Windows 0.7.0** implements it (notes at the end
+of this section); the web and Android not yet. These are the rules every client follows.
 
 **Describing a track (the setter's client).** For the item's audio or subtitle tracks *that come with the video*
 (inside the file, or delivered with the link or by YouTube; not a file someone added, not a shared subtitle file):
@@ -575,6 +577,21 @@ track and `Off`), `Apply to everyone` (sends `item.tracks` with that part, and s
 everyone choose` (sends `null` for the part). The default must be among the checked tracks (the client checks it, so
 the theatre's error never shows). Theatre errors show under the part.
 
+**Windows 0.7.0** (`Kino.Core/Media/TrackMatch.cs`, `TrackPolicy.cs`, `Kino.App/MainWindow.Tracks.cs`; units
+`TracksForEveryoneTests` and `TrackVectorTests`, which run the main repo's `protocol/track-vectors` (C-12.18)):
+- Known tracks: libmpv's non-external tracks of the kind in id order (index 1…); natively played YouTube: the audio
+  languages (libmpv's tracks of the `edl://` address, described by language and name only) and yt-dlp's caption list.
+- Applied once per load when the track list is known (also after a reload: a quality change, a retry, a reconnect), before
+  the viewer's earlier audio pick is put back (a default replaces it); on every `playlist` and `item` message the loaded
+  item's part (from whichever carries the higher `rev`) goes through `OnUpdate`. The setter's own change (its `by` is
+  this viewer's name and they sent that part in the last 15 s) gives no notice. Notices are the normal 4 s toast; notes
+  stay in the panel. Own picks (a click in either list, `Load a file…`) are recorded with the applied `rev`.
+- Applying never selects the track already playing (0.6.2); a subtitle default selects the embedded track (files) or
+  fetches the caption (YouTube); Off turns subtitles off. Nothing is applied in YouTube's own player.
+- Matching details as above; the language-tag table is ISO 639-2 B and T → 639-1 for every 639-1 language.
+- Roles and overrides: `Choose tracks for everyone` in the Screen group (after `Share subtitles`); saving keeps
+  permissions Windows doesn't know (`Permissions.KeepUnknown`).
+
 **The web.** It can't switch audio tracks (Safari only; not used): it shows the audio part as information, `For
 everyone: {label} (chosen by {by}). This browser plays the file's default audio.`, and never changes audio. The
 subtitle part applies to its embedded text tracks (§1.4). A web host may set parts only for files and links whose
@@ -584,7 +601,7 @@ items. YouTube items in the IFrame player (web or fallback) show the parts as in
 ### 3.5 YouTube quality (feature `youtube.quality`)
 
 Spec [[docs]] §15.6. Theatre side live (`ScreenInfo.youtubeQuality`, `settings.update` field; [[Reference-Protocol]]
-§7.9, §9.4); **no client yet**.
+§7.9, §9.4); **Windows 0.7.0** (`Kino.Core/Media/YouTubeQuality.cs`, `MainWindow.YouTubeNative.cs`); web and Android not yet.
 
 - Values: 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 or `auto`; default 1080; absent on older theatres → 1080.
 - Native playback picks with yt-dlp format `bv*[height<=H]+ba/b[height<=H]/wv*+ba/w` (H = the cap); `auto` → H = the
@@ -599,6 +616,11 @@ Spec [[docs]] §15.6. Theatre side live (`ScreenInfo.youtubeQuality`, `settings.
 - Settings pages (Windows, Android, web) get `YouTube quality` with the values above (`Auto`, `144p` … `4320p (8K)`),
   only where the screen info has `youtubeQuality`; sent only when changed. The web's adds: `For Kino on Windows and
   Android. In browsers, YouTube chooses the quality.`
+- Windows 0.7.0: Auto's height is the height in pixels of the display the window is on (`DisplayArea`, nearest); a
+  stored height the video doesn't have stays the choice and is listed as itself; `Quality: 240p (the lowest this video
+  has)` when nothing is that small. A change reloads only if another video format would play (`start=` at the screen's
+  position; the links are asked for again when the answer is over 3 h old); the screen's change does the same when a
+  `screen` message arrives.
 
 ---
 
@@ -730,6 +752,8 @@ is given (several instances on one PC, for testing).
 | Chapter pictures (0.6.0) | `<root>\cache\chapters\<hash>-<index>-<ms>.jpg` | 160 × 90 JPEG ([[Reference-Player-Layout]] §9a) | at most 64 MB, least recently written first |
 | Log files (0.6.1) | `<root>\Logs\kino-<yyyyMMdd-HHmmss>-<pid>.log` (default profile; another profile `<root>\Logs\<profile>\…`), crash and hang dumps `…-crash.dmp`, `…-hang.dmp` beside them | text ([§8.2a](#82a-windows-log-file-061)) | the last 10 runs and at most 50 MB in all (oldest first), 20 MB a file, 3 dumps |
 | Sync test log | path given by `--synclog` | text | test hook only |
+| yt-dlp (0.7.0) | `<root>\yt-dlp\yt-dlp.exe`, `update.json` (`lastCheck`, `version`), `cache\` (yt-dlp's own) | the program; JSON | replaced by an update or a newer shipped copy |
+| YouTube captions (0.7.0) | `%TEMP%\Kino\captions\<video id>.<n>.<lang>.<vtt\|srt>` | the file YouTube sent | never deleted by Kino |
 
 `prefs.json` (`System.Text.Json` web defaults: camelCase names; enums as numbers):
 
@@ -750,6 +774,7 @@ is given (several instances on one PC, for testing).
 | `subtitleOffsets` | `{ <file key>: ms }` | `{}` | 0 is removed; no limit |
 | `chatQuiet` | `{ <screen id>: { <viewer id>: "mute" \| "hide" } }` | `{}` | at most 200 screens, least recently changed go first (`LocalPrefs.cs:77-136`) ([[Reference-Chat-and-Notices]]) |
 | `chatQuietUsed` | `{ <screen id>: time }` | `{}` | for that eviction |
+| `youtubeQuality` | string | `"screen"` | 0.7.0: `screen`, `auto` or a height (§3.5); anything else reads as `screen` |
 | `joinedScreens` | `[ <screen id> ]` | `[]` | screens joined or created on this device, newest first, at most 100 (`MaxJoinedScreens`); private ones are rejoined without the password (`LocalPrefs.cs:85-102`) ([[Reference-Lobby-and-Screens]]) |
 
 ### 7.2 Web
@@ -939,6 +964,10 @@ can't safely dump itself, so it is always the helper (`CrashDump`; checked offsc
 second; 8 s without it logs `the UI thread hasn't answered for <n> s` (again every 10 s while it lasts), and the first time
 in a run the helper writes `…-hang.dmp`; `the UI thread answers again` when it does. A PC that slept isn't a hang.
 
+**0.7.0:** `youtube` lines (yt-dlp's runs, the stream choice, the fallback and its reason, the daily update check) and
+`tracks` lines (tracks for everyone applied, cleared, the notes), [[Reference-Playlist-and-Media]] §14.6; googlevideo
+and `youtube.com/api/timedtext` links lose their whole query (`…/videoplayback?…`).
+
 **Save diagnostics** names the log (§8.2). There is no log viewer in Kino; the owner sends the folder's newest files.
 
 ---
@@ -977,7 +1006,10 @@ The same ring (`kino-enhanced-android/core/src/main/kotlin/me/sriharan/kino/core
   `Stays on this PC` (the web's text plus `where you left each video`); `Shared with the theatre and your screen` (the
   web's); `Credits`: mpv and FFmpeg through libmpv (libmpv GPL v2 or later); .NET and the Windows App SDK (WinUI 3) and
   Fluent System Icons by Microsoft (MIT); YouTube's own player in Microsoft Edge WebView2 and GIF search by GIPHY;
-  theatres on Cloudflare Workers. **Close**.
+  theatres on Cloudflare Workers. **Close**. 0.7.0: the YouTube credit reads `YouTube videos play through yt-dlp
+  (Unlicense, public domain) with the QuickJS-ng JavaScript engine (MIT licence), or in YouTube's own player (in Microsoft
+  Edge WebView2) when Kino can't open them directly, under YouTube's terms · GIF search by GIPHY` (the About dialog and the
+  home page's Credits); the licences ship in `yt-dlp\THIRD-PARTY-NOTICES.txt` and the portable README lists them.
 
 ### 9.2 Web
 

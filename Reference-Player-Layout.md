@@ -517,7 +517,7 @@ Audio.` (`AudioFallback`; failures less than 3 s apart count as one).
 
 **Web:** no menu. See the Audio track row in section 6.
 
-**Spec 2026-12-13 (no client yet).** (1) *Tracks for everyone* (feature `tracks.control`): the Audio and Subtitles
+**Spec 2026-12-13 (Windows 0.7.0; web and Android not yet).** (1) *Tracks for everyone* (feature `tracks.control`): the Audio and Subtitles
 panels show `For everyone: …` and `Viewers may choose: …` under the track list, disable locked tracks (tooltip `Locked
 by {by}`), and give `tracks.control` holders a `For everyone` part (`Default for everyone`, `Viewers may choose`,
 `Apply to everyone`, `Let everyone choose`); rules and texts in [[Reference-Subtitles-View-and-Storage]] §3.4. On the
@@ -526,6 +526,22 @@ YouTube item plays in libmpv, the Audio panel lists YouTube's audio languages an
 is gone; the switch shows only while the item plays in the IFrame player (fallback). The Picture panel gets `Quality`
 during YouTube items ([[Reference-Subtitles-View-and-Storage]] §3.5), and the Subtitles button is enabled for natively
 played YouTube items.
+
+**Windows 0.7.0** (`MainWindow.Tracks.cs`, `MainWindow.YouTubeNative.cs`): under the Audio track list and the Subtitles
+`Show` list a panel (`AudioEveryone`, `SubEveryone`) with the lines of `TrackPolicy.Panel` (12 px, secondary), the
+no-match or lock note, in YouTube's own player `YouTube's own player can't switch them for Kino.`, and for holders of
+`tracks.control` (feature listed, the item loaded here, for audio at least one track) `For everyone` (bold):
+`Default for everyone` ComboBox (`No default`, each track's label, `Off` for subtitles), `Viewers may choose`
+ComboBox (`Any track` / `Only these`, the latter showing a check box per track and `Off`), buttons `Apply to
+everyone` (accent) and `Let everyone choose` (enabled while a part is set), and an error line (critical colour). The
+client's own checks: `Tick at least one track viewers may choose.` and `The default must be one of the tracks viewers
+may choose.`; a theatre error within 5 s of a send shows there in plain words (`ErrorText`), or as the usual notice when
+the panel is closed. The part is rebuilt only when what it shows changes (an edit in progress survives the tick moving).
+Locked radio buttons are disabled with the tooltip `Locked by {by}`; under a subtitle lock `Load a file…` is too.
+The 0.6.2 rule holds: the lists tick what plays, only a click acts, and applying a part never selects the track already
+playing. The Picture flyout starts with `Quality` (ComboBox) and its status line during natively played YouTube items,
+and the Picture button's tooltip becomes `Picture: zoom, aspect, fit, HDR · Quality: 1080p (screen default)`. The
+Subtitles button's name in YouTube's own player is `Subtitles (not in YouTube's own player)`.
 
 ### 9a. Chapters drop-up (Windows 0.6.0)
 

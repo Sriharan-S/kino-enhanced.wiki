@@ -70,7 +70,8 @@ Sources: `kino/theatre/src/rbac.ts:4-24`, `kino/theatre/src/screen.ts:454-822`, 
 `ViewerInfo.permissions`, `allow`, `deny` and `Role.permissions` as a plain string, and clients ignore it. Their role
 and override editors don't show it. Rule for every client from now on: list the catalogue in this order, and when
 saving a role or overrides, keep any permission you don't know that the role or viewer already has (send it back
-unchanged), because the theatre stores the list as sent and would drop it.
+unchanged), because the theatre stores the list as sent and would drop it. Windows 0.7.0 shows `tracks.control` and
+keeps unknown ones (`Permissions.KeepUnknown` for roles, allow and deny).
 
 Not a permission (owner only): `cohosts.set`, `host.transfer`, `screen.close`. Owner or acting host only: `item.duration`. Anyone joined: `ready.answer`, `status`, `buffering`, `rtt`, `item.ended`, `leave`, unsharing your own subtitles.
 

@@ -402,7 +402,7 @@ video area changes size (`MainWindow.xaml.cs:98-102`):
 |---|---|
 | `video-zoom` | log2(zoom): 0 = 100%, 1 = 200%, −1 = 50% |
 | `video-pan-x`, `video-pan-y` | PanX, PanY as given (libmpv's unit: a fraction of the scaled video's size; positive moves the picture right/down) |
-| `video-aspect-override` | `-1` for Original, else the ratio string (`16:9`, `2.35:1` …) |
+| `video-aspect-override` | `no` for Original (0.6.2; `-1` before, which libmpv 0.42 accepts but warns is deprecated, checked offscreen: `no` gives the file's own aspect back after a ratio), else the ratio string (`16:9`, `2.35:1` …) |
 | `keepaspect`, `panscan` | from the fit mode, the picture's aspect (the override if set, else `video-params/aspect`, else 16:9) and the video area's width/height (16:9 if unknown) |
 
 | Fit | `keepaspect` | `panscan` |
@@ -618,7 +618,13 @@ set as properties at run time (checked: libmpv 0.42 takes both, return 0) and lo
 - **The display:** DXGI: the output whose `HMONITOR` is the window's (`MonitorFromWindow`, nearest), its
   `IDXGIOutput6::GetDesc1().ColorSpace` = `DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020` (12) means Windows' HDR is on; any
   failure (no DXGI 1.6, a remote session) means off. Read at start, when the window moves to another monitor
-  (`AppWindow.Changed`), and every 5 s while an HDR video is loaded (Windows' HDR switched); a few milliseconds each.
+  (`AppWindow.Changed`, compared by `HMONITOR`), and every 5 s while an HDR video is loaded (Windows' HDR switched); a few
+  milliseconds each. **0.6.2** (the owner's fullscreen hitches; `Kino.Core.Media.HdrChecks`, unit `Fixes062Tests`): read on
+  the thread pool, never the UI thread, one read at a time (a request during one reads once more after it); asked at
+  start, when the window's monitor changes, when Windows says the display's colour changed
+  (`Microsoft.Graphics.Display.DisplayInformation.CreateForWindowId(...).AdvancedColorInfoChanged`: HDR switched, another
+  display), when an HDR video starts, and every 30 s (`HdrChecks.FallbackSeconds`) while one is loaded in case that event
+  never comes.
 - **The Picture panel** ([[Reference-Player-Layout]] §8): the format line; the HDR switch only for an HDR video on an HDR
   display; the reason line. The choice is global (prefs `hdr`, default on).
 - **Log** ("hdr" lines in the diagnostics): the display's HDR on or off when it changes, and 2 s after an HDR video starts or
@@ -846,7 +852,7 @@ Kinds and what is logged:
 | `zone` (Win) / `sync` (web) | `{old} → {new} drift=… rate=…` | same; `tick gap {n} ms` over 3000 ms |
 | `tick` (Win) | `late by {n} ms` when a tick is over 1000 ms late | — |
 | `player` | `load a link` / `load a file`, `play`/`pause at {pos}`, `seek {from} → {to}`, `speed {rate}` (steps ≥ 0.005 or back to 1), `file loaded`, `end of file (error …)` (`MpvPlayer.cs:84-110,255-260`) | play/pause, `play() refused: {error}`, seek, speed (same rule) (`player/html5.ts:38-61`) |
-| `JUMP` | the position moved > 1.5 s from where it should be with no Kino seek or load in the last 2 s (`MpvPlayer.cs:297-309`) | the same test (expected advance × `playbackRate`), plus `seeking`/`emptied` without Kino asking (`diag.ts:62-114`) |
+| `JUMP` | the position moved > 1.5 s from where it should be with no Kino seek or load in the last 2 s (`MpvPlayer.cs:297-309`); since 0.6.2 the expected position restarts from each pause or play, asked or reported, a wait for data (`paused-for-cache`) counts as a pause and a new file starts afresh (`Kino.Core.Media.JumpWatch`): before, Play after a pause counted the pause as time played and logged a false jump every time | the same test (expected advance × `playbackRate`), plus `seeking`/`emptied` without Kino asking (`diag.ts:62-114`) |
 | `video` | — | the `<video>` events `loadstart emptied loadedmetadata canplay play playing pause seeking seeked waiting stalled ended error` with `t`, `paused`, `readyState`, `networkState` |
 | `page` | — | `visibility {state}` |
 | `media` | item loads (id, kind, state), drops, "no system media controls" | item loads, `loaded …`, `error code=…`, `format: {problem}` |
@@ -880,7 +886,7 @@ the UI (`Kino.Core/Log.cs`, `Kino.App/AppLog.cs`, `MainWindow.Logging.cs`; unit 
 | File | `kino-<local yyyyMMdd-HHmmss>-<pid>.log`, UTF-8, one per run (the dump helper and a launch that hands over to a running Kino write none / a two-line one) |
 | Kept | the newest 10 runs, then the oldest files go until the folder is under 50 MB; at most 3 dumps; a file stops at 20 MB with `this file reached 20 MB: only errors are written from here on` (errors go on for 1 MB more) |
 | Line | `2026-12-13T10:15:42.123Z +05:30 WARN  player   text`: UTC with milliseconds, the local offset, the level (`DEBUG` `INFO` `WARN` `ERROR` `FATAL`), the area padded to 8, the text; more lines (a stack) are indented 4 under it |
-| Writing | a background thread (`kino-log`) from a queue of at most 20 000 lines (when full, quiet lines are counted and dropped, then `<n> lines dropped (too many at once)`; warnings never are), written at least once a second and at once for warnings, errors and crashes; never waits on the UI thread or libmpv's threads |
+| Writing | a background thread (`kino-log`) from a queue of at most 20 000 lines (when full, quiet lines are counted and dropped, then `<n> lines dropped (too many at once)`; warnings never are), written at least once a second and at once for warnings, errors and crashes, and (0.6.2, `Log.FlushesAtOnce`) for the `ui` and `use` lines (what the person did and what the window showed: a few a minute), so a fail-fast that runs no handler still leaves them on disk; never waits on the UI thread or libmpv's threads |
 | Clean end | the last line of a normal close is `exit: done`; the next run copies a run's last 8 lines when they don't have it, and Windows' own record since then (Application Error 1000, .NET Runtime 1026, Application Hang 1002 for `Kino.exe`, via `wevtutil`, 5 s at most) |
 
 **What it has:** the version, architecture, portable or not, pid; Windows' version, .NET, CPUs and memory; the profile and
@@ -888,7 +894,14 @@ the command line's flags without their values (`--profile` with its value; a med
 the link's host and path; an invite link as `(an invite link)`); each graphics adapter (name, vendor and device ids, video
 memory) with its displays (`\\.\DISPLAY1 2560x1440 HDR on 10 bit`), the window's display HDR state and scale, animations,
 WebView2; page (`home` / `video`), dialog and side panel changes; **the controls used** (`click: Join (Button)`, `key Enter:
-…`: the control's accessible name, else its text or `x:Name`; never what's typed); joins and creates (theatre, role, the
+…`: the control's accessible name, else its text or `x:Name`; never what's typed; 0.6.2: the name as it was when pressed, so
+`click: Check for updates` not `Checking…`; the fullscreen bars' and the flyouts' controls too; a list row as `Playlist row
+3: <its accessible name>`, now set on the row itself for screen readers, but a chat message only as `Messages row <n>`;
+the track lists' radio buttons not by their words but as `audio choice: audio track 2 (eng)` / `subtitle choice: …`);
+0.6.2: **menus** made in code (`menu opens: viewer`, `menu viewer: Make co-host`, a person's or role's name in an item's
+words as `…`) and the playlist's Add menu; **flyouts** opening and closing (`flyout opens: GIF picker`); `fullscreen on/off`;
+`reaction layer opens/closes`; **chat arriving** as its kind only (`message received: text` / `GIF` / `notice`) and
+**reactions** as one line a second (`reactions received: 4 in the last second, 4 shown, 4 in flight`); joins and creates (theatre, role, the
 error); every link loaded and probed as `scheme://host/path?query` with the values of `at`, `token`, `key`, `sig`,
 `signature`, `password`, `uuid`, `api_key`, `access_token`, `auth` and `claim` replaced by `***` (`id` kept), a local file as
 `a file (.mkv)`; the probe's HEAD and ranged GET (status, type, length, the host it ended at) and the Google Drive steps;
@@ -896,7 +909,7 @@ libmpv's version and its messages at `info` and above (verbose `v` ones only dur
 `stream`, `demux`, `vd`, `ad`, `ao`, `sub`, `cplayer`, `lavf`, `file`, `cache`); every property and command Kino sends
 libmpv with its result and time (`set aid=2 → ok (3 ms)`, `loadfile https://… → ok`; the sync engine's speed and seek steps
 only when they fail or take over a second); start, load, end (with its reason) of each file, the tracks when they change
-(`audio 2 (eng, ac3, 6 ch, selected)`, no titles), video and audio reconfiguration, waiting for data; everything the
+(`audio 2 (eng, ac3, 6 ch, selected)`, no titles), video and audio reconfiguration (0.6.2: a video line only when it says something new for the file), waiting for data; everything the
 diagnostics ring records ([§8.1](#81-recording)), zone changes at most one line every 2 s; every caught exception with its
 stack where it matters (a slide, a background read, a GIF search); and the closing steps.
 
@@ -904,6 +917,14 @@ stack where it matters (a slide, a background read, a GIF search); and the closi
 `"code":"…"` are replaced by `***`), the GIPHY key, chat text, `Bearer` values; Windows folder names (they hold the user
 name) are cut to the last part (`…\film.mkv`). People's names are allowed (the owner's rule) but the diagnostics ring
 already leaves them out.
+
+**Not catchable (0.6.2):** some of WinUI's own errors end the process with a fail-fast (`0xc000027b`, a stowed
+exception, in `Microsoft.UI.Xaml.dll`; a layout cycle is one): it skips `Application.UnhandledException` and the
+unhandled-exception filter, and a WinUI desktop app has no `CoreApplication` error event to hook, so no Kino line or dump
+is written. Kino sets `DebugSettings.LayoutCycleTracingLevel = High` (a cycle's details go to the debug output: DebugView
+or a debugger) and logs `XamlResourceReferenceFailed`; the README's **Crash dumps** has the evidence route: Windows
+Error Reporting's `LocalDumps` for `Kino.exe` (HKLM, `DumpType` 2 full, `DumpCount` 3, the default folder
+`%LOCALAPPDATA%\CrashDumps`). Save diagnostics' header says so.
 
 **Crashes:** .NET's unhandled exceptions (`AppDomain.UnhandledException`), XAML's (`Application.UnhandledException`) and
 unobserved tasks (a warning; Kino goes on) are written as `FATAL crash …` with their stack and flushed before the process

@@ -411,7 +411,15 @@ Each reaction shows as a large emoji with the sender's name in a small dark labe
 | Not shown when | sender hidden | sender hidden; not on the video page; the video area has no size (`MainWindow.Chat.cs:160`) |
 | Cleared when | they time out | leaving the video page or the screen (`MainWindow.Chat.cs:225-229`) |
 
-On Windows each reaction is its own small windowed `Popup` (so it draws over the libmpv video) with `IsHitTestVisible = false` (`MainWindow.Chat.cs:176-197`).
+On Windows (since 0.6.2, `Kino.Core.Chat.ReactionLayer`) all reactions share **one** windowed `Popup` (so they draw over
+the libmpv video), `ReactionPopup`, a `Canvas` with `IsHitTestVisible = false`: opened with the first reaction and left
+open while overlays can show (closed with a dialog, the home page or leaving the screen); a band along the bottom of the
+video only as wide as the reactions in flight reach (0 × 0 when none is). Each reaction is an element in it; a 7th
+removes the oldest element (its storyboard stopped first), and each is removed when its storyboard completes. Windows'
+animation setting is read once for the app. Before 0.6.2 each reaction was its own small windowed popup, and a 7th
+closed the oldest popup in the middle of its animation; the owner's two XAML crashes (fail-fast `0xc000027b`) came
+during reaction bursts and with the GIF picker open. Received reactions go to the log as a count each second, never who
+sent which.
 
 ---
 

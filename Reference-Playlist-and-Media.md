@@ -1021,7 +1021,7 @@ Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; th
 | Busy | the buffering ring shows while yt-dlp reads the video |
 | End | `eof-reached` sends `item.ended` once, as the IFrame player does |
 | Captions | `From YouTube: {title}` in the Subtitles list; the WebVTT (else SRT) file is fetched with the hosts' user agent into `%TEMP%\Kino\captions\<id>.<n>.<lang>.<ext>` when chosen and added with `sub-add <file> select <title> <lang>`; chosen again after a reload |
-| Chapters | none yet (YouTube's chapters aren't passed to libmpv) |
+| Chapters | yt-dlp's `chapters` written as an FFmpeg metadata file (`;FFMETADATA1`, `[CHAPTER]` with `TIMEBASE=1/1000`, `START`, `END` = the next one's start or the duration, `title` with `= ; # \` escaped by a backslash) to `%TEMP%\Kino\captions\<id>.chapters.txt` and given as the per-file option `chapters-file` (libmpv's `chapter-list` can't be set as text); the chapter drop-up and marks then work as for a file, without pictures |
 
 ## 15. Playing alone (outside a screen)
 

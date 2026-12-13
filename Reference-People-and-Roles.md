@@ -302,7 +302,7 @@ Every row comes from `ViewerInfo` (`kino/theatre/src/protocol.ts:48-71`). The li
 2. The list. **Since 0.5.0 each viewer is a card** (owner redesign 2026-12-12; `Kino.Core/Ui/ViewerCard.cs`, `ViewerRow`, unit `ChromeTests`): padding 12,8, 4 apart, corner 4, `CardBackgroundFillColorDefaultBrush` with a 1 px `CardStrokeColorDefaultBrush` border.
    - Line 1: an 8 px colour dot, the name in semibold (` (you)` for yourself, max 150, ellipsis), a badge `host` or `co-host` (co-host also for an acting host; 11 px, 1 px accent outline and accent text, no fill), then the mute glyph `E74F` (12 px, tooltip `Chat-muted`) if `muted`.
    - Line 2 (12 px, secondary): the ping as plain text, `42 ms` (rounded) or `– ms`, no dots; `reconnecting…` while their connection is down.
-   - Line 3, on your own card only and on theatres with `name.set`: `Change name` (a small link button, tooltip `Change your name in this screen`; C-3.2, [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]).
+   - Line 3, on your own card only and on theatres with `name.set`: `Change name` (a small link button, tooltip `Change your name in this screen`; C-3.2, [[Reference-Lobby-and-Screens#21-changing-the-name-in-a-screen-nameset]]). **Gone in Windows 0.6.0** (owner 2026-12-13): your own card's menu has `Change your name…` instead (below).
    - On the right, centred across the card: the device icon (16 px, secondary colour, [§6.5](#65-device)), or the device's name in text for one without an icon.
    - The card's tooltip has the rest, joined with ` · `: acting host, `co-host #n`, custom roles (highest first), the sync status in words (`in sync`, `catching up`, `buffering`, `file differs`, `waiting`, `no file`), `chat-muted`, `pop-ups muted` / `chat hidden` (your quiet setting), the device. Its accessible name: name, badge, `ping 42 ms` (or `reconnecting…`), then those details.
    - The whole card is at 50% opacity while reconnecting. A click opens the viewer's menu as before.
@@ -427,7 +427,7 @@ The rank rule uses the client's rank formula on the latest `viewers` and `roles`
 3. A separator if anything came before, then mute, kick, ban.
 4. A separator if anything came before, then the two "only for you" toggles.
 
-If the menu is still empty (only possible on your own row), it shows one disabled item: `That's you`. The texts `You don't have permission to manage viewers` and `<name> ranks the same as or above you` exist (`MainWindow.Viewers.cs:154`) but can never show, because other rows always get the two local toggles.
+**Windows 0.6.0** (owner 2026-12-13): on your own row, on theatres with `name.set`, the menu's first (and usually only) item is `Change your name…`, which opens the name flyout (the same as the card's former link: anchored to the list, `Your name`, `Shown to others in the screen. Up to 32 characters.`, Save sends `name.set` and keeps the name for this profile). If the menu is still empty (only possible on your own row, on a theatre without `name.set`), it shows one disabled item: `That's you`. The texts `You don't have permission to manage viewers` and `<name> ranks the same as or above you` exist (`MainWindow.Viewers.cs:154`) but can never show, because other rows always get the two local toggles.
 
 **Web** is a card below the `⋯` button, right-aligned, at least 210 px wide. It closes on a mouse-down outside or on Escape (`Viewers.tsx:278-363`). The order is:
 
@@ -671,7 +671,7 @@ These are places where [[docs]] says one thing and the code does another.
 | Chat-muted marker | glyph `E74F` | `🔇` badge |
 | Latency format | emoji band + `N ms`, unknown `– ms` | coloured dot + `N ms`, unknown `–` |
 | Own-ping band at 100 ms | green (`<= 100`) | yellow (`< 100` is green) |
-| Menu opening | click the row (your own row shows `That's you`) | `⋯` button (none on your own row) |
+| Menu opening | click the row (your own row shows `Change your name…` since 0.6.0 where the theatre has `name.set`, else `That's you`) | `⋯` button (none on your own row) |
 | Menu labels | `Mute chat`, `Kick (can rejoin)`, `Ban` submenu | `Chat-mute`, `Kick`, `Ban…` |
 | Make host for a reconnecting viewer | offered (the theatre refuses) | not offered |
 | Roles entry | `Roles…` only with `roles.manage` | `Roles` always |

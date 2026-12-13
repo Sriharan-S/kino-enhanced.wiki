@@ -174,6 +174,40 @@ Default roles (`kino/theatre/src/rbac.ts:59-70`): the host and co-hosts have eve
 
 Before 0.4.0 Windows had no "Open now" for links and always added them at the end.
 
+**Windows 0.6.0: Google Drive share links** (owner 2026-12-13; `Kino.Core/Media/GoogleDrive.cs`, unit `GoogleDriveTests`).
+Before step 4's probe, a Drive *share* link is converted (`GoogleDrive.DirectLink`): `https://drive.google.com/file/d/<id>/…`
+(`/view`, `/preview`, `/edit`, nothing, also `/file/u/<n>/d/<id>`), `drive.google.com/open?id=<id>`,
+`drive.google.com/uc?id=<id>&export=download` (either order) and the same on `docs.google.com` (`/uc`, `/file/d/<id>`) become
+`https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t`, with `&resourcekey=<key>` kept when the
+link had one; ids are `[A-Za-z0-9_-]{10,200}`. Other links, Docs documents and the direct host itself are left as they
+are; a folder (`…/folders/…`) is refused with `That's a Google Drive folder. Add a link to one video file in it instead.`
+The direct link is probed (§13.1's two steps, 6 s, reading up to 64 KB of a page and where the GET ended up) and
+classified (`GoogleDrive.Classify`): the file (or no answer) → added, named by `Content-Disposition` (else `Google Drive
+video`), and **the converted link is what's shared**, so every client plays it; a sign-in page (ended on
+`accounts.google.com`, or the words of a sign-in / request-access page) or 401/403 → `This Google Drive file isn't public.
+In Google Drive, share it with "Anyone with the link" (Viewer), then add the link again.`; "Quota exceeded" / "Too many
+users have viewed or downloaded this file recently" or 429 → `Google Drive won't serve this file right now (download
+limit). Try again later, or use a copy of the file somewhere else.`; the virus-scan page: its "Download anyway" form
+(hidden `id`, `export`, `confirm`, `uuid` posting to `drive.usercontent.google.com/download`) is followed once, and that
+link is used if it is the file, else `Google Drive wants a confirmation before it downloads this file (it's too big to scan
+for viruses), and Kino couldn't confirm it. Try the link again later.`; 404/410 or "doesn't exist" → `This Google Drive file
+doesn't exist or was deleted. Check the link.`; any other page → `Google Drive answered with a web page instead of the video.
+Check that the link is to a video file shared with "Anyone with the link".` The reason shows in the playlist status and the
+link row stays open to fix it (nothing is added). A link opened from outside is checked the same (the reason as a
+toast), and a Drive share link opened alone plays its direct link.
+
+**Windows 0.6.0: your own link for a link item** (owner 2026-12-13; `MainWindow.Playlist.cs`, `LocalPrefs.OwnLink`, unit
+`OwnLinksAndChaptersTests`). A `url` item's menu (not YouTube) has **Use my own link…** (**Use a different link of my
+own…** once set) and **Use the shared link** (once set). It opens the same link row titled `Your own link for “<name>”`
+with **Use this link** (no Open now). The link is checked as Add link checks it (Drive conversion, probe, name; a YouTube
+link is refused: `A YouTube link can't stand in for a video link. Use a direct link to the video file.`), then stored in
+this profile's prefs per screen id and item id (`OwnLinks`, at most 500 per screen and 200 screens, the least recently
+changed first; removed with the item) and the status says `You play “<name>” for this item. Everyone stays on the same
+item.` Only the source this viewer's libmpv loads changes (`EnsureCurrentLoaded`: own link, else the item's `url`); the
+item, its place, the anchor and sync are the screen's; nothing is sent. A current item reloads at once. When a link item
+fails to play, its sticky notice (§13) has the action **Use my own link…** (or **Use the shared link** when the own link
+failed).
+
 **Web** (`ScreenView.tsx:1623-1673`, `:467-474`). **＋ Link** (disabled without `playlist.add_external`) or **Add a link…** on the empty-screen overlay opens a dialog:
 
 | Element | Text |
@@ -285,7 +319,21 @@ Current item with a mismatch:
 
 The side panel sits to the right of the video (never over it). It has a `SelectorBar` with **Viewers | Playlist | Chat** (`kino-enhanced-windows/src/Kino.App/MainWindow.xaml:120-124`). The bottom bar's **Playlist** button (icon `Playlist`, tooltip and name `Playlist`) opens this tab (`MainWindow.xaml:710-713`, `MainWindow.Chrome.cs:147`).
 
-Layout of the Playlist section, top to bottom (`MainWindow.xaml:240-280`):
+**Windows 0.6.0 relayout** (owner 2026-12-13; `MainWindow.xaml` `PlaylistSection`, `PlaylistRow.cs`, `PlaylistLine`, unit
+`PlayerRulesTests`), top to bottom: a toolbar: **Add** (`DropDownButton`, `Add` icon; a menu **Files…**, **A folder…** with
+`playlist.add`, **A link…** with `playlist.add_external`; hidden with neither) and **Match my files** (`Match` icon, always);
+the status line (secondary, polite live region); the link row (`Add a link`, placeholder `https://…/video.mp4, YouTube or
+Google Drive`); the list. A row (padding 0,6,4,6, corner 4): a 3 × 28 accent bar (current item only, which also has the
+`SubtleFillColorSecondary` fill), then line 1 `{n}. {name}` on one line with an ellipsis (SemiBold when current; the whole
+name in the tooltip), line 2 (12): the kind's icon (`File` / `Link` / `YouTube`, 14), the length (`m:ss` or `h:mm:ss`) and
+`·`, and the state: `Your copy`, `Your copy: <file>` (same length, other name), `Length differs: yours <len>` and `Pick your
+copy` (both in the caution colour, counted in the title), `Shared link`, `Your link: <name>`, `YouTube`. While the pointer
+is on a row, 30 × 30 flat buttons at its right: **Play now** (`playback.skip`, not current), **Move up** / **Move down**
+(`playlist.reorder`, not first / last), **Remove from the playlist** (`playlist.remove`); they take no focus (Enter on a
+row opens its menu, which has them all). Drag to reorder as before. Screen readers hear `Now playing: 2. Film.mkv. File,
+1:58:02, Your copy`.
+
+Before 0.6.0, layout of the Playlist section, top to bottom (`MainWindow.xaml:240-280`):
 
 | Row | Content |
 |---|---|

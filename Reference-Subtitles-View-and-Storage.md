@@ -62,7 +62,14 @@ report, 0.4.x):** with libmpv's default (`scale`) ASS/SSA subtitles, which most 
 colour, size, outline and box. It is set once as an option and never changed while playing: in libmpv 0.42, changing
 `sub-ass-override` at runtime left SRT subtitles stuck in their old look (checked offscreen with `screenshot-to-file`).
 Picture subtitles (PGS `hdmv_pgs_subtitle`, VobSub `dvd_subtitle`, DVB) can't be restyled; the flyout says so
-(`SubtitleStyle.IsPictureCodec`).
+(`SubtitleStyle.IsPictureCodec`). **Windows 0.6.0** (owner 2026-12-13): their **size and position** do change: Size
+sets libmpv's `sub-scale` to `Size / 46` (46 is 1×; 20–90 is 0.43×–1.96×, around the picture's own centre) while a
+picture track shows, and 1 for text (whose size is `sub-font-size`); `sub-pos` moves pictures as it moves text (100 = their
+own place, lower values up by (100 − pos)% of the height). Checked offscreen in libmpv 0.42 with `sub-ass-override=force`
+on a hand-made PGS track (`screenshot-to-file … subtitles`: 1.5× gave a 600 × 150 box for a 400 × 100 one, 0.5× and
+`sub-pos=50` a 200 × 50 box 360 px higher); `sub-font-size` changes nothing for them. libmpv's
+`current-tracks/sub/codec` is observed, so changing tracks re-applies it (`SubtitleStyle.MpvProperties(offset, picture)`,
+unit `PlayerRulesTests`).
 
 **Web: Kino parses and draws the lines itself** (`kino-enhanced-web/src/core/subs.ts`). The result is a list of cues
 `{ start, end, text }` (seconds; lines separated by `\n`), sorted by start time (`subs.ts:89-92`).
@@ -312,6 +319,15 @@ Opened from the Subtitles button in the bottom-right group ([[Reference-Player-L
 7. Row: Font · Colour.
 8. Size · row: Outline · Outline colour (0.4.0; disabled while Background box is on) · Background box · Box opacity (enabled only while Background box is on, 2026-12-04) · Position (100 = bottom).
 
+**Windows 0.6.0: only what applies is enabled** (owner 2026-12-13; `SubtitleOptions.For`, unit `PlayerRulesTests`): the
+line after "Only on this PC" (`SubPictureHint`, secondary, polite live region) gives the reason. No subtitle track shown
+(Off, or none chosen): timing and every look control disabled, "Turn on subtitles to change their timing and look." A
+picture track: font, colour, outline, outline colour, background box and box opacity disabled; timing, Size (header
+"Size (scales the pictures)") and Position enabled; "This subtitle track is made of pictures (as on Blu-ray and DVD), so
+its font, colour, outline and box can't change. Its size and position can." Text: all enabled (outline colour not with
+the box; box opacity only with it). YouTube: the button stays disabled as before. Updated when the flyout opens, when the
+choice or style changes, and when libmpv's shown track changes.
+
 The Windows Subtitles flyout starts with the title `Subtitles` and opens like Picture and sound: above its button, right-aligned, its height capped to the room above and scrolling ([[Reference-Player-Layout]] §8). The web card (`.subs-pop`) has the title `Subtitles` and a close icon button (`Close`); it closes on Esc or a press outside it and its button, and under 600 px it is a bottom sheet.
 
 Status texts (`MainWindow.Subtitles.cs`): "Open a video first." · "Sharing…" · "Shared {file name} with everyone." ·
@@ -433,6 +449,14 @@ right/bottom (the picture moves left/up). Windows moves the opposite way and by 
 
 ### 3.2 Volume boost (Windows only)
 
+**Windows 0.6.0** (owner 2026-12-13, `VolumeRules`, `MainWindow.Volume.cs`, unit `PlayerRulesTests`): the yes lasts this
+session only; `boostAccepted` is still read from old prefs but no longer used, since "never asked again" was why the
+owner saw no warning when crossing 100. Title `Boost the volume above 100%?`, body `Above 100% can distort the sound and,
+with headphones or earphones, harm your hearing or your speakers. Turn your system volume down first.`, buttons `Boost
+anyway` (sets the value dragged to, 105–200 on the 5% grid) and `Keep at 100%` (accent). Kino starts at min(saved,
+100). The slider marks the boost zone, the wheel and ↑/↓ stop at 100 until a yes; [[Reference-Player-Layout]] §7. The text
+below is 0.5.0's.
+
 Dragging the slider above 100 before the boost was accepted puts it back to 100 and opens a flyout on the slider
 (`MainWindow.Player.cs:136-160`, texts `MainWindow.xaml:643-653`):
 
@@ -449,7 +473,11 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
 
 ### 3.3 Audio track
 
-- **Windows:** the Audio track button (tooltip "Audio track") opens a menu (`MainWindow.Chrome.cs:210-236`). One radio
+- **Windows 0.6.0:** the **Audio** flyout (sound-wave icon; [[Reference-Player-Layout]] §9): a `Track` radio group with the
+  same labels (disabled with one track, "No audio track." with none; choosing sets `aid`), for YouTube the switch
+  "YouTube's own controls (quality, captions)", then the personal sync offset (§4, moved from Picture and sound) and what
+  boost means.
+- **Windows up to 0.5.0:** the Audio track button (tooltip "Audio track") opens a menu (`MainWindow.Chrome.cs:210-236`). One radio
   item per libmpv `audio` track, label `title · LANG · codec · {n} ch` (empty parts skipped) or `Track {id}`, the
   selected one checked; items are disabled when there is only one track; "No audio track" (disabled) when there are
   none. Choosing sets libmpv `aid`. Not saved; not sent. During YouTube items the menu holds only the toggle
@@ -460,6 +488,30 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
 
 ---
 
+## 2a. HDR (Windows 0.6.0)
+
+Owner request 2026-12-13 (`Kino.Core/Media/Hdr.cs`, `Kino.Player/DisplayHdr.cs`, `MainWindow.Hdr.cs`, unit `PlayerRulesTests`).
+libmpv renders with `vo=gpu-next` (gpu-api: its default, Direct3D 11 on Windows). In libmpv 0.42 `target-colorspace-hint`
+defaults to `auto`: on D3D11 it sets the swap chain's colour space from the display's parameters, so on a display with
+Windows' "Use HDR" on, HDR video is output as HDR10 (passthrough with the display's capabilities, `target-colorspace-hint-mode=target`).
+Kino keeps `auto` for **HDR on** (`yes` would force the hint even when the display's parameters aren't known) and sets
+`no` for **HDR off**: an SDR swap chain, so gpu-next tone-maps the picture to SDR with its default tone mapping. Both are
+set as properties at run time (checked: libmpv 0.42 takes both, return 0) and logged.
+
+- **The video:** `video-params/gamma` `pq` → HDR10, `hlg` → HLG, the video track's `dolby-vision-profile` present → Dolby
+  Vision (it wins; profile 5 has no HDR10 base), anything else → SDR, nothing yet → unknown (`Hdr.Detect`). `video-params/gamma`
+  is observed, so it's read again when a new picture starts.
+- **The display:** DXGI: the output whose `HMONITOR` is the window's (`MonitorFromWindow`, nearest), its
+  `IDXGIOutput6::GetDesc1().ColorSpace` = `DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020` (12) means Windows' HDR is on; any
+  failure (no DXGI 1.6, a remote session) means off. Read at start, when the window moves to another monitor
+  (`AppWindow.Changed`), and every 5 s while an HDR video is loaded (Windows' HDR switched); a few milliseconds each.
+- **The Picture panel** ([[Reference-Player-Layout]] §8): the format line; the HDR switch only for an HDR video on an HDR
+  display; the reason line. The choice is global (prefs `hdr`, default on).
+- **Log** ("hdr" lines in the diagnostics): the display's HDR on or off when it changes, and 2 s after an HDR video starts or
+  the switch changes, what libmpv reports: `video-params` gamma and primaries, the Dolby Vision profile, `current-vo`,
+  `video-target-params` gamma and primaries, and the hint.
+- Not checked on an HDR display by the developer (none at hand): the release checklist has the hand check.
+
 ## 4. Personal sync offset
 
 A local nudge so this device plays at a shifted point of the shared timeline (for output delay such as Bluetooth
@@ -468,7 +520,7 @@ headphones). Never sent.
 | | Windows | Web |
 |---|---|---|
 | Range | −2000 to 2000 ms, rounded to whole ms (`ViewSettings.cs:23-27`) | same (`ScreenView.tsx:1005-1033`) |
-| Control | `NumberBox` "Personal sync offset (ms)", SmallChange 50, LargeChange 250, inline spin buttons, tooltip "Positive plays later, e.g. +200 for Bluetooth headphones" (`MainWindow.xaml:741-744`); disabled outside a screen | slider step 10, buttons "−50", "+50", "Reset" (disabled at 0); value shown as `{+n} ms`; the Picture and sound button shows ` +n` next to its icon when not 0. Not shown when playing alone: the panel says "The personal sync offset is only for screens." |
+| Control (Windows 0.6.0: in the Audio flyout) | `NumberBox` "Personal sync offset (ms)", SmallChange 50, LargeChange 250, inline spin buttons, tooltip "Positive plays later, e.g. +200 for Bluetooth headphones" (`MainWindow.xaml:741-744`); disabled outside a screen | slider step 10, buttons "−50", "+50", "Reset" (disabled at 0); value shown as `{+n} ms`; the Picture and sound button shows ` +n` next to its icon when not 0. Not shown when playing alone: the panel says "The personal sync offset is only for screens." |
 | Stored | inside the view settings: `defaults.syncOffsetMs` or `perFile[<key>].syncOffsetMs` | `kino.offsetMs` (removed when 0), global |
 | Applied | `SyncEngine.PersonalOffsetMs` set from the file's view settings whenever they are applied (`MainWindow.Player.cs:58-64`) | `engine.personalOffsetMs` from storage when the screen view opens, and on each change (`ScreenView.tsx:107-108`) |
 
@@ -481,6 +533,12 @@ earlier. Details: [[Reference-Sync]].
 ---
 
 ## 5. The Picture and sound panel: order and texts
+
+**Windows 0.6.0** (owner 2026-12-13): split in two. **Picture** (tooltip "Picture: zoom, aspect, fit, HDR"): "Only on this
+PC", the format line and HDR switch (§2a), zoom, pan, aspect, fit, "Show sync details over the video", "Remember for this file
+only", "Reset to defaults". **Audio** (tooltip "Audio: track, sync offset, boost"): the tracks, the personal sync offset
+(same control, enabled in a screen, with "Plays you a little later (+) or earlier (−) than the others, e.g. +200 for Bluetooth
+headphones.") and the boost text (§3.2, §3.3); [[Reference-Player-Layout]] §8–9. The list below is 0.5.0.
 
 **Windows** — flyout from the Picture and sound button, width 300, tooltip "Picture and sound: zoom, aspect, fit, sync
 offset" (`MainWindow.xaml:714-751`):
@@ -549,6 +607,7 @@ is given (several instances on one PC, for testing).
 | Theatre directory cache | `<root>\servers.json` | the directory file ([[Reference-Lobby-and-Screens]]) | — |
 | WebView2 data (YouTube player) | `<root>\WebView2\` | WebView2 user data folder | — |
 | Shared subtitle cache | `%TEMP%\Kino\subs\<code>\<id>.<format>` | the decompressed file | never deleted by Kino |
+| Chapter pictures (0.6.0) | `<root>\cache\chapters\<hash>-<index>-<ms>.jpg` | 160 × 90 JPEG ([[Reference-Player-Layout]] §9a) | at most 64 MB, least recently written first |
 | Sync test log | path given by `--synclog` | text | test hook only |
 
 `prefs.json` (`System.Text.Json` web defaults: camelCase names; enums as numbers):
@@ -560,7 +619,11 @@ is given (several instances on one PC, for testing).
 | `volume` | number 0–200 | 100 | |
 | `displayName` | string or null | null | trimmed, ≤ 32 characters ([[Reference-People-and-Roles]]) |
 | `showSyncDetails` | bool or null | null | [§6](#6-sync-details-and-production-defaults-c-208) |
-| `boostAccepted` | bool | false | |
+| `boostAccepted` | bool | false | unused since 0.6.0 (boost is accepted per session) |
+| `showRemaining` | bool | false | 0.6.0: the time left of the seek bar shows the time remaining |
+| `hdr` | bool | true | 0.6.0: the HDR switch (`target-colorspace-hint` `auto` / `no`) |
+| `ownLinks` | `{ <screen id>: { <item id>: { url, name } } }` | `{}` | 0.6.0: your own link for a link item ([[Reference-Playlist-and-Media]] §4.4); at most 500 per screen, 200 screens (least recently changed go), removed with the item |
+| `ownLinksUsed` | `{ <screen id>: time }` | `{}` | for that eviction |
 | `resume` | `{ <file key>: { position, duration, updatedAt } }` | `{}` | position rounded to 0.1 s; ignored under 10 s; removed within 15 s of the end; at most 500 (oldest `updatedAt` go) (`LocalPrefs.cs:11-14,56-73`) ([[Reference-Playlist-and-Media]]) |
 | `subtitles` | `{ font, size, colour, outlineColour, outline, background, backgroundOpacity, position }` | [§1.6](#16-style) | |
 | `subtitleOffsets` | `{ <file key>: ms }` | `{}` | 0 is removed; no limit |

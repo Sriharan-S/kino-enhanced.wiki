@@ -149,6 +149,19 @@ The GIF picker opens as a card over the bottom of the panel: 8 px from the left,
 3. The GIF picker, collapsed until GIF is toggled on.
 4. A single-line `TextBox` (MaxLength 500), the **GIF** `ToggleButton`, and **Send** (accent style).
 
+**Windows 0.6.0 redesign** (owner 2026-12-13; `MainWindow.xaml` `ChatSection`, `ChatRow.cs`, `ChatGroups`, unit
+`PlayerRulesTests`), three rows: the list (item padding 4,0); the hidden-messages row and the reactions (flat 28 × 32
+buttons, font 16, transparent with Fluent's hover fill, no gaps, then More…); the input row: the `TextBox`, a **GIF**
+button (SemiBold, opens the picker, §5.2) and **Send** (accent). **Groups:** a message continues the previous one's group
+(no header) when both are from the same viewer, neither is a system notice, it came at most **5 minutes** later
+(`GroupGapMs`, was 2 min) and on the same local day. A group's first message has a 24 × 24 circle in the sender's colour
+(`ChatColors`, the pop-ups' and every client's palette, so names read the same everywhere; the initial in `#141218`,
+11 SemiBold), then the name (12 SemiBold, the role colour as before, else the primary text colour, so it reads in both
+themes) and `  HH:mm` (tertiary); text and GIFs sit in the column right of the circle, 8 top padding for a group's first
+row and 1 for the rest. A **system notice** is one small centred line: the text and `  · HH:mm` (12, tertiary), padding
+6. GIFs are drawn in a box of their own shape, at most 220 × 160, corner 8. Screen readers hear `Ana at 21:04: hello`
+(the time only on a group's first message) or the notice.
+
 ### 3.2 Input and send rules
 
 | Rule | Web | Windows |
@@ -277,6 +290,15 @@ Grid: 3 columns, 88 px rows, 4 px gap, scrolls, at least 120 px high. Each cell 
 | Network, timeout or JSON error | "Couldn't reach GIPHY. You can paste a GIF link into the message box instead." |
 
 Tiles are 80 × 60 `UniformToFill`, in a `GridView` at most 220 high. Clicking one closes the picker and sends it.
+
+**Windows 0.6.0** (owner 2026-12-13: "GIFs large enough to see"; `GifFlyout`, `MainWindow.Chat.cs`): the GIF button opens a
+windowed flyout over the chat and the video (`TopEdgeAlignedRight`): the search box (`Search GIFs`, focused), a status
+line (`Trending`, `Searching “q”…`, `GIFs for “q”`, `No GIFs found.`, and the two error texts above), the results, and
+`Powered by GIPHY` at the bottom. Tiles are **160 wide** (180 when the window is at least 1900 wide) and 0.75 × as high,
+corner 6, the GIF `Uniform` (its shape kept) on `ControlFillColorSecondary`, 6 apart; **two columns**, three when the
+window is at least 1500 wide; the picker is as tall as the room above the button less 72 (260–560). The previews are
+GIPHY's `fixed_width` (200 px wide; was `fixed_width_small`, 100 px). Each tile's name and tooltip is the GIF's title (else
+`GIF`). Clicking one sends it and closes the picker. Trending loads on the first opening (again when the width changes).
 
 ### 5.3 Allowed GIF hosts and pasted links
 

@@ -287,7 +287,7 @@ Three columns (`Auto`, `*`, `Auto`), column spacing 12, padding 6,0. The bar its
 
 | Column | Element | Details |
 |---|---|---|
-| 1 | `ElapsedText` | `hh:mm:ss`, Consolas 13, primary colour, name `Elapsed`. Updated on each libmpv position event (or every 500 ms for YouTube). |
+| 1 | `ElapsedButton` (`ElapsedText`) | `hh:mm:ss`, Consolas 13, primary colour. **Windows 0.6.0** (owner 2026-12-13): a flat button (no focus on click); a click switches to the time remaining, `−hh:mm:ss` with a real minus (U+2212; the length minus the position, rounded up, so it ends at `−00:00:00`; unknown length: elapsed), and back; kept in prefs (`ShowRemaining`). Name and tooltip `Time elapsed` / `Time remaining` (`. Click for the time remaining`) (`TimeText.Left`, `LeftName`, unit `PlayerRulesTests`). Updated on each libmpv position event (or every 500 ms for YouTube). |
 | 2 | `SeekSlider` + `ChapterTicks` | WinUI slider, 0 to max(1, duration), step 0.1, no thumb tooltip, `AllowFocusOnInteraction=False`, name `Seek`. A seek is sent only when a real press on it ends (`PointerCaptureLost` after `PointerPressed`), never from losing capture alone (`MainWindow.xaml.cs:442-448`). Disabled in a screen without `playback.seek` (`MainWindow.xaml.cs:247`). |
 | 3 | `TotalText` | `hh:mm:ss` of the duration, Consolas 13, secondary colour, name `Duration`. |
 
@@ -341,8 +341,10 @@ background and `--line` border; disabled at 45% opacity) (`styles.css:107-122`).
 | 3 | Forward 10 s | `Forward10` | `Forward 10 seconds`; `Forward 10 s (L)` | same | as Back | as Back |
 | 4 | Previous item | `Previous` | `Previous item`; `Previous item (P)` | same | In a screen, `playback.skip` and the current item is not first (`kino-enhanced-windows/src/Kino.App/MainWindow.Playlist.cs:294-297`). Disabled solo. | `playback.skip` and index > 0. |
 | 5 | Next item | `Next` | `Next item`; `Next item (N)` | same | `playback.skip`, current item found and not last. | `playback.skip`, index ≥ 0 and not last. |
-| 6 | Mute | `VolumeHigh`, `VolumeLow` or `VolumeMuted` | `Mute` / `Unmute`; `Mute (M)` / `Unmute (M)` | same | Always. Left margin 8. | Always. Left margin 8 (`.gap-left`). |
-| 7 | Volume slider | (none) | name `Volume` | label `Volume` | Always. | Always. |
+| 6 | Mute | `VolumeHigh`, `VolumeLow` or `VolumeMuted` (Windows 0.6.0: `VolumeHigh` in the caution colour `#F2C063` while boosted) | `Mute` / `Unmute`; `Mute (M)` / `Unmute (M)` | same | Always. Left margin 8. | Always. Left margin 8 (`.gap-left`). |
+| 7 | Volume slider | (none; Windows 0.6.0: boost marks, §7) | name `Volume`; tooltip `Volume: up to 100% is normal; 100–200% is boost` | label `Volume` | Always. | Always. |
+| 7a | Volume percentage (Windows 0.6.0) | text `85%`, 12, secondary; the caution colour and tooltip `Boost: above 100% can distort the sound` while boosted; hidden from screen readers (the slider has the value) | n/a | n/a | Always. | n/a |
+| 7b | Chapters (Windows 0.6.0) | `Chapters` (Fluent `bookmark_multiple`) | `Chapters` / `Chapters` | n/a | Shown only while the loaded item has chapters (not YouTube). Opens the chapters drop-up (§9a). | n/a |
 | 8 | Sync readout (web only) | text | n/a | title `Sync status: drift from the shared timeline and current speed` with details on, else `Sync status` | n/a | See section 14.3. Left margin 8. |
 
 The play icon and labels follow the screen's anchor in a screen (the local player may lag it) and the local player
@@ -354,9 +356,9 @@ the next press builds on its target, so quick presses add up (`kino-enhanced-win
 
 | # | Button | Icon | Windows name / tooltip | Web aria-label / title | Behaviour and condition |
 |---|---|---|---|---|---|
-| 1 | Audio track | `AudioTrack` | `Audio track` / `Audio track` | `Audio track` / `Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)` | Windows: opens the audio menu (section 9), always enabled. Web: always disabled for files and links. During a YouTube item the web replaces it with a `settings`-icon toggle, aria-label `YouTube's controls`, title `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-pressed`, class `on` (accent colour) while YouTube's controls are on (`ScreenView.tsx:955-974`). |
+| 1 | Audio track (Windows 0.6.0: **Audio**) | `AudioTrack`; Windows 0.6.0: `Audio`, five rounded 1 DIP bars (heights 3, 9, 15, 9, 3, Material Symbols' `graphic_eq` as Android's `audioTrack`), drawn in `tools/make-icons.mjs` `CUSTOM` in Fluent's regular style | `Audio track` / `Audio track`; Windows 0.6.0: `Audio` / `Audio: track, sync offset, boost` | `Audio track` / `Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)` | Windows: opens the audio menu (section 9; since 0.6.0 the Audio flyout), always enabled. Web: always disabled for files and links. During a YouTube item the web replaces it with a `settings`-icon toggle, aria-label `YouTube's controls`, title `YouTube's own controls on this device: its gear sets the quality (YouTube doesn't let other sites set it)`, `aria-pressed`, class `on` (accent colour) while YouTube's controls are on (`ScreenView.tsx:955-974`). |
 | 2 | Subtitles | `Subtitles` | `Subtitles` / `Subtitles: source, timing, look` | `Subtitles` / `Subtitles: source, timing, look`, or `Subtitles: not for this item` | Windows: flyout, always enabled. Web: toggles the subtitles panel; disabled with no item or a YouTube item; class `on` (accent colour, `.controls .btn.icon.on`) while subtitles show. Contents: [[Reference-Subtitles-View-and-Storage]]. |
-| 3 | Picture and sound | `PictureAndSound` | `Picture and sound` / `Picture and sound: zoom, aspect, fit, sync offset` | `Picture and sound` / `Picture and sound: zoom, aspect, fit and personal sync offset`, `aria-expanded` | Section 8. Web: class `on` (accent colour) when the offset is not 0 or the picture is not default, and the offset shows after the icon as ` +120` / ` -80`. |
+| 3 | Picture and sound (Windows 0.6.0: **Picture**) | `PictureAndSound`; Windows 0.6.0: `Picture` (Fluent `image`) | `Picture and sound` / `Picture and sound: zoom, aspect, fit, sync offset`; Windows 0.6.0: `Picture` / `Picture: zoom, aspect, fit, HDR` | `Picture and sound` / `Picture and sound: zoom, aspect, fit and personal sync offset`, `aria-expanded` | Section 8. Web: class `on` (accent colour) when the offset is not 0 or the picture is not default, and the offset shows after the icon as ` +120` / ` -80`. |
 | 4 | Fullscreen | `FullScreen` or `ExitFullScreen` | `Fullscreen` / `Fullscreen (F)`; in fullscreen `Exit fullscreen` / `Exit fullscreen (F or Esc)` (`MainWindow.Chrome.cs:408-410`) | always `Fullscreen` / `Fullscreen (F)`; only the icon changes (`ScreenView.tsx:997-999`) | Toggles fullscreen. |
 
 **Web, alone** (`SoloControls`, `SoloView.tsx:411-580`): the same seek row and buttons, sizes, icons, titles and
@@ -377,11 +379,13 @@ see section 10. What counts as unread: [[Reference-Chat-and-Notices]].
 
 | | Windows | Web |
 |---|---|---|
-| Slider | 100 wide, 0 to 200, default 100, thumb tooltip on, `AllowFocusOnInteraction=False` (`MainWindow.xaml:639-641`). | 96 px (64 px under 840 px, hidden under 600 px; mute stays), an M3 slider: 6 px track, played part `primary`, 4 × 20 handle; 0 to 1, step 0.05 (`ScreenView.tsx:934-946`). Shows 0 while muted. |
-| Boost | Above 100 needs a one-time yes. Dragging past 100 snaps back to 100 and opens `BoostFlyout` on the slider: title `Boost volume above 100%?` (BodyStrong), text `Going above 100% can distort the sound and, at high levels, damage your hearing or speakers. Turn your system volume down first.`, buttons `Allow up to 200%` (accent) and `Not now`, max width 300, spacing 10. Accept saves the choice and sets 120 (`MainWindow.xaml:642-654`, `MainWindow.Player.cs:136-162`). YouTube gets min(100, value). | None; maximum 100%. |
+| Slider | 100 wide, 0 to 200, default 100, thumb tooltip on, `AllowFocusOnInteraction=False` (`MainWindow.xaml:639-641`). **0.6.0** (owner 2026-12-13, `MainWindow.Volume.cs`, `VolumeRules`, unit `PlayerRulesTests`): 124 wide in `VolumeBox`, step 1; a `BoostMarks` canvas over it (no hit test): a 2 × 6 tick at 100% above the track and a 2 DIP line from 100% to 200% below the thumb, `#F2C063` (the bar is always dark), at the thumb positions of `SeekBar.XAt`; while above 100% the slider's value fill (`Foreground`) and the percentage beside it take that colour. | 96 px (64 px under 840 px, hidden under 600 px; mute stays), an M3 slider: 6 px track, played part `primary`, 4 × 20 handle; 0 to 1, step 0.05 (`ScreenView.tsx:934-946`). Shows 0 while muted. |
+| Boost | Up to 0.5.0: above 100 needed a one-time yes, saved for ever (`BoostAccepted` in prefs), so after one yes it never asked again (the owner's "crossing 100 gives no warning", 2026-12-13). **0.6.0:** a yes lasts **this session** only (until Kino closes; `BoostAccepted` is read but unused). Dragging past 100 snaps to 100 and opens `BoostFlyout` (placement Top) on the slider: title `Boost the volume above 100%?` (BodyStrong), text `Above 100% can distort the sound and, with headphones or earphones, harm your hearing or your speakers. Turn your system volume down first.` (`VolumeRules.Warning`), buttons `Boost anyway` and `Keep at 100%` (accent, the safe choice), max width 320, spacing 12. Boost anyway sets the value dragged to (5% grid, 105–200). Kino starts at min(saved, 100) (`VolumeRules.AtStart`). YouTube gets min(100, value). | None; maximum 100%. |
 | Mute | A separate flag; the slider keeps its value. | `video.muted`. Dragging to 0 mutes; dragging above 0 unmutes. |
-| Icon | `VolumeMuted` if muted or value ≤ 0; `VolumeLow` below 50; else `VolumeHigh` (`MainWindow.Chrome.cs:197-204`). | `volumeMuted` if muted or 0; `volumeLow` below 0.5; else `volumeHigh`. |
-| ↑ / ↓ | ±5, top 100 (200 once boost is accepted), bottom 0. Does not change mute (`MainWindow.Chrome.cs:545-548`). | ±0.05, 0 to 1. ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:395-402`). |
+| Icon | `VolumeMuted` if muted or value ≤ 0; `VolumeLow` below 50; else `VolumeHigh` (`MainWindow.Chrome.cs:197-204`); 0.6.0: above 100 `VolumeHigh` in `#F2C063` (`VolumeRules.Icon` = `VolumeBoost`). | `volumeMuted` if muted or 0; `volumeLow` below 0.5; else `volumeHigh`. |
+| ↑ / ↓ | ±5, top 100 (200 once boost is accepted), bottom 0. Does not change mute (`MainWindow.Chrome.cs:545-548`). 0.6.0: `VolumeRules.Nudge`: 5% steps snapped to the 5% grid, stopping at 100 unless boost was accepted this session (no warning: it would open away from the pointer), never at a stop moving. |
+| Wheel (Windows 0.6.0) | The mouse wheel over the video (the native window's `WM_MOUSEWHEEL`, `VideoHost.Wheel`; YouTube: `VideoArea.PointerWheelChanged`) = ↑/↓ per notch (120 units; touchpad fractions add up, `VolumeRules.WheelSteps`), on the video page with no dialog. | none |
+| Indicator (Windows 0.6.0) | After any volume or mute change: `VolumePopup` top left over the video (§14.1), `Volume 85%`, `Volume 150% (boost)` or `Muted` (`VolumeRules.Indicator`), with ` · drag the slider past 100% for boost` when ↑ or the wheel hits the stop; white SemiBold 16 on `#B0202020`, corner 8, padding 14,8; no hit test; 1500 ms, restarted by each change. | none | ±0.05, 0 to 1. ↑ unmutes; ↓ to 0 mutes (`ScreenView.tsx:395-402`). |
 | Saved | Volume in local prefs; mute not saved. | Volume saved; mute not saved. |
 
 ---
@@ -411,6 +415,16 @@ the button less 48 (at least 200) (`FitFlyout`, `MainWindow.Player.cs`). Stack, 
 8. Button `Reset to defaults`: clears this file's override and resets the defaults.
 
 The personal offset is part of the per-file view settings on Windows.
+
+**Windows 0.6.0: Picture** (owner 2026-12-13): the flyout is **Picture** (title `Picture`), picture items only: `Only on
+this PC`, then the video's format (`DynamicRangeText`, 13: `Format: HDR10`, `Format: HLG`, `Format: Dolby Vision` or
+`Format: SDR`; hidden before a picture and for YouTube), the **HDR** switch (`HdrSwitch`, header `HDR`, `On` / `Off
+(tone-mapped to SDR)`, tooltip `Off shows an HDR video in SDR on this HDR display. Kept for every video.`; shown only
+for an HDR video on a display in HDR mode, `Hdr.ShowSwitch`), a line why (`Shown in HDR on this display.`, `Shown in
+SDR (tone-mapped).`, or `Shown in SDR: this display isn't in HDR mode (Windows Settings, Display, Use HDR).`), then zoom,
+pan, aspect and fit as above, `Show sync details over the video`, `Remember for this file only` and `Reset to
+defaults`. The personal sync offset moved to **Audio** (§9): it is about the sound reaching you (Bluetooth headphones);
+it is still kept with the per-file view settings. HDR behaviour: [[Reference-Subtitles-View-and-Storage]].
 
 ### Web popover (`ScreenView.tsx:1014-1086`, `:1159-1236`)
 
@@ -464,7 +478,36 @@ rebuilt each time it opens.
   `No audio track`.
 - YouTube item: one toggle item `Show YouTube's controls (quality, captions)`. On, the YouTube view takes the mouse.
 
+**Windows 0.6.0: the Audio flyout** (owner 2026-12-13; `AudioFlyout`, `MainWindow.Chrome.cs` `OnAudioFlyoutOpening`): a
+windowed `Flyout` (`TopEdgeAlignedRight`, content scroll capped as Picture's), width 300, spacing 10: title `Audio` (16),
+`Only on this PC`, `RadioButtons` header `Track` with the same labels as before (disabled with one track; `No audio
+track.` under it with none); for a YouTube item instead a switch `YouTube's own controls (quality, captions)` and
+`YouTube picks the sound track itself. Its own controls set the quality and captions.`; the **personal sync offset**
+NumberBox (as it was in Picture and sound, enabled in a screen) with a line `Plays you a little later (+) or earlier
+(−) than the others, e.g. +200 for Bluetooth headphones.`; then `Volume boost` and what it means (`The volume goes past
+100% up to 200% for quiet videos. Kino asks first, once each time it starts: …`, or, after a yes, `Boost is on for this
+session…`).
+
 **Web:** no menu. See the Audio track row in section 6.
+
+### 9a. Chapters drop-up (Windows 0.6.0)
+
+Owner request 2026-12-13 (`MainWindow.Chapters.cs`, `ChapterList`, `ChapterThumbs`, `MpvThumbnails`, unit
+`OwnLinksAndChaptersTests`). The Chapters button (§6, left group) opens `ChaptersFlyout` (`TopEdgeAlignedLeft`, windowed),
+340 wide: title `Chapters (n)` (or `Chapters (n) · you can't seek in this screen`, then rows aren't clickable), and a list
+(at most 460 high, less above a low button) of every chapter in time order: a 128 × 72 picture (placeholder
+`ControlFillColorSecondaryBrush` until it's there), the start `hh:mm:ss` (Consolas 12, secondary) and the name (wrapped,
+2 lines; an untitled one is `Chapter n`; the playing one SemiBold and selected). A click seeks there as the seek bar does
+(alone: here; in a screen: `seek` with `playback.seek`). Screen readers hear `Chapter 3, Name, 00:04:12`.
+
+**Pictures:** a second libmpv with no window (`vo=null`, `audio=no`, `sid=no`, `hwdec=no`, 2 decoder threads, loop filter
+skipped, `vf=scale=w=160:h=90:force_original_aspect_ratio=decrease`, 8 MiB demuxer cache, no scripts or config), paused;
+for each chapter a seek to `start + min(3 s, half the gap to the next chapter)` (before the end; exact for files, to the
+nearest keyframe for links) and `screenshot-to-file … video` as JPEG 80. Checked offscreen with libmpv 0.42: 10–40 ms
+each for a local 720p file. A file on this PC starts 5 s after it loads; a link only when the drop-up first opens.
+Pictures are cached in `%LOCALAPPDATA%\Kino\cache\chapters` named by a hash of the file's key, the index and the time
+(the path never appears), at most 64 MB (oldest first); a new item cancels the job and closes the hidden player; only
+paths are kept in memory, and the list's images go when it closes. Never on the UI thread, never through the main player.
 
 ---
 
@@ -545,13 +588,13 @@ them back and keeps them.
 
 | Rule | Windows | Web |
 |---|---|---|
-| Delay | 3000 ms without input (`HideControlsAfterMs`, `MainWindow.Chrome.cs:29`). | 3000 ms (`HIDE_CONTROLS_MS`, `ScreenView.tsx:64`). |
-| How it is checked | A 200 ms timer reads the cursor position; any movement counts as input (`MainWindow.Chrome.cs:488-508`). A failed cursor read (locked or disconnected desktop) counts as no movement. | A timer set by each input; when it fires and the bars must stay, it checks again every 1000 ms (`ScreenView.tsx:332-347`). |
+| Delay | 3000 ms without input (`HideControlsAfterMs`, `MainWindow.Chrome.cs:29`); 0.6.0: `FullscreenBars.HideAfterMs`. | 3000 ms (`HIDE_CONTROLS_MS`, `ScreenView.tsx:64`). |
+| How it is checked | A 200 ms timer reads the cursor position; any movement counts as input (`MainWindow.Chrome.cs:488-508`). A failed cursor read (locked or disconnected desktop) counts as no movement. **0.6.0** (owner 2026-12-13, `Kino.Core.Ui.FullscreenBars`, unit `PlayerRulesTests`): movement over the picture no longer counts; only the pointer in a **hot zone** does: the band at the top of the video as tall as the top bar, or at the bottom as tall as the bottom bar (the heights last measured while shown; `FullscreenBars.InHotZone`). In a hot zone both bars show and stay; they hide 3 s after the pointer leaves the zones (or after the last key, click, flyout or dialog change). | A timer set by each input; when it fires and the bars must stay, it checks again every 1000 ms (`ScreenView.tsx:332-347`). |
 | Hide only if | Fullscreen, controls shown, 3 s since the last input, playing, no flyout open (Picture and sound, Subtitles, Audio, Boost, the emoji picker), the video page is shown with no dialog over it, and the pointer is not over either bar. | Fullscreen on the stage, playing, the pointer's last position was not on `.topbar` or `.controls`, and neither the Picture and sound popover (`.offset-pop`) nor the Subtitles panel (`.subs-pop`) is open (`ScreenView.tsx:342`). |
 | Fade out | Opacity to 0 over 200 ms, Fluent accelerate (since 0.5.0; at once with Windows animations off); then the popups close. | `opacity: 0; pointer-events: none`, 200 ms ease (100 ms with reduced motion). |
 | Fade in | Opacity to 1 over 150 ms, Fluent decelerate (since 0.5.0; at once with animations off). | 200 ms ease (100 ms with reduced motion). |
-| Pointer | Hidden over the video window while the bars are hidden (`VideoHost.CursorHidden`, takes effect immediately) (`VideoHost.cs:77-86`). | `cursor: none !important` on the stage and every descendant while idle (`styles.css:571-574`). |
-| Brought back by | Any cursor movement, a click on the video, any key that is not typed into a text field, a flyout opening or closing (`MainWindow.Chrome.cs:442-457`, `:536`), and the screen pausing: the 200 ms timer shows the hidden bars whenever nothing is playing on the video page, so they come back and stay while paused (`MainWindow.Chrome.cs:492-497`). | `pointermove` or `pointerdown` on the stage, any key outside text entry, entering or leaving fullscreen, and the screen pausing (anyone pauses, or the item ends) (`ScreenView.tsx:348-368`, `:379`). |
+| Pointer | Hidden over the video window while the bars are hidden (`VideoHost.CursorHidden`, takes effect immediately) (`VideoHost.cs:77-86`). 0.6.0: on its own: hidden after 3 s without moving while playing (not in a hot zone, no flyout or dialog), shown again by any movement, bars or not. | `cursor: none !important` on the stage and every descendant while idle (`styles.css:571-574`). |
+| Brought back by | Any cursor movement (0.6.0: only into a hot zone), a click on the video, any key that is not typed into a text field, a flyout opening or closing (`MainWindow.Chrome.cs:442-457`, `:536`), and the screen pausing: the 200 ms timer shows the hidden bars whenever nothing is playing on the video page, so they come back and stay while paused (`MainWindow.Chrome.cs:492-497`). | `pointermove` or `pointerdown` on the stage, any key outside text entry, entering or leaving fullscreen, and the screen pausing (anyone pauses, or the item ends) (`ScreenView.tsx:348-368`, `:379`). |
 | Alone | Same rules, with playing = the local player not paused. | Same rules, with playing = the `<video>` not paused; its `pause` event (paused or ended) brings the bars back (`SoloView.tsx:186-217`). |
 | A tap while hidden | Only brings the bars back (since 0.5.0, owner 2026-12-12, C-12.14; before, it was also a click that played or paused). | Only brings the bars back; it does not play or pause (since 2026-12-12 no single click or tap does, §12). |
 | Seek preview | Closed when the bars hide. | Part of the bar; hidden with it. |
@@ -637,7 +680,8 @@ fullscreen bar while it shows, and 0 otherwise.
 
 | Overlay | Windows placement | Web placement | Content page |
 |---|---|---|---|
-| Sync overlay / readout | Top left: x 16, y 16 + top inset. | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
+| Sync overlay / readout | Top left: x 16, y 16 + top inset. |
+| Volume indicator (Windows 0.6.0) | Top left: x 16, y 16 + top inset, below the sync overlay (its height + 8) when that shows (`LayoutVolumePopup`); §7. | none | this page | No overlay; a text readout in the bottom bar after the volume slider. | [[Reference-Sync]] |
 | Hold ("waiting for") and ready-check notice | Top centre: x = max(16, width/2 − 170), y 24 + top inset. | Top centre `.banner`, top 12 px; the ready check moves to top 60 px while a hold banner shows. Pushed down 56 px while fullscreen bars show. | [[Reference-Chat-and-Notices]] |
 | Drop hint | Top centre: x = max(16, (width − hint width)/2), y 24 + top inset. | Full-area overlay `.overlay.drop`. | [[Reference-Playlist-and-Media]] |
 | Toasts | Bottom centre; when chat pop-ups would overlap them, left of the pop-ups (8 apart), or lifted above them when there is no room left of them (`ChatPops.ToastPlacement`, 0.4.1). | Bottom right, in `.corner-stack`, above the chat pop-ups (one grid, never overlapping). | [[Reference-Chat-and-Notices]] |
@@ -864,7 +908,7 @@ z-index 50; `.dialog` max width 440, padding 22) over the whole page (`styles.cs
 |---|---|---|
 | Version | `VersionText` in the home page's About card: `Kino for Windows, version {version}`, or `… · {new} available` (since 0.5.0; `MainWindow.Updates.cs`). Under it a **Check for updates** button with a progress ring and a status line (polite live region): `Checking…`, `You're up to date ({version}).`, `Kino {new} is available.` (and the update dialog), or `Couldn't check for updates: Kino couldn't reach GitHub. Check your connection and try again.` | In About. |
 | About | The home page's About card (0.5.0) has the version, updates, licence, GitHub links, kino.sriharan.me and credits; its `Privacy and more about Kino…` link opens the 0.4.0 dialog `About Kino` (C-20.7) ([[Reference-Subtitles-View-and-Storage]] §9.1, `MainWindow.About.cs`). | Lobby footer link `About` (`kino-enhanced-web/src/ui/Lobby.tsx:288-290`) opens dialog `About Kino` (`kino-enhanced-web/src/ui/About.tsx:7-72`): version and commit link with build date; licence (GNU GPL 3 or later), source and docs links, `What's new`; sections `Stays on this device`, `Shared with the theatre and your screen`, `Credits`; button `Close`. Not reachable from the player screen. |
-| Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
+| Update check | Once per launch, 5 s after start, if the setting `CheckForUpdates` is on (default on); 0.6.0: the automatic pop-up only on the home page with nothing playing ([[Reference-Lobby-and-Screens]]). | Polls `/version.json` every 10 min (`kino-enhanced-web/src/core/version.ts:11`). |
 | Notice | `UpdateBar` InfoBar under the home page's header (0.5.0; before, the lobby's right column): title `Kino {new} is available`, message `You have {current}.`, action `Download` (opens the release page), closable (`MainWindow.xaml:364-369`). Only in the lobby, not on the player screen. | `.update-bar` fixed at the top centre of the page (top 12, z-index 60), also over the player: `A new version of Kino is out.`, `Reload` (primary; leaves the screen and reloads, and the address rejoins it), `Later` (`kino-enhanced-web/src/ui/App.tsx:334-350`, `styles.css:1233-1244`). Not inside the fullscreen stage, so not visible in fullscreen. |
 
 ---

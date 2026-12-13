@@ -205,6 +205,10 @@ The host provides:
 - **Show devices** (on by default).
 - **Buffering policy**: Keep playing (default) or Wait for everyone.
 - **Auto-advance** playlist (on by default).
+- **Show what's playing in the lobby** (public screens only; off by default).
+- **YouTube quality** (theatre feature `youtube.quality`, 2026-12-13): the highest picture height for YouTube items on
+  clients that play YouTube themselves ([§15.6](#156-youtube-on-native-clients)): 144, 240, 360, 480, 720, **1080**
+  (default), 1440, 2160 or 4320 lines, or Auto. Each viewer may choose otherwise for themselves.
 
 ### 6.4 Joining and leaving
 - **Join** checks, in order (the first failure is the answer, and the connection is closed):
@@ -278,6 +282,7 @@ Permissions work like Discord: **roles** are named bundles of permissions, and *
 | `playlist.remove` | Remove playlist items |
 | `playlist.reorder` | Change playlist order |
 | `subtitles.share` | Share subtitles with the screen |
+| `tracks.control` | Choose the audio and subtitle tracks for everyone, and lock which ones viewers may pick ([§13.8](#138-tracks-for-everyone)) |
 | `screen.ready_check` | Start a ready check |
 | `screen.settings` | Edit screen settings ([§6.3](#63-screen-settings-host--screensettings)) |
 | `screen.invite` | View and regenerate the screen code/link |
@@ -304,6 +309,9 @@ Permissions work like Discord: **roles** are named bundles of permissions, and *
 | **Host** | Top (fixed) | Everything. Cannot be edited or removed. |
 | **Co-host** | High | Everything except `roles.manage` on Host/Co-host and ownership actions |
 | **Viewer** (default) | Bottom | `chat.send`, `chat.gif`, `chat.react` |
+
+A permission added later (such as `tracks.control`, 2026-12-13) belongs to the Co-host role at once, also in screens
+created before it existed; the Viewer role and custom roles get it only when someone grants it.
 
 ### 8.4 Resolution order
 For viewer *V* and permission *P*:
@@ -433,7 +441,10 @@ Only **file name** (without the path) and **duration** are shared. **Full paths 
 ### 13.6 External items
 - Only the host or `playlist.add_external` can add them. They are distributed to every viewer automatically.
 - **URL items:** all viewers stream directly from the URL. The theatre only passes the link along and never proxies the media.
-- **YouTube items:** played through the official YouTube IFrame Player API (in a WebView on native clients). See [§14.13](#1413-youtube-rules).
+- **YouTube items:** on the web, played through the official YouTube IFrame Player API ([§14.13](#1413-youtube-rules)).
+  Native clients that can (Windows, then Android; owner decision 2026-12-13) play them in their own player through
+  yt-dlp, with captions as subtitle tracks, YouTube's audio languages as audio tracks and the screen's YouTube quality;
+  the IFrame player (in a WebView) stays as their fallback. See [§15.6](#156-youtube-on-native-clients).
 
 ### 13.7 Resume position
 Each client remembers the last position of each local file and URL, locally. Watching alone, it resumes there; inside a
@@ -444,6 +455,87 @@ screen it is only ever an offer to someone who may seek (below), never applied b
 - Inside a screen it is never applied by itself: the shared timeline decides. When an item starts that you watched
   before and you may seek, Kino offers **Resume from m:ss** while the item is still near its start (web; Windows uses
   it when watching alone).
+
+### 13.8 Tracks for everyone
+Theatre feature `tracks.control`, permission `tracks.control` (owner decision 2026-12-13: the host "can set default
+track for others, also change if they set"). Works for every item kind: local files, links and YouTube.
+
+**What can be set.** Per playlist item, separately for **audio** and for **subtitles**, anyone with `tracks.control`
+(the host, the acting host and co-hosts by default) can set:
+- a **default** track: everyone switches to it **now**, whatever they had picked themselves. Afterwards each viewer may
+  switch again (within the lock, if there is one);
+- optionally an **allowed** set (a lock): viewers may then only pick from it. Without one, any track is allowed.
+
+Subtitles may also use **Off**, as the default and as an allowed choice. Each part may be set alone: a lock without a
+default leaves everyone on their track if it is allowed and moves the others to the first allowed track their copy has.
+Clearing a part frees everyone again (each keeps the track they have). Holders of `tracks.control` are not held by a
+lock on their own device (they could change it anyway); their panels say "Locked for viewers".
+
+**Tracks are described, not just numbered.** Viewers' copies of a local file can differ (another release, other
+tracks, another order), so a chosen track is sent as the setter's player sees it: `{ index, lang?, title?, codec?,
+channels?, forced? }`. `index` is 1-based within its kind (the first audio track is 1, the first subtitle track is 1)
+in the setter's copy; `lang` is the track's language tag (`en`, `jpn`, `pt-BR`); `channels` only for audio, `forced`
+only for subtitles. Only tracks that come with the video can be chosen: those inside the file, or delivered with the
+link or by YouTube. A subtitle file someone added, and a shared subtitle file ([§17.2](#172-sharing)), can't.
+
+**Revisions.** Each part carries `rev`, which the theatre raises with every change (one counter per screen, so it
+never repeats, even after a part is cleared and set again), and `by`, the setter's name. Sending the same choice
+again also raises it: that is how a host puts everyone back on the default.
+
+**Applying it (every client).**
+1. When an item loads, a part with a default selects that default's match instead of the client's automatic choice,
+   and the client remembers that `rev` as applied for this item. A viewer's own pick for the item, made earlier in the
+   session under the same `rev`, is kept if it is allowed.
+2. When a part arrives (in `playlist` or `item`) with a `rev` higher than the one applied for the loaded item, its
+   default is applied **at once**, replacing the viewer's own pick, with a notice: "{by} chose the audio track for
+   everyone: {label}" or "{by} chose the subtitles for everyone: {label or Off}". With a lock and no default: the
+   viewer's track stays if it is allowed, else the first allowed one their copy has is chosen ("{by} limited the audio
+   tracks; switched to {label}").
+3. With a lock, the track lists show only the allowed tracks (the others disabled, "Locked by {by}"); Off only if it
+   is allowed. A subtitle lock also rules out the viewer's own files and shared files.
+4. A change for an item that isn't loaded is applied when it loads. A part that becomes `null` frees the viewer
+   (they keep their current track).
+5. Everyone shows what is set: in the Audio and Subtitles panels, "For everyone: {label} (chosen by {by})" and, with a
+   lock, "Viewers may choose: {labels}".
+
+**Matching.** For a described track R and this device's tracks of that kind (only those that come with the video):
+1. Off matches Off.
+2. Languages are compared by their primary subtag in lower case, with three-letter ISO 639-2 codes turned into the
+   two-letter ISO 639-1 code where one exists (`eng` → `en`, `jpn` → `ja`, `ger` and `deu` → `de`, `fre` and `fra` →
+   `fr`, `chi` and `zho` → `zh`, …); `und`, `mul`, `zxx` and no tag mean "no language".
+3. Candidates: if R has a language, the tracks with that language, or if there are none, the tracks with no language
+   whose title equals R's. If R has no language but a title, the tracks with an equal title (case and runs of
+   whitespace ignored). If R has neither, the track with R's index.
+4. The best candidate wins: title equal +4, codec equal (case ignored) +2, channels equal +2, forced equal +1, the
+   full language tag equal +1, index equal +1. On a tie, the lowest index.
+5. No candidate is **no match**: the client keeps its automatic choice and says "Your copy doesn't have the audio
+   track chosen for everyone ({label}), so Kino kept its own choice." (subtitles: "the subtitles chosen for
+   everyone").
+6. The allowed set on a device is every allowed entry's match, plus Off if allowed. If no entry matches anything and
+   Off isn't allowed, the lock doesn't apply on that device: "None of the audio tracks allowed for everyone are in
+   your copy, so you can pick any."
+
+A track's **label** is `title · LANG · codec · {n} ch` (empty parts left out; "Forced" added for forced subtitles), or
+`Track {index}` when it has none of them.
+
+**Setting it.** Holders of `tracks.control` find a **For everyone** part in the Audio and Subtitles panels: `Default
+for everyone` (No default, each track, and Off for subtitles), `Viewers may choose` (Any track, or Only these: a check
+box per track and Off), and `Apply to everyone`, which sends both and also switches their own player; `Let everyone
+choose` clears the part. Only offered where the client knows the item's tracks.
+
+**The web.** Browsers can't switch a file's audio track (only Safari can, and Kino's web player doesn't use it), so the
+web shows the audio part as information: "For everyone: {label} (chosen by {by}). This browser plays the file's default
+audio." The subtitle part applies on the web wherever it lists the file's text tracks ([§17.3](#173-viewer-choice)).
+A web host can set a part only where the web knows the tracks: those it reads from a file's or link's header (MP4,
+MOV, MKV, WebM). For YouTube items the web knows no tracks, so it offers nothing there and shows any part as
+information. The YouTube embed (web, or a native client's fallback) can't switch YouTube's audio or captions for Kino:
+it shows the parts as information too.
+
+**Theatre.** The client message `item.tracks` (protocol README; [§19.3](#193-message-types)) needs `tracks.control`.
+The theatre validates and bounds every field, stores the parts with the playlist item, raises `rev`, sends the
+playlist (and the current item, if it is this one) to everyone, and posts "{name} changed the audio track for
+{item}" (or "the subtitles", or "the audio track and subtitles"). Joiners get the parts with the playlist in the
+snapshot. At most 10 changes a minute per viewer. Removing the item removes its parts.
 
 ---
 
@@ -599,11 +691,15 @@ Clients report buffering only on state changes, never periodically.
 - A viewer whose copy is **longer** is moved to the next item when the anchor changes.
 
 ### 14.13 YouTube rules
+These rules are for YouTube's IFrame player: the web's, and a native client's fallback. A YouTube item a native client
+plays itself ([§15.6](#156-youtube-on-native-clients)) syncs like a link (the normal zones, rate correction, no ads);
+only the end-of-item rule below applies to it as well, because others in the screen may be on the IFrame player.
+
 The IFrame API supports play, pause and seek, but only coarse playback rates (0.25 steps), and ads can interrupt.
 - Rate correction is **disabled** for YouTube items. The dead zone is 0.5 s, and anything beyond 1.5 s gets a hard seek *(tunable)*. Since speed can't close a smaller gap, a drift over 0.5 s (the median, as for rate correction) that lasts 6 s gets one hard seek (`stuckSeekMs`); the timer restarts after any seek or settings change.
 - An ad playing is treated as buffering.
 - **End of item:** the screen **waits for everyone to finish** before advancing. The host can **skip ahead** anyway.
-- **Quality:** YouTube no longer lets embedded players set the quality (the IFrame API's quality calls do nothing). YouTube picks it from the player's size and the connection, so fullscreen usually gets a higher one. Each viewer can bring back **YouTube's own controls** on their device (web: the gear button on the bar during YouTube items; Windows: the audio track menu); its gear menu then sets the quality and captions. Kino keeps that player on the shared timeline either way.
+- **Quality:** YouTube no longer lets embedded players set the quality (the IFrame API's quality calls do nothing), so the screen's YouTube quality ([§6.3](#63-screen-settings-host--screensettings)) can't apply to the IFrame player. YouTube picks it from the player's size and the connection, so fullscreen usually gets a higher one. Each viewer can bring back **YouTube's own controls** on their device (web: the gear button on the bar during YouTube items; a native client: the Audio panel, only while the item plays in the IFrame player); its gear menu then sets the quality and captions. Kino keeps that player on the shared timeline either way.
 
 ### 14.14 Ready check
 - The host, or anyone with `screen.ready_check`, sends *"Ready?"*.
@@ -712,6 +808,56 @@ shortcut obeys the same permission as its button.
   until dismissed. Chrome and Edge open MKV themselves; remuxing for other browsers and decoding AC-3/DTS in the page
   are still to come.
 
+### 15.6 YouTube on native clients
+Owner decision 2026-12-13. The screen's quality setting is theatre feature `youtube.quality`.
+
+**Native playback.** Clients that can (Windows first, then Android) play YouTube items in their own libmpv player
+through **yt-dlp**, like a link: Kino's controls, picture settings, chapters, volume boost and the normal sync zones with
+rate correction (not the IFrame rules of [§14.13](#1413-youtube-rules)); no ads. yt-dlp ships with the app, and
+because YouTube changes often the client keeps its own copy current (checked at most once a day; a failed update keeps
+the copy it has). The theatre's end-of-item rule for YouTube (wait for everyone) is unchanged. The web keeps the
+IFrame player. Viewers don't need to agree: one may play natively, another in the IFrame player, and both follow the
+same timeline.
+
+**Fallback.** A native client plays an item in the IFrame player (in a WebView, as before) when yt-dlp is missing or
+won't start, when it can't open the video (an error, a sign-in, age or region wall, members-only, DRM, a live stream it
+can't play), or when the stream fails or shows no picture within 20 s of loading. One failure after playback has
+started (a dropped stream) is first retried natively at the shared position. The item then stays in the IFrame player
+for the rest of the session, with a notice "Playing this video in YouTube's own player: Kino couldn't open it directly
+({reason})." The reason goes to the log and the diagnostics.
+
+**Captions are subtitle tracks.** A natively played item lists the video's captions in the Subtitles panel like a
+file's tracks: the uploader's captions, then YouTube's automatic captions in the video's own language, titled
+`{language} (auto-generated)`; YouTube's machine translations are not listed. Each is described for
+[§13.8](#138-tracks-for-everyone) by YouTube's language code and name. A caption track is fetched when it is chosen.
+Without a choice (or a default for everyone) captions are off. The viewer's own subtitle files, shared subtitles,
+timing and style work as for files.
+
+**Audio languages are audio tracks.** A video with several audio languages (YouTube's dubbed tracks) lists them in the
+Audio panel, described by YouTube's language code and name (for example `English (United States) original`). Without
+a choice, the client plays the one YouTube marks as original, else the first. Switching keeps the position.
+
+**Audio panel.** While an item plays natively, the Audio panel lists its audio tracks like a file's, and the switch
+"YouTube's own controls (quality, captions)" is gone; it is there only while an item plays in the IFrame player.
+
+**Quality.** The screen setting `youtubeQuality` ([§6.3](#63-screen-settings-host--screensettings)) is the highest
+picture height for YouTube items: 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 or `auto`; default 1080. Whoever may
+change screen settings sets it, and it reaches everyone with the screen settings.
+- A native client plays the best video stream at most that tall, with the best audio (yt-dlp format
+  `bv*[height<=H]+ba/b[height<=H]/wv*+ba/w`): if the video has nothing that small, its smallest. `auto` puts no screen
+  limit on it: the client uses the height of the display its window is on, rounded up to the next step.
+- **Each viewer may choose otherwise**, higher or lower, for themselves: a `Quality` choice in the Picture panel
+  during YouTube items with `Screen default ({n}p)`, `Auto (this device decides)` and every height the video has,
+  highest first (`2160p (4K)`, `1440p`, `1080p`, …, `4320p (8K)`). The panel and the player bar's tooltip say what is
+  playing: "Quality: 1080p (screen default)", "Quality: 720p (your choice)", "Quality: 720p (the highest this video
+  has)". The choice is kept on the device for every screen and video until the viewer picks `Screen default` again.
+- A change (the screen's or one's own) applies at once: the client reloads the stream at the shared position and the
+  sync engine catches up.
+- The web can't set the quality (the IFrame API's quality calls no longer work): YouTube chooses, and the viewer can
+  use YouTube's own controls. The web's settings dialog still offers the screen setting, noting "For Kino on Windows and
+  Android. In browsers, YouTube chooses the quality."
+- With a theatre that doesn't list `youtube.quality`, native clients use 1080 and the viewer's own choice.
+
 ---
 
 ## 16. Viewer Customisation (Local Only)
@@ -727,6 +873,7 @@ All of these are stored **on the device only** and **never sent to the theatre**
 | Volume boost | 100–200%. A one-time disclaimer about distortion and hearing safety is shown before going above 100%. |
 | Personal sync offset | ±2000 ms ([§14.15](#1415-personal-sync-offset)) |
 | Subtitle offset & style | See [§17.4](#174-local-subtitle-settings) |
+| YouTube quality (own choice) | Screen default, Auto, or a height the video has ([§15.6](#156-youtube-on-native-clients)) |
 | Resume positions | See [§13.7](#137-resume-position) |
 
 Defaults are saved globally on the device, with optional per-file overrides.
@@ -747,7 +894,9 @@ while paused.
 ### 17.1 Sources
 - **External files:** SRT, WebVTT, ASS/SSA at minimum.
 - **Embedded tracks:** inside the media file, e.g. MKV.
-- Subtitles can be used on **local and URL** items. **YouTube is not supported.**
+- Subtitles can be used on **local and URL** items, and on **YouTube** items a native client plays itself, where
+  YouTube's captions are tracks too ([§15.6](#156-youtube-on-native-clients)). YouTube's IFrame player (the web, and
+  the native fallback) has no Kino subtitles.
 - Subtitles belong to a **video (playlist item)**, never to the playlist as a whole.
 
 ### 17.2 Sharing
@@ -756,7 +905,7 @@ while paused.
 - Other viewers see *"{name} shared subtitles: {file} (for {item})"*.
 
 ### 17.3 Viewer choice
-Each viewer picks, for each item: **shared subtitles** (any of the shared ones), **their own** file, an **embedded** track, or **off**. The choice is local.
+Each viewer picks, for each item: **shared subtitles** (any of the shared ones), **their own** file, an **embedded** track, or **off**. The choice is local. A default chosen for everyone, and a lock, come first ([§13.8](#138-tracks-for-everyone)).
 
 ### 17.4 Local subtitle settings
 Timing offset (±10 s in 100 ms steps, per subtitle file), font, size, colour, outline colour and width, background box and opacity, vertical position. These are local only.
@@ -812,8 +961,8 @@ who may send it and its effects; each has a canonical example in `protocol/examp
 
 | Direction | Types |
 |---|---|
-| Client → Theatre | Session: `hello`, `ping`, `rtt`, `status` (and its older form `buffering`), `name.set`, `leave`. Playback: `play`, `pause`, `seek`, `load`, `skip`, `hold.release`, `item.ended`, `item.duration`, `reanchor` (ignored since 2026-12-01). Playlist: `playlist.add`, `playlist.remove`, `playlist.move`, `playlist.play`. Ready check: `ready.start`, `ready.answer`. Chat: `chat.send`, `chat.gif`, `react`. Subtitles: `subs.unshare` (sharing a file is HTTP, `POST /screens/<code>/subs`). Roles and moderation: `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `viewer.overrides`, `viewer.mute`, `viewer.kick`, `viewer.ban`. Host and settings: `cohosts.set`, `host.transfer`, `screen.close`, `settings.update`, `code.regenerate`. |
-| Theatre → Client | `welcome` (the snapshot), `pong`, `anchor`, `item`, `playlist`, `viewers` (with roles, co-host rank, acting host, mute, overrides, effective permissions, connection and sync status), `roles`, `cohosts`, `screen` (settings and, for `screen.invite` holders, the current code), `chat` (text, GIF and system messages: system messages are `chat` with `kind: "system"`), `react`, `subs`, `ready`, `hold`, `error` (`kicked`, `banned`, `closed` and refused joins are followed by a close) |
+| Client → Theatre | Session: `hello`, `ping`, `rtt`, `status` (and its older form `buffering`), `name.set`, `leave`. Playback: `play`, `pause`, `seek`, `load`, `skip`, `hold.release`, `item.ended`, `item.duration`, `reanchor` (ignored since 2026-12-01). Playlist: `playlist.add`, `playlist.remove`, `playlist.move`, `playlist.play`, `item.tracks` (tracks for everyone, feature `tracks.control`, [§13.8](#138-tracks-for-everyone)). Ready check: `ready.start`, `ready.answer`. Chat: `chat.send`, `chat.gif`, `react`. Subtitles: `subs.unshare` (sharing a file is HTTP, `POST /screens/<code>/subs`). Roles and moderation: `roles.create`, `roles.update`, `roles.delete`, `roles.assign`, `viewer.overrides`, `viewer.mute`, `viewer.kick`, `viewer.ban`. Host and settings: `cohosts.set`, `host.transfer`, `screen.close`, `settings.update`, `code.regenerate`. |
+| Theatre → Client | `welcome` (the snapshot), `pong`, `anchor`, `item`, `playlist` (each item with its tracks for everyone, if any), `viewers` (with roles, co-host rank, acting host, mute, overrides, effective permissions, connection and sync status), `roles`, `cohosts`, `screen` (settings, YouTube quality included, and, for `screen.invite` holders, the current code), `chat` (text, GIF and system messages: system messages are `chat` with `kind: "system"`), `react`, `subs`, `ready`, `hold`, `error` (`kicked`, `banned`, `closed` and refused joins are followed by a close) |
 
 **Ranks:** host 1000, co-host and acting host 900, custom roles 1–899, Viewer 0. The theatre sends every viewer's **effective permissions**, so clients never re-implement the resolution rules.
 
@@ -954,6 +1103,10 @@ Releases and check `SHA256SUMS.txt`. See [[Roadmap]].
 | Volume boost max | 200% |
 | Personal sync offset | ±2000 ms |
 | Subtitle timing offset | ±10 s in 100 ms steps, per file |
+| Tracks for everyone | per item, for audio and for subtitles: a default and up to 32 allowed tracks; 10 changes / min / viewer |
+| Described track | index 1–999; language tag ≤ 16; title ≤ 100; codec ≤ 32; channels 1–64 |
+| YouTube quality | 1080 (144–4320, or Auto) |
+| Native YouTube fallback | no picture within 20 s of loading |
 
 The host re-anchor limits that older clients had (every 2 s; YouTube 0.75 s) no longer matter: the theatre ignores
 `reanchor` since 2026-12-01 ([§14.5](#145-who-changes-the-anchor)).

@@ -45,6 +45,7 @@ A playlist item on the wire (`kino/theatre/src/protocol.ts:39-46`, `kino-enhance
 | `name` | string | Shown in the playlist and the title bar. 1–260 characters after cleaning. |
 | `duration` | number \| null | Seconds. The adder's file length (the reference for the mismatch check). `null` if unknown. Range 0–10,000,000. |
 | `url` | string, optional | Only for `url` and `youtube`. At most 2,048 characters. |
+| `tracks` | object, optional | Since 2026-12-13 (feature `tracks.control`): the audio and subtitle tracks chosen for everyone and any lock, set with `item.tracks` by `tracks.control` holders, for any kind. Absent while nothing is set. Shape and validation: [[Reference-Protocol]] §7.5 and §9.2; client rules: [[Reference-Subtitles-View-and-Storage]] §3.4. Not accepted in `load` or `playlist.add`. |
 
 | Kind | Source | Who plays what | `url` |
 |---|---|---|---|
@@ -895,7 +896,7 @@ Both clients drive the official IFrame Player API with YouTube's own controls hi
 | Speed | Ignored: no rate correction. |
 | Sync settings | Enter/exit correction 0.5 s, hard seek 1.5 s, max deviation 0, paused seek tolerance 0.25 s, initial seek latency 0.5 s (`kino-enhanced-windows/src/Kino.Core/Sync/SyncSettings.cs:12-20`, `kino-enhanced-web/src/core/sync.ts:49-57`). |
 | Volume | Kino's volume, capped at 100 (Windows `min(100, slider)` with the slider at 0–200, `MainWindow.Player.cs:150`; Web `round(volume × 100)` with volume 0–1). Mute follows Kino's mute. No boost. |
-| Quality | Can't be set: the IFrame API's quality calls do nothing. YouTube picks it from the player size and connection. |
+| Quality | Can't be set: the IFrame API's quality calls do nothing. YouTube picks it from the player size and connection. The screen's `youtubeQuality` (feature `youtube.quality`) applies only to native playback (§14.6). |
 | Not shown for YouTube | Subtitles, audio tracks, chapters, picture settings. |
 
 **Native controls toggle.** Each viewer can show YouTube's own controls on their device; its gear sets quality and captions. Kino keeps that player on the shared timeline.
@@ -987,6 +988,22 @@ Android plays YouTube items with the same IFrame player, on the same page (`http
 - **Title lookup** for links added on Android: as [§14.2](#142-title-lookup), 10 s, `YouTube video {id}` on any failure (`YouTube.title`).
 - **On CI's emulator** (`ScreenDeviceTest.online_links_play`, 2026-12-08): the WebView, the page and the bridge work (the item gets cued), but YouTube answers play with error 150 (`The owner of this YouTube video doesn't allow it to be played in other apps.`) for Big Buck Bunny, which plays on the web and in Kino for Windows. A browser user agent (without `; wv`) made no difference, and neither did turning off the `X-Requested-With` header (`WebSettingsCompat.setRequestedWithHeaderOriginAllowList` with no origins: supported there, still error 150), so both are left as they were; YouTube limits players on cloud machines, so the test accepts "plays, or says why it can't", as the web's browser test. Whether YouTube plays on a phone is to be checked by hand.
 - **Not yet checked on a phone:** whether YouTube keeps playing while Kino is in the background (the WebView's page may be paused by the system). Checked by unit and screenshot tests, not by hand.
+
+### 14.6 Native YouTube playback (spec 2026-12-13, no client yet)
+
+Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; the web keeps the IFrame player.
+
+| Rule | Detail |
+|---|---|
+| Engine | libmpv with yt-dlp (shipped with the app; its own copy updated at most once a day, a failed update keeps the old one). The item plays like a link: Kino's controls, picture settings, chapters, boost, file sync settings with rate correction (not the YouTube settings of §14.3). |
+| Stream choice | yt-dlp format `bv*[height<=H]+ba/b[height<=H]/wv*+ba/w`, H = the viewer's own quality choice, else the screen's `youtubeQuality` (default 1080; `auto` → the display's height rounded up to the next step). [[Reference-Subtitles-View-and-Storage]] §3.5. |
+| Loaded / duration | As for links (libmpv). |
+| End | `item.ended` once per item, as before (§10.2): the theatre still waits for every viewer on YouTube items. |
+| Fallback to the IFrame player | yt-dlp missing or won't start; it can't open the video (error, sign-in, age or region wall, members-only, DRM, an unsupported live stream); the stream fails or shows no picture within 20 s of loading. A failure after playback started is first retried natively once at the shared position. Then the item stays in the IFrame player (§14.3–14.5) for the rest of the session. Notice (sticky toast): `Playing this video in YouTube's own player: Kino couldn't open it directly ({reason}).`; the reason is logged and in the diagnostics. |
+| Captions | Subtitle tracks: the uploader's, then YouTube's automatic captions in the video's own language, titled `{language} (auto-generated)`; no machine translations. Fetched when chosen. Default Off. Own files and shared subtitles work. |
+| Audio languages | Audio tracks described by YouTube's language code and name; automatic choice: the original, else the first. Switching keeps the position. |
+| Audio panel | No `YouTube's own controls` switch while native; it comes back only in the fallback. |
+| Tracks for everyone | Apply to captions and audio languages as to a file's tracks ([[Reference-Subtitles-View-and-Storage]] §3.4). |
 
 ## 15. Playing alone (outside a screen)
 

@@ -471,6 +471,30 @@ Making an item current (`setCurrent`, `kino/theatre/src/screen.ts:1141-1155`): c
 | `skip` | `direction`: `next` or `previous` | `playback.skip` | Neighbour of the current item; with no current item `next` = first item. None → `bad_request` "this is the last item" / "this is the first item" (no wrap). `next` always plays; `previous` keeps the playing/paused state. | `item`, `chat`, `anchor` |
 | `item.ended` | `id` | joined | Only for the current **YouTube** item (else silently ignored). Records the sender. When every connected viewer has sent it, the item ends (as below). Disconnects re-check. | as item end |
 | `item.duration` | `id`; `duration`: 0.1–10,000,000 s | owner or acting host only (`forbidden` "only the host can set an item's length") | `not_found` "no such item" if absent. Ignored if the item's duration is already known (first answer wins). Sets it on the playlist entry and on the current item. | `playlist`, `item` (if current) |
+| `item.tracks` | `id`; `audio` and/or `subtitle`: omitted = unchanged, `null` = clear, else `{ default?, allowed? }` (below) | `tracks.control` (feature `tracks.control`, 2026-12-13) | 10 per 60 s per connection (`rate_limited` "slow down a little"); `not_found` "no such item". Each part sent as an object is stored as `{ default, allowed, rev: ++trackSeq, by: <sender's name> }` (a re-send of the same choice also gets a new `rev`); a part sent as `null` is removed; when neither part is left the item has no `tracks`. A `null` for a part that is already absent changes nothing; if nothing changed, nothing is sent. Sets it on the playlist entry and on the current item. | `playlist`, `item` (if current), `chat` "<name> changed the audio track for <item>" / "… the subtitles for …" / "… the audio track and subtitles for …" |
+
+**`item.tracks` validation** (`kino/theatre/src/tracks.ts`), all `bad_request`:
+
+| Field | Rule | Error text |
+|---|---|---|
+| `id` | item id | "id must be an item id" |
+| `audio`, `subtitle` | at least one present; each `null` or an object | "send audio, subtitle or both" / "audio must be an object or null" |
+| `<part>.default` | omitted or `null` → none; a track; for `subtitle` also the string `"off"` | "audio.default must be a track" / `subtitle.default must be a track or "off"` |
+| `<part>.allowed` | omitted or `null` → any; else an array of 1–32 tracks (and `"off"` for `subtitle`), no index (or `"off"`) twice | "audio.allowed must be a list of 1-32 tracks, or null" / "audio.allowed lists the same track twice" |
+| default and allowed | when both are set, the default's index (or `"off"`) must be in `allowed` | "audio.default must be one of the allowed tracks" |
+| both `null` | a part with neither a default nor a lock is a clear (stored as `null`) | — |
+| track `index` | integer 1–999 (1-based within its kind, in the setter's copy) | "audio.default.index must be a whole number from 1 to 999" |
+| track `lang` | omitted, `null` or `""` → absent; trimmed; `^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$`, at most 16 | "… .lang must be a language tag such as en, jpn or pt-BR (at most 16 characters)" |
+| track `title` | omitted, `null` or blank → absent; else cleanName 1–100 | "… .title must be 1-100 characters" |
+| track `codec` | omitted, `null` or `""` → absent; trimmed; `^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$` | "… .codec must be a codec name (at most 32 letters, digits and . _ + -)" |
+| track `channels` | omitted or `null` → absent; audio only; integer 1–64 | "… .channels is only for audio tracks" / "… .channels must be a whole number from 1 to 64" |
+| track `forced` | omitted or `null` → absent; subtitles only; boolean | "… .forced is only for subtitle tracks" / "… .forced must be boolean" |
+| track `external` | omitted, `null` or `false` (not stored); `true` is refused | "… : only tracks that come with the video can be chosen for everyone" / "… .external must be boolean" |
+| other track fields | ignored, not stored | — |
+| whole screen | the stored `tracks` of all items together at most 200,000 characters of JSON (keeps `welcome` and `playlist` under the 1 MiB WebSocket frame) | "this screen holds too many track choices; clear some on other items first" |
+
+The `…` in the texts is the field path, e.g. `subtitle.allowed[2].lang`. How clients apply, match and show the parts:
+[[Reference-Subtitles-View-and-Storage]] §3.4 and [[docs]] §13.8.
 
 **Item end** (`kino/theatre/src/screen.ts:277-279, 1158-1164`, `playlist.ts:50-62`): for a playing non-YouTube current item with a known duration and `rate > 0`, the end is `at + (duration − position) × 1000 / rate`. The alarm fires there; at `now >= end − 50 ms` the item ends: with `autoAdvance` and a next item, that item becomes current and plays; otherwise the anchor pauses at `position = duration` (or `E(now)`), `seq + 1`.
 
@@ -526,6 +550,7 @@ Both clients send the whole co-host list for every change (add at the end, remov
 | `autoAdvance` | boolean |
 | `bufferingPolicy` | `keep` or `wait` |
 | `showNowPlaying` | boolean (since 2026-12-09, default `false`): the lobby shows the current item's name while the screen is public |
+| `youtubeQuality` | one of the numbers 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 or the string `"auto"` (feature `youtube.quality`, 2026-12-13; default 1080): the highest picture height for YouTube items on clients that play YouTube themselves ([[docs]] §15.6). Error "youtubeQuality must be auto or one of 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320" |
 
 Visibility rules, applied when any of `visibility`, `password`, `hidden` is present: target = `visibility` or the current one. **Private:** a non-empty `password` replaces the hash; with no hash at all → `bad_request` "private screens need a password"; `hidden` = given or current. **Public:** password cleared, `hidden = false` (a password or `hidden` sent while staying public is discarded). Viewers already in keep their place; members never need the new password.
 
@@ -545,8 +570,8 @@ Broadcasts: `screen` (always, even for `{}`; per viewer, see §9.4), `viewers` i
 | `welcome` | `{ self, screen, viewers, roles, coHosts, playlist, chat, subs, ready, hold, item, anchor, serverTime }` | joiner | Successful `hello` (§6.4) |
 | `pong` | `{ t0, ts }` | sender | Every `ping` |
 | `anchor` | `Anchor` | all | Any timeline change |
-| `item` | `Item` or `null` | all | Current item changed, or its duration became known |
-| `playlist` | `Item[]` | all | Added, removed, moved, or a duration became known |
+| `item` | `Item` or `null` | all | Current item changed, or its duration or tracks for everyone changed |
+| `playlist` | `Item[]` | all | Added, removed, moved, or a duration or an item's tracks for everyone changed |
 | `viewers` | `ViewerInfo[]` | all | Join, leave, disconnect, grace expiry, rtt, status change, roles, overrides, mute, co-hosts, transfer, kick, ban, `showDevices` |
 | `roles` | `Role[]` | all | Role created, edited or deleted |
 | `cohosts` | `CoHostInfo[]` | all | `cohosts.set`, `host.transfer`, a co-host banned |
@@ -578,7 +603,7 @@ Broadcasts: `screen` (always, even for `{}`; per viewer, see §9.4), `viewers` i
 
 Client parsing: Windows maps unknown types to `Unknown` and drops them, and skips (and logs as `ignored a malformed message (<exception type>)`) any frame that fails to parse: bad JSON, no `type`, or a field of the wrong kind. An exception thrown while handling a parsed message is logged as `handling <message type> failed: …` and the connection carries on (`win/src/Kino.Core/Net/ScreenConnection.cs:85-97`); web keeps only the 15 known types and ignores everything else (`win/src/Kino.Core/Protocol/Messages.cs:146-173`, `web/src/core/protocol.ts:152-181`). Web treats most `welcome` fields as optional (defaults `[]`/`null`) for older theatres; Windows does the same with record defaults.
 
-System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n> left", "<n> was removed by <m>", "<n> was banned by <m>", "<n> is now a co-host", "<n> is no longer a co-host", "<n> is now the host", "<n> is now <role>", "<n> is no longer <role>", "<n> is standing in for the host", "The host is back", "Now playing: <item>", "<n> shared subtitles: <file> (for <item>)", "Waiting for <a, b>…", "<n> resumed without waiting", "Everyone is ready", "Ready check: X of Y ready". An unknown member name is shown as "Someone".
+System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n> left", "<n> was removed by <m>", "<n> was banned by <m>", "<n> is now a co-host", "<n> is no longer a co-host", "<n> is now the host", "<n> is now <role>", "<n> is no longer <role>", "<n> is standing in for the host", "The host is back", "Now playing: <item>", "<n> shared subtitles: <file> (for <item>)", "Waiting for <a, b>…", "<n> resumed without waiting", "Everyone is ready", "Ready check: X of Y ready", "<n> changed the audio track for <item>", "<n> changed the subtitles for <item>", "<n> changed the audio track and subtitles for <item>" (`item.tracks`, 2026-12-13). An unknown member name is shown as "Someone".
 
 ---
 
@@ -597,7 +622,17 @@ System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n>
 
 ### 9.2 Item
 
-`{ id, kind: "local"|"url"|"youtube", name, duration: number|null, url? }`. `url` is present for `url` and `youtube` (canonical watch URL), absent for `local`.
+`{ id, kind: "local"|"url"|"youtube", name, duration: number|null, url?, tracks? }`. `url` is present for `url` and `youtube` (canonical watch URL), absent for `local`. `tracks` (feature `tracks.control`, 2026-12-13) is present only while a part is set:
+
+```
+tracks   = { audio: Part | null, subtitle: Part | null }
+Part     = { default: Track | "off" | null, allowed: (Track | "off")[] | null, rev: number, by: string }
+Track    = { index: number, lang?: string, title?: string, codec?: string, channels?: number, forced?: boolean }
+```
+
+`"off"` only in `subtitle`. `rev` comes from one counter per screen (`trackSeq`), so it only grows; a client applies a
+part's default when its `rev` is higher than the one it applied for that item ([[Reference-Subtitles-View-and-Storage]]
+§3.4). `by` is the setter's display name at the time. Example: `protocol/examples/server/playlist.json`.
 
 ### 9.3 ViewerInfo (`kino/theatre/src/screen.ts:1209-1245`)
 
@@ -620,15 +655,17 @@ System chat lines (all `kind: "system"`, `from`/`name` null): "<n> joined", "<n>
 
 ### 9.4 ScreenInfo
 
-`{ code, name, visibility: "public"|"private", hidden, maxViewers, showDevices, autoAdvance, bufferingPolicy: "keep"|"wait", showNowPlaying }`.
+`{ code, name, visibility: "public"|"private", hidden, maxViewers, showDevices, autoAdvance, bufferingPolicy: "keep"|"wait", showNowPlaying, youtubeQuality }`.
 
 - `showNowPlaying` (boolean) since 2026-12-09; absent on older theatres (treat as `false`, and don't offer the setting).
+- `youtubeQuality` (144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 or `"auto"`; default 1080) since 2026-12-13,
+  feature `youtube.quality`; absent on older theatres (native clients use 1080, and don't offer the setting).
 - **`code` is per viewer** (C-6.11, feature `invite.permission`, `disclose.ts:24-36`): with `screen.invite`, the current code; without it, the code that viewer already has (the one they connected with, or the last one sent while they had the permission), never a newer one. It is never empty, absent or `null`, because every client reconnects (`/screens/<code>/ws`) and fetches subtitles with it: Windows 0.3.0 passes it to `Uri.EscapeDataString` (throws on `null`), Android 0.3.3 parses `code: String` with no default, and `""` routes nowhere. A retired code still routes members (§6.1), so clients keep using `screen.code` as before.
 - Clients show the code, links and invite controls only when their own `permissions` contain `screen.invite` (the same check on older theatres).
 
 ### 9.5 Role
 
-`{ id, name, colour: "#rrggbb"|null, position, permissions, builtin }`. Built-ins: `cohost` ("Co-host", `#e8a33d`, 900, every permission, fixed) and `viewer` ("Viewer", null, 0, `chat.send`, `chat.gif`, `chat.react`) (`kino/theatre/src/rbac.ts:58-70`).
+`{ id, name, colour: "#rrggbb"|null, position, permissions, builtin }`. Built-ins: `cohost` ("Co-host", `#e8a33d`, 900, every permission, fixed; a screen stored before a permission existed gets it when loaded, so `tracks.control` too) and `viewer` ("Viewer", null, 0, `chat.send`, `chat.gif`, `chat.react`) (`kino/theatre/src/rbac.ts:58-70`).
 
 ### 9.6 ChatMessage, ReadyCheck, SubMeta, CoHostInfo
 
@@ -645,7 +682,7 @@ See §5. `LobbyScreen = { code, name, visibility, viewers, maxViewers, host, now
 
 ### 9.8 Permission names
 
-`playback.toggle`, `playback.seek`, `playback.skip`, `playlist.add`, `playlist.add_external`, `playlist.remove`, `playlist.reorder`, `subtitles.share`, `screen.ready_check`, `screen.settings`, `screen.invite`, `chat.send`, `chat.gif`, `chat.react`, `viewers.mute`, `viewers.kick`, `viewers.ban`, `roles.assign`, `roles.manage`. The theatre always returns them in this order (`kino/theatre/src/rbac.ts:4-24`).
+`playback.toggle`, `playback.seek`, `playback.skip`, `playlist.add`, `playlist.add_external`, `playlist.remove`, `playlist.reorder`, `subtitles.share`, `tracks.control` (2026-12-13), `screen.ready_check`, `screen.settings`, `screen.invite`, `chat.send`, `chat.gif`, `chat.react`, `viewers.mute`, `viewers.kick`, `viewers.ban`, `roles.assign`, `roles.manage`. The theatre always returns them in this order (`kino/theatre/src/rbac.ts:4-24`).
 
 ---
 
@@ -685,6 +722,7 @@ How texts are chosen:
 | Chat text + GIF | 5 per 5 s (sliding window) | Per connection (survives hibernation; reset on reconnect) | `rate_limited` "slow down a little" | `kino/theatre/src/chat.ts:7`, `screen.ts:1019-1030` |
 | Reactions | 10 per 5 s | Per connection | `rate_limited` "slow down a little" | `chat.ts:9` |
 | Name changes (`name.set`) | 5 per 60 s | Per connection | `rate_limited` "slow down a little" | `ratelimit.ts:33` |
+| Tracks for everyone (`item.tracks`) | 10 per 60 s | Per connection | `rate_limited` "slow down a little" | `ratelimit.ts` `TRACKS_RATE` |
 | Wrong passwords | 5 per key and 30 per screen within 60 s | Per screen | `rate_limited` "too many wrong passwords; try again in a minute", close `4001` | `screen.ts:44-46, 383-393` |
 | Screen creation | 30 per address per 10 min | Per theatre | HTTP `429 rate_limited` | `ratelimit.ts:8`, `lobby.ts:43-49` |
 
@@ -713,6 +751,7 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 | Co-host list | ≤ 25 | `protocol.ts:448` |
 | Custom roles | ≤ 20; position 1–899 | `rbac.ts:35`, `protocol.ts:418` |
 | Shared subtitle | ≤ 1,048,576 bytes gzip; ≤ 20 per item; ≤ 100 per screen; name 1–120 | `subs.ts:5-7, 31` |
+| Tracks for everyone | ≤ 32 allowed per part; index 1–999; lang ≤ 16; title ≤ 100; codec ≤ 32; channels 1–64; all items' `tracks` together ≤ 200,000 characters of JSON | `tracks.ts` |
 | Lobby listing | ≤ 200 screens | `lobby.ts:107` |
 
 ---
@@ -725,10 +764,10 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 | Negotiation | Once, in `hello.protocol`. Below `minProtocol` → `update_required`, fatal. | `kino/theatre/src/screen.ts:310` |
 | Newer clients | The theatre has **no upper bound**: a client claiming a higher version is accepted. A client must check `/info.protocol >= its version` itself; today both do so only when choosing a theatre to create on. | `kino/theatre/src/screen.ts:310`, `win/src/Kino.Core/Net/TheatreNetwork.cs:10` |
 | Additive changes | New optional fields or new message types do not bump the version. Clients **must** ignore unknown types and fields. | `kino/protocol/README.md` |
-| Features (since 2026-12-09) | Additive features are listed in `/info.features` and `welcome.features`: `name.set`, `lobby.nowPlaying`, `invite.permission`, `react.emoji` (2026-12-12). A client uses a feature only when listed (read it from `welcome` once in a screen, from `/info` in the lobby), else behaves as before. The version stays 1, so released clients (which accept `minProtocol <= 1 <= protocol`) are unaffected and new clients still work with older theatres. | `kino/theatre/src/protocol.ts`, `index.ts:38` |
+| Features (since 2026-12-09) | Additive features are listed in `/info.features` and `welcome.features`: `name.set`, `lobby.nowPlaying`, `invite.permission`, `react.emoji` (2026-12-12), `tracks.control` (2026-12-13: `item.tracks`, `Item.tracks`, permission `tracks.control`), `youtube.quality` (2026-12-13: `ScreenInfo.youtubeQuality`). A client uses a feature only when listed (read it from `welcome` once in a screen, from `/info` in the lobby), else behaves as before. The version stays 1, so released clients (which accept `minProtocol <= 1 <= protocol`) are unaffected and new clients still work with older theatres. | `kino/theatre/src/protocol.ts`, `index.ts:38` |
 | Mixed versions during a deploy | Right after a deploy the Lobby object may briefly still run the previous version; the Worker then routes current codes only (`index.ts:159-165`). | |
 | Breaking changes | Bump the version (and `minProtocol` when old clients must be refused). | same |
-| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, `showNowPlaying` → false, lists → empty, counters → 0, the old `known` map → `members`). The Lobby adds its `now_playing` column and `retired` table on start. | `kino/theatre/src/screen.ts:1315-1341` |
+| Old screens after a deploy | Stored screen state from an older deploy is upgraded on load: missing fields get defaults (`roles` → built-ins, `autoAdvance` → true, `bufferingPolicy` → keep, `showNowPlaying` → false, `youtubeQuality` → 1080, lists → empty, counters → 0 (`trackSeq` too), the old `known` map → `members`, and the Co-host role gets every permission there is, `tracks.control` included). The Lobby adds its `now_playing` column and `retired` table on start. | `kino/theatre/src/screen.ts:1315-1341` |
 | Deprecated | `reanchor` (ignored since 2026-12-01) and `buffering` (use `status`). Still accepted. | `screen.ts:416-418, 532-536` |
 | Directory | Only `version: 1` is understood. | §4 |
 | Contract tests | Since 2026-12-09 (C-2.3), run by CI: every file in `kino/protocol/examples/client` must parse with the theatre's validator, with every field understood; every file in `examples/server` must match the theatre's message types exactly (no missing, no extra fields); every message the theatre sends in a scripted test session is checked the same way and every type must appear; one example per type, named after it; a missing folder fails. | `kino/theatre/test/contract.test.ts`, `test/shapes.ts` |
@@ -744,10 +783,10 @@ A join's 8-ping burst fits the bucket. Clients do no client-side throttling exce
 
 | Where | Key / table | Content |
 |---|---|---|
-| Screen DO storage | `state` | All screen state: settings, password hash (`pbkdf2$100000$<salt hex>$<hash hex>`, PBKDF2-SHA256, 16-byte salt), claim hash, owner key, members (by key: name, device, roles, allow, deny, muted), roles, co-hosts, bans, playlist, current item, anchor, away map, failed passwords, subtitle metas, hold, ready check, YouTube "ended" list, counters |
+| Screen DO storage | `state` | All screen state: settings, password hash (`pbkdf2$100000$<salt hex>$<hash hex>`, PBKDF2-SHA256, 16-byte salt), claim hash, owner key, members (by key: name, device, roles, allow, deny, muted), roles, co-hosts, bans, playlist, current item, anchor, away map, failed passwords, subtitle metas, hold, ready check, YouTube "ended" list, YouTube quality, counters (`trackSeq` for track revisions); each playlist item keeps its `tracks` |
 | Screen DO storage | `chat` | `{ seq, messages }`, last 100 |
 | Screen DO storage | `sub:<id>` | One gzip subtitle file |
-| Socket attachment | per connection | `{ key, id, name, device, rtt, buffering, status, chatTimes, reactTimes }`; survives hibernation |
+| Socket attachment | per connection | `{ key, id, name, device, rtt, buffering, status, chatTimes, reactTimes, nameTimes, trackTimes, code, invite }`; survives hibernation |
 | Lobby DO SQLite | `screens` | `code` (PK), `screen_id`, `name`, `visibility`, `hidden`, `viewers`, `max_viewers`, `host`, `updated` |
 | Lobby DO SQLite | `creations` | `who` (salted hash), `at`; rows older than 10 min deleted on each create |
 

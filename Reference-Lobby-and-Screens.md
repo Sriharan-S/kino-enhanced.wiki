@@ -976,6 +976,10 @@ Opened from the top bar's gear `Screen settings` (title `Screen settings and dia
     has `showNowPlaying` (theatres with `lobby.nowPlaying`); off by default. Sent as `showNowPlaying` only when it
     changed (`Settings.tsx:31-52`, `:166-172`; Android 0.4.1: a switch, `SettingsUi.kt`, `People.settingsChange`).
 8. `When someone is buffering`: radios `Keep playing (they catch up)` and `Wait for everyone`.
+8a. (Spec 2026-12-13, not built yet) `YouTube quality`: a drop-down `Auto`, `144p` … `1080p`, `1440p`, `2160p (4K)`,
+    `4320p (8K)`, shown only when the screen info has `youtubeQuality` (feature `youtube.quality`), with the note `For
+    Kino on Windows and Android. In browsers, YouTube chooses the quality.` Sent as `youtubeQuality` only when changed.
+    Windows and Android: the same drop-down (without the note) after the buffering choice.
 9. Message line.
 10. `Diagnostics`: text `A log of what this device received, sent and did with the video, for reporting a sync
     problem. It stays on this device until you download it, and doesn't include file names.`;
@@ -1013,6 +1017,7 @@ The playlist tab also has an `Auto-advance` check box for `screen.settings` hold
 | `showDevices`, `autoAdvance` | Booleans. |
 | `showNowPlaying` | Boolean, default `false` (C-4.8, 2026-12-09). Shows the current item's title in the lobby while the screen is public ([§6](#6-lobby-data-rules-both-clients)). |
 | `bufferingPolicy` | `keep` or `wait`. Switching to `keep` releases any hold. |
+| `youtubeQuality` | One of the numbers 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320, or `"auto"`; default 1080 (feature `youtube.quality`, 2026-12-13). The highest picture height for YouTube items on clients that play YouTube natively ([[docs]] §15.6). Else `bad_request` `youtubeQuality must be auto or one of 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320`. |
 | `visibility` / `password` / `hidden` | If any is present: resulting visibility private → a non-empty `password` (trimmed, 1–128) replaces the hash; if there is still no hash → `bad_request` `private screens need a password`; `hidden` updated if given. Resulting visibility public → password removed and hidden cleared. |
 | Effect | Everyone gets `screen` (per viewer: the code only with `screen.invite`); the lobby entry is updated, `nowPlaying` included. Existing members keep access after a password change. |
 

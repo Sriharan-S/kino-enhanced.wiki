@@ -24,7 +24,7 @@ Citations are `repo/path:line`, with repos `kino-enhanced-windows`, `kino-enhanc
    7. [Where the lines are drawn](#17-where-the-lines-are-drawn)
    8. [The Subtitles panel: controls and texts](#18-the-subtitles-panel-controls-and-texts)
 2. [Picture](#2-picture)
-3. [Sound: volume, mute, boost, audio track](#3-sound-volume-mute-boost-audio-track)
+3. [Sound: volume, mute, boost, audio track](#3-sound-volume-mute-boost-audio-track) (3.4 tracks for everyone, 3.5 YouTube quality)
 4. [Personal sync offset](#4-personal-sync-offset)
 5. [The Picture and sound panel: order and texts](#5-the-picture-and-sound-panel-order-and-texts)
 6. [Sync details and production defaults (C-20.8)](#6-sync-details-and-production-defaults-c-208)
@@ -224,7 +224,7 @@ and also sets Off at once when you press Stop sharing (`Subtitles.tsx:209-211`).
 | Own file per item | one; loading another replaces it (`_ownSubs[key]`) | one (held in the choice itself) |
 | After a reload of the file | style, offset and choice are re-applied (external tracks vanish on reload) (`MainWindow.Subtitles.cs:40-44`) | n/a (Kino draws) |
 
-The choice is never sent.
+The choice is never sent. A default or a lock chosen for everyone (feature `tracks.control`) comes first: §3.4.
 
 ### 1.5 Timing offset
 
@@ -491,6 +491,114 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
 - **Web:** the button is disabled with title "Audio track: browsers don't list a file's audio tracks yet (WEB-12.P4)". A rewrapped MKV ([[Reference-Playlist-and-Media]], C-15.4) plays its default audio track if this browser can, else the first that it can; Chromium playing an MKV itself plays only its first audio track.
   During YouTube items it is replaced by a gear button titled "YouTube's own controls on this device: its gear sets the
   quality (YouTube doesn't let other sites set it)" (`ScreenView.tsx:955-974`).
+- **YouTube played natively** (spec 2026-12-13, [[docs]] §15.6; no client yet): the Audio panel lists YouTube's audio
+  languages like a file's tracks (automatic choice: the one YouTube marks as original, else the first) and has no
+  "YouTube's own controls" switch; that switch is there only while an item plays in the IFrame player (fallback).
+
+### 3.4 Tracks for everyone (feature `tracks.control`)
+
+Spec [[docs]] §13.8 (owner decision 2026-12-13). The theatre side is live (feature `tracks.control`, message
+`item.tracks`, `Item.tracks`: [[Reference-Protocol]] §7.5 and §9.2); **no client implements it yet**. These are the
+rules every client follows.
+
+**Describing a track (the setter's client).** For the item's audio or subtitle tracks *that come with the video*
+(inside the file, or delivered with the link or by YouTube; not a file someone added, not a shared subtitle file):
+
+| Field | From | Rule |
+|---|---|---|
+| `index` | the track's position among those tracks of its kind, in the player's order, from 1 | always |
+| `lang` | the track's language tag (libmpv `track-list/N/lang`; the web: the header's language; YouTube: its language code) | left out when empty or `und` |
+| `title` | the track's title (libmpv `title`; YouTube: its name for the track) | left out when empty; at most 100 characters (cut) |
+| `codec` | libmpv `codec` (e.g. `aac`, `eac3`, `subrip`, `hdmv_pgs_subtitle`); the web: the header's codec | left out when unknown; at most 32 of `A-Z a-z 0-9 . _ + -` |
+| `channels` | audio only: libmpv `demux-channel-count`; the web: the header's channel count | left out when unknown |
+| `forced` | subtitles only: libmpv `forced` | left out when unknown |
+
+Libmpv's `external` tracks are never sent, except YouTube's captions and audio in native playback (libmpv adds them as
+external tracks, but they come with the video): those count, in yt-dlp's order.
+
+**Applying (every client).** Keep, per item id and part (`audio`, `subtitle`): `applied` (the last `rev` applied) and
+the viewer's own pick with the `rev` it was made under. All in memory for the session.
+
+```
+onItemLoaded(item):                       # also after a reconnect or a reload of the same file
+  for part in [audio, subtitle]:
+    p = item.tracks?.[part]
+    if p == null: use the own pick if there is one, else the automatic choice
+    else if own pick exists and own.rev == p.rev and allowed(p, own.track): use it
+    else if p.default != null: m = match(p.default); if m: select m else keep automatic + note "no match"
+    else (lock only): keep the current track if allowed, else select the first allowed entry that matches
+    applied[item.id][part] = p?.rev
+
+onPlaylistOrItem(items):                  # every `playlist` and `item` message
+  it = the loaded item in items
+  for part: p = it.tracks?.[part]
+    if p != null and p.rev > applied[it.id][part]: apply as above, ignoring the own pick; show the notice
+    if p == null and applied had a rev: forget the lock (keep the current track); applied = null
+```
+
+Notices (toast, 4 s): `{by} chose the audio track for everyone: {label}`, `{by} chose the subtitles for everyone:
+{label}` (or `Off`), `{by} limited the audio tracks; switched to {label}` (lock only, when the track had to change), and
+the no-match texts of [[docs]] §13.8. No notice for the setter's own change.
+
+**Matching** (`match(R)` over this device's tracks of that kind that come with the video):
+
+```
+norm(tag)   = primary subtag, lower case; ISO 639-2 (B or T) → ISO 639-1 where one exists; und/mul/zxx/"" → none
+candidates  = R.lang ? tracks where norm(lang) == norm(R.lang)
+                       or, if there are none, tracks with no language and title ≈ R.title
+            : R.title ? tracks with title ≈ R.title          # ≈: case-insensitive, whitespace runs collapsed, trimmed
+            : tracks with index == R.index
+score(t)    = 4·[title ≈] + 2·[codec equal, case-insensitive] + 2·[channels equal] + 1·[forced equal]
+              + 1·[full lang tag equal, case-insensitive, after norm of the primary subtag] + 1·[index equal]
+              (a term counts only when both sides have the field)
+match(R)    = "off" if R == "off"; else the highest score, ties → lowest index; none → no match
+allowedSet  = ∪ match(e) for e in allowed (+ Off if "off" in allowed); empty → the lock doesn't apply here
+```
+
+ISO 639-2 → 639-1: use the standard table (e.g. `eng en`, `jpn ja`, `ger/deu de`, `fre/fra fr`, `spa es`, `ita it`,
+`por pt`, `rus ru`, `chi/zho zh`, `kor ko`, `hin hi`, `tam ta`, `tel te`, `ara ar`, `dut/nld nl`, `swe sv`, `pol pl`,
+`tur tr`, `per/fas fa`, `gre/ell el`, `cze/ces cs`, `rum/ron ro`, `hun hu`, `heb he`, `tha th`, `vie vi`, `ind id`,
+`may/msa ms`).
+
+**Showing it.** Audio and Subtitles panels, under the track list:
+- `For everyone: {label} (chosen by {by})` when a part has a default; `Viewers may choose: {labels}` with a lock.
+- With a lock, the tracks outside it are disabled, tooltip `Locked by {by}`; Off only if allowed. A subtitle lock also
+  disables `Load a file…`, `Your file`, `Next to the video` and the shared files (the host can unlock).
+- Holders of `tracks.control` aren't held by the lock on their own device; they see `Locked for viewers`.
+- Label: `title · LANG · codec · {n} ch` (empty parts left out; LANG upper case), `· Forced` for forced subtitles, or
+  `Track {index}`.
+
+**Setting it** (only with `tracks.control` in your own `permissions`, the theatre listing `tracks.control`, and an item
+whose tracks this device knows): a `For everyone` part in the Audio and Subtitles panels: `Default for everyone`
+(`No default`, each track, `Off` for subtitles), `Viewers may choose` (`Any track` / `Only these`, then a check box per
+track and `Off`), `Apply to everyone` (sends `item.tracks` with that part, and selects the default here too) and `Let
+everyone choose` (sends `null` for the part). The default must be among the checked tracks (the client checks it, so
+the theatre's error never shows). Theatre errors show under the part.
+
+**The web.** It can't switch audio tracks (Safari only; not used): it shows the audio part as information, `For
+everyone: {label} (chosen by {by}). This browser plays the file's default audio.`, and never changes audio. The
+subtitle part applies to its embedded text tracks (§1.4). A web host may set parts only for files and links whose
+header the web has read (MP4, MOV, MKV, WebM track lists: [[Reference-Playlist-and-Media]] §12.2), never for YouTube
+items. YouTube items in the IFrame player (web or fallback) show the parts as information only.
+
+### 3.5 YouTube quality (feature `youtube.quality`)
+
+Spec [[docs]] §15.6. Theatre side live (`ScreenInfo.youtubeQuality`, `settings.update` field; [[Reference-Protocol]]
+§7.9, §9.4); **no client yet**.
+
+- Values: 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 or `auto`; default 1080; absent on older theatres → 1080.
+- Native playback picks with yt-dlp format `bv*[height<=H]+ba/b[height<=H]/wv*+ba/w` (H = the cap); `auto` → H = the
+  height of the display the window is on, rounded up to the next value of the list.
+- The viewer's own choice, in the Picture panel during YouTube items: `Quality` drop-down with `Screen default ({n}p)`
+  (or `Screen default (Auto)`), `Auto (this device decides)` and every height the video has, highest first; 2160 reads
+  `2160p (4K)`, 4320 `4320p (8K)`. Status line and the player bar's tooltip: `Quality: 1080p (screen default)`,
+  `Quality: 720p (your choice)`, `Quality: 720p (the highest this video has)`, `Quality: Auto (1440p)`.
+- Kept on the device (Windows and Android preferences key `youtubeQuality`: `screen`, `auto` or a height) for every
+  screen and video, until `Screen default` is chosen.
+- A change reloads the stream at the shared position (the sync engine catches up; no notice).
+- Settings pages (Windows, Android, web) get `YouTube quality` with the values above (`Auto`, `144p` … `4320p (8K)`),
+  only where the screen info has `youtubeQuality`; sent only when changed. The web's adds: `For Kino on Windows and
+  Android. In browsers, YouTube chooses the quality.`
 
 ---
 
@@ -958,6 +1066,9 @@ Windows (that depends on libmpv's track selection); what the Windows Subtitles f
   with Fit width/height depending on the window's shape; defaults plus a per-file override; reset as in the spec.
 - Sound: volume, mute (not saved), boost to 200% with the exact disclaimer texts if the engine allows, YouTube capped
   at 100%; audio track list labelled `title · LANG · codec · n ch`.
+- Tracks for everyone (feature `tracks.control`): describe, apply by `rev`, match and lock exactly as [§3.4](#34-tracks-for-everyone-feature-trackscontrol);
+  offer setting it only with the permission and known tracks.
+- YouTube quality (feature `youtube.quality`) for native YouTube playback: [§3.5](#35-youtube-quality-feature-youtubequality).
 - Personal sync offset ±2000 ms, applied as `expected + offset` ([[Reference-Sync]]).
 - Sync details default from a production switch, the viewer's choice stored separately.
 - Storage: one local store per profile; nothing in [§7.3](#73-never-sent) ever sent.

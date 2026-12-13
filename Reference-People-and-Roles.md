@@ -39,7 +39,7 @@ Because member records persist, a returning person keeps their custom roles, ove
 
 ### 2.1 Permission catalogue
 
-There are exactly 19 permissions. The order below is the catalogue order. The theatre sorts every stored permission list into this order (`uniquePermissions`). Both clients show the same group and label.
+There are exactly 20 permissions (19 until `tracks.control` was added on 2026-12-13). The order below is the catalogue order. The theatre sorts every stored permission list into this order (`uniquePermissions`). Both clients show the same group and label.
 
 | # | Key | Group | UI label (both clients) | What the theatre gates with it |
 |---|---|---|---|---|
@@ -51,19 +51,26 @@ There are exactly 19 permissions. The order below is the catalogue order. The th
 | 6 | `playlist.remove` | Playlist | Remove items | `playlist.remove` |
 | 7 | `playlist.reorder` | Playlist | Reorder items | `playlist.move` |
 | 8 | `subtitles.share` | Screen | Share subtitles | Upload (`POST …/subs`); unsharing someone else's file (with the rank rule) |
-| 9 | `screen.ready_check` | Screen | Start a ready check | `ready.start` |
-| 10 | `screen.settings` | Screen | Edit screen settings | `settings.update` |
-| 11 | `screen.invite` | Screen | See and regenerate the invite code | `code.regenerate`, and since 2026-12-09 (C-6.11, feature `invite.permission`) who is sent the current code: `screen` is per viewer, and gaining or losing the permission re-sends it ([[Reference-Lobby-and-Screens#13-invite-and-screen-settings]]). |
-| 12 | `chat.send` | Chat | Send messages | `chat.send` (also needs "not muted") |
-| 13 | `chat.gif` | Chat | Send GIFs | `chat.gif` (also needs "not muted") |
-| 14 | `chat.react` | Chat | Send reactions | `react` (also needs "not muted") |
-| 15 | `viewers.mute` | Moderation | Chat-mute viewers | `viewer.mute` |
-| 16 | `viewers.kick` | Moderation | Kick viewers | `viewer.kick` |
-| 17 | `viewers.ban` | Moderation | Ban viewers | `viewer.ban` |
-| 18 | `roles.assign` | Roles | Assign roles | `roles.assign` |
-| 19 | `roles.manage` | Roles | Create and edit roles, set overrides | `roles.create`, `roles.update`, `roles.delete`, `viewer.overrides` |
+| 9 | `tracks.control` | Screen | Choose tracks for everyone | `item.tracks` (since 2026-12-13, feature `tracks.control`): a default audio and subtitle track per item that everyone switches to at once, and a lock on which tracks viewers may pick ([[docs]] §13.8) |
+| 10 | `screen.ready_check` | Screen | Start a ready check | `ready.start` |
+| 11 | `screen.settings` | Screen | Edit screen settings | `settings.update` |
+| 12 | `screen.invite` | Screen | See and regenerate the invite code | `code.regenerate`, and since 2026-12-09 (C-6.11, feature `invite.permission`) who is sent the current code: `screen` is per viewer, and gaining or losing the permission re-sends it ([[Reference-Lobby-and-Screens#13-invite-and-screen-settings]]). |
+| 13 | `chat.send` | Chat | Send messages | `chat.send` (also needs "not muted") |
+| 14 | `chat.gif` | Chat | Send GIFs | `chat.gif` (also needs "not muted") |
+| 15 | `chat.react` | Chat | Send reactions | `react` (also needs "not muted") |
+| 16 | `viewers.mute` | Moderation | Chat-mute viewers | `viewer.mute` |
+| 17 | `viewers.kick` | Moderation | Kick viewers | `viewer.kick` |
+| 18 | `viewers.ban` | Moderation | Ban viewers | `viewer.ban` |
+| 19 | `roles.assign` | Roles | Assign roles | `roles.assign` |
+| 20 | `roles.manage` | Roles | Create and edit roles, set overrides | `roles.create`, `roles.update`, `roles.delete`, `viewer.overrides` |
 
 Sources: `kino/theatre/src/rbac.ts:4-24`, `kino/theatre/src/screen.ts:454-822`, `kino-enhanced-windows/src/Kino.Core/Protocol/Permissions.cs:30-51`, `kino-enhanced-web/src/core/rbac.ts:6-26`.
+
+**A permission a client doesn't know** (every client released before 2026-12-13 for `tracks.control`): it is in
+`ViewerInfo.permissions`, `allow`, `deny` and `Role.permissions` as a plain string, and clients ignore it. Their role
+and override editors don't show it. Rule for every client from now on: list the catalogue in this order, and when
+saving a role or overrides, keep any permission you don't know that the role or viewer already has (send it back
+unchanged), because the theatre stores the list as sent and would drop it.
 
 Not a permission (owner only): `cohosts.set`, `host.transfer`, `screen.close`. Owner or acting host only: `item.duration`. Anyone joined: `ready.answer`, `status`, `buffering`, `rtt`, `item.ended`, `leave`, unsharing your own subtitles.
 
@@ -84,7 +91,7 @@ Built-in roles, created with every screen (`kino/theatre/src/rbac.ts:58-70`):
 
 | Role | id | Position | Colour | Default permissions | Who has it | Editable |
 |---|---|---|---|---|---|---|
-| Co-host | `cohost` | 900 | `#e8a33d` | all 19 | Everyone on the co-host list (set by the host) | No. Nobody, not even the host, can change it. |
+| Co-host | `cohost` | 900 | `#e8a33d` | all 20 (a screen stored before a permission existed gets it when loaded) | Everyone on the co-host list (set by the host) | No. Nobody, not even the host, can change it. |
 | Viewer | `viewer` | 0 | `null` | `chat.send`, `chat.gif`, `chat.react` | Everyone | Permissions only. Name, colour and position are fixed. |
 
 The host is **not** a role. The host is whoever holds the owner token (`ownerKey`). There is no "Host" entry in the roles list.
@@ -145,6 +152,7 @@ If `roles.create` has no `position`: one above the highest custom role ranked be
 | `playlist.remove` | yes | yes | yes¹ | no |
 | `playlist.reorder` | yes | yes | yes¹ | no |
 | `subtitles.share` | yes | yes | yes¹ | no |
+| `tracks.control` | yes | yes | yes¹ | no |
 | `screen.ready_check` | yes | yes | yes¹ | no |
 | `screen.settings` | yes | yes | yes¹ | no |
 | `screen.invite` | yes | yes | yes¹ | no |
@@ -264,6 +272,8 @@ Rejections arrive as `error { code, message }`. They do not close the connection
 | Transfer to someone not connected | `bad_request` | `the new host must be present` | `screen.ts:749` |
 | Chat, GIF or reaction while muted | `forbidden` | `you are muted in this screen` | `screen.ts:1015-1017` |
 | `item.duration` from a non-authority | `forbidden` | `only the host can set an item's length` | `screen.ts:442` |
+| `item.tracks` without the permission | `forbidden` | `you don't have permission: tracks.control` | `screen.ts` (`item.tracks`) |
+| More than 10 `item.tracks` in 60 s | `rate_limited` | `slow down a little` | `ratelimit.ts` `TRACKS_RATE` |
 | Malformed field | `bad_request` | e.g. `name must be 1-32 characters`, `colour must be #rrggbb or null`, `unknown permission <x>`, `position must be a number in [1, 899]`, `viewer must be a viewer id`, `role must be a role id`, `viewers must be an array` | `protocol.ts:229-279`, `:411-450` |
 
 Join-time checks, in this order (`kino/theatre/src/screen.ts:308-349`). All of these close the socket with code 4001 and the error code as the reason:
@@ -615,6 +625,7 @@ The theatre posts these as `chat` messages with `kind: "system"` ([[Reference-Ch
 | Display name changed with `name.set` (not for chat-muted viewers) | `<old name> is now called <new name>` | `disclose.ts:44-46` |
 | Someone becomes acting host | `<name> is standing in for the host` | `screen.ts:1092` |
 | Host back after someone acted | `The host is back` | `screen.ts:1093` |
+| Tracks for everyone set or cleared (`item.tracks`, 2026-12-13) | `<name> changed the audio track for <item>` / `<name> changed the subtitles for <item>` / `<name> changed the audio track and subtitles for <item>` | `tracks.ts` `tracksNotice` |
 
 A name lookup that fails uses `Someone` (`screen.ts:1044-1046`). Mute, unmute, override changes and role create, edit or delete post nothing. Reordering co-hosts posts nothing.
 
@@ -626,7 +637,7 @@ A name lookup that fails uses `Someone` (`screen.ts:1044-1046`). Mute, unmute, o
 | Role name | 1–32 characters after cleaning | theatre `protocol.ts:17`; inputs `MaxLength` 32 |
 | Custom roles per screen | 20 (built-ins not counted) | theatre `rbac.ts:35`, `screen.ts:601`; Web disables `＋ New role`; Windows disables `New role` from 0.4.0 (`Permissions.MaxCustomRoles`) |
 | Custom role position | 1–899 (integer after rounding) | theatre `protocol.ts:418`, `:429` |
-| Permissions per list in a message | 64 entries (duplicates dropped; only 19 exist) | theatre `protocol.ts:276` |
+| Permissions per list in a message | 64 entries (duplicates dropped; only 20 exist) | theatre `protocol.ts:276` |
 | Co-hosts | at most 25 ids per `cohosts.set` | theatre `protocol.ts:448` |
 | Max viewers | default 10; settable 2–25 | theatre `protocol.ts:18-19`, `:465`; Windows create and settings boxes 2–25 |
 | Capacity count | connected viewers (excluding the newcomer's own replaced socket) + seats held for others in grace; the host is never refused | theatre `screen.ts:348-349` |
@@ -642,7 +653,7 @@ These are places where [[docs]] says one thing and the code does another.
 
 1. **No Host role.** §8.3 lists a fixed "Host" role. In the code the host is the owner token, with rank 1000. There are only two built-in roles: Co-host and Viewer.
 2. **Co-host role is fixed for everyone.** §8.3 says only Host cannot be edited. In the code the Co-host role cannot be edited by anyone, including the host. The Viewer role's name, colour and position are also fixed; only its permissions change.
-3. **Co-host permissions.** §8.3 says "everything except `roles.manage` on Host/Co-host and ownership actions". The Co-host role holds all 19 permissions. The limits come from rank (900 cannot act on 900 or 1000) and from owner-only checks.
+3. **Co-host permissions.** §8.3 says "everything except `roles.manage` on Host/Co-host and ownership actions". The Co-host role holds all 20 permissions. The limits come from rank (900 cannot act on 900 or 1000) and from owner-only checks.
 4. **Grant rule.** "You can't grant permissions you don't have" applies to role create and edit (added permissions) and to allow overrides. It is not in §8.
 5. **Overrides need `roles.manage`.** §8 does not say which permission sets overrides. The code also applies the rank rule to the target.
 6. **Rank-gated actions.** §8.2 names kick, ban and mute. The code also rank-gates role assignment, overrides and unsharing someone else's subtitles.

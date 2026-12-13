@@ -503,6 +503,16 @@ Audio.` (`AudioFallback`; failures less than 3 s apart count as one).
 
 **Web:** no menu. See the Audio track row in section 6.
 
+**Spec 2026-12-13 (no client yet).** (1) *Tracks for everyone* (feature `tracks.control`): the Audio and Subtitles
+panels show `For everyone: …` and `Viewers may choose: …` under the track list, disable locked tracks (tooltip `Locked
+by {by}`), and give `tracks.control` holders a `For everyone` part (`Default for everyone`, `Viewers may choose`,
+`Apply to everyone`, `Let everyone choose`); rules and texts in [[Reference-Subtitles-View-and-Storage]] §3.4. On the
+web the Audio button stays (it shows the audio part as information). (2) *Native YouTube* ([[docs]] §15.6): while a
+YouTube item plays in libmpv, the Audio panel lists YouTube's audio languages and the `YouTube's own controls` switch
+is gone; the switch shows only while the item plays in the IFrame player (fallback). The Picture panel gets `Quality`
+during YouTube items ([[Reference-Subtitles-View-and-Storage]] §3.5), and the Subtitles button is enabled for natively
+played YouTube items.
+
 ### 9a. Chapters drop-up (Windows 0.6.0)
 
 Owner request 2026-12-13 (`MainWindow.Chapters.cs`, `ChapterList`, `ChapterThumbs`, `MpvThumbnails`, unit

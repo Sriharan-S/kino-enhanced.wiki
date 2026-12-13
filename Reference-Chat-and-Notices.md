@@ -667,6 +667,7 @@ All are posted by the theatre as `kind: "system"`, stored in history and shown i
 | `Waiting for {A, B}…` | a hold starts | `:896` |
 | `{name} resumed without waiting` | Resume anyway, or play pressed during a hold | `:921` |
 | `Everyone is ready` / `Ready check: {n} of {m} ready` | a ready check ends | `:953` |
+| `{name} changed the audio track for {item}` / `{name} changed the subtitles for {item}` / `{name} changed the audio track and subtitles for {item}` | `item.tracks` set or cleared a part (feature `tracks.control`, 2026-12-13); not posted when nothing changed | `tracks.ts` `tracksNotice` |
 
 Not posted: chat-mute or unmute, subtitle unshare, settings changes, role create, edit or delete, the screen code changing.
 

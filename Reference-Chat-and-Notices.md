@@ -10,6 +10,8 @@ Source roots used below:
 
 Status: on Windows, pop-ups, mute and hide (C-18.8 to C-18.10) are built and unit-tested (prefs) but have not been checked by hand (`kino/ROADMAP.md:1688-1690`).
 
+**Android layout (2026-12-14 redesign, 0.6.0).** [[Reference-Android-Design]] has where the Chat tab, the side sheet, pop-ups and notices sit per window, and the keyboard. The rules on this page are unchanged.
+
 ## Contents
 
 1. [Constants at a glance](#1-constants-at-a-glance)

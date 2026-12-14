@@ -2,6 +2,8 @@
 
 This page covers who is in a screen and what each person may do. It describes the viewers tab and its per-viewer menu, the host, co-hosts and the acting host, handover, the role and permission model, the roles page, how each client's UI changes with permissions, moderation (chat mute, kick, ban), the "only for you" chat choices, and the limits that apply. It documents the rules as they are implemented in the theatre (`kino/theatre/src`), the Windows client (`kino-enhanced-windows`) and the Web client (`kino-enhanced-web`). The theatre is the only enforcer. Clients only hide or disable what the theatre would refuse. Where the code and [[docs]] (§6.4, §7–§9, §12, §22) disagree, the code is described and the gap is listed in [Differences from the spec](#13-differences-from-the-spec). Wire formats are in [[Reference-Protocol]]. Sync statuses are in [[Reference-Sync]]. Chat and system messages are in [[Reference-Chat-and-Notices]]. Screen settings and joining are in [[Reference-Lobby-and-Screens]].
 
+**Android layout (2026-12-14 redesign, 0.6.0).** [[Reference-Android-Design]] has the Viewers tab, viewer actions as a sheet or side sheet, and Screen settings, Roles and Overrides as pages or side sheets. The rules on this page are unchanged.
+
 ## Contents
 
 1. [Identity of a viewer](#1-identity-of-a-viewer)

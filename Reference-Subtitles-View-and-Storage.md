@@ -12,6 +12,8 @@ A new client (Android, Linux) should be buildable from this page plus [[Referenc
 
 Citations are `repo/path:line`, with repos `kino-enhanced-windows`, `kino-enhanced-web` and `kino` (the theatre).
 
+**Android layout (2026-12-14 redesign, 0.6.0).** [[Reference-Android-Design]] has the Picture, Audio and Subtitles sheets (bottom sheets on a phone held upright, side sheets otherwise), and that they work alone too. The rules on this page are unchanged.
+
 ## Contents
 
 1. [Subtitles](#1-subtitles)

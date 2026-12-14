@@ -15,6 +15,8 @@ colour roles and shapes, Material Symbols, the play button and seek bar in flat 
 2026-12-07); Windows keeps native WinUI controls with the original's colours as its accent. This page describes that
 layout; screenshots before and after are in `kino/design/audit/`.
 
+**Android layout (2026-12-14 redesign, 0.6.0).** [[Reference-Android-Design]] has the player's layouts per window (stacked, immersive, supporting pane, tabletop), where every bar, pill, overlay, pop-up and notice sits in each, fullscreen and Back. The rules on this page are unchanged.
+
 ## Contents
 
 1. [Overall structure](#1-overall-structure)

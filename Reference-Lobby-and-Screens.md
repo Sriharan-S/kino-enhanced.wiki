@@ -10,6 +10,8 @@ wire format of the messages named here is in [[Reference-Protocol]]; clock sync 
 cited as `repo/path:line`. The repos are `kino-enhanced-windows`, `kino-enhanced-web` and `kino` (the theatre in
 `kino/theatre/src`, the directory site in `kino/directory`).
 
+**Android layout (2026-12-14 redesign, 0.6.0).** [[Reference-Android-Design]] has the lobby's compact and two-pane layouts, the Create (and Make it a screen), Join, password, name and Invite sheets. The rules on this page are unchanged.
+
 ## Contents
 
 1. [Device identity](#1-device-identity)

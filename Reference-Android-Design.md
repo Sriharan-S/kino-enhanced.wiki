@@ -12,6 +12,20 @@ Related: [[Reference-Player-Layout]] (what each control does), [[Reference-Lobby
 [[Reference-Chat-and-Notices]], [[Reference-People-and-Roles]], [[Reference-Subtitles-View-and-Storage]],
 [[Reference-Playlist-and-Media]] (Open with Kino and Make it a screen, docs §13.9), roadmap C-23.3, C-23.6, C-23.8.
 
+**The new look** (JVM screenshots from the tests, 2026-12-14; sample data, a flat stand-in for the video):
+
+| Phone, lobby | Phone, screen (Chat) | Phone, alone | Make it a screen |
+|---|---|---|---|
+| ![](images/android-0.6.0/phone-lobby-dark.png) | ![](images/android-0.6.0/phone-player-chat-dark.png) | ![](images/android-0.6.0/phone-alone-dark.png) | ![](images/android-0.6.0/phone-make-it-a-screen-dark.png) |
+
+| Phone on its side | Audio as a side sheet (light) |
+|---|---|
+| ![](images/android-0.6.0/landscape-player-dark.png) | ![](images/android-0.6.0/landscape-audio-sheet-light.png) |
+
+| Tablet, screen with the supporting pane | Tablet, lobby with the start pane |
+|---|---|
+| ![](images/android-0.6.0/expanded-player-dark.png) | ![](images/android-0.6.0/expanded-lobby-dark.png) |
+
 ## Contents
 
 1. [Window size classes](#1-window-size-classes)
@@ -202,8 +216,7 @@ C-23.7.1: Create a screen and the code field are visible without scrolling at 36
 └────────────────────────────────────────────┴──────────────────────┘
 ```
 
-The start pane is 320 dp (360 dp from 840 dp); the screen list is at most 720 dp wide and, from 1200 dp, two columns of
-cards.
+The start pane is 320 dp (360 dp from 840 dp); the screen list fills the main pane (one column of cards).
 
 ## 4. Navigation and Back
 
@@ -224,6 +237,10 @@ What Back does, first that applies:
 | In a screen | leaves; the host is asked first (who takes over, or when it closes) |
 | About | back to the lobby |
 | Lobby | Android's default (the app goes to the background) |
+
+The session flips from alone to a screen in one step, but two collected flows can land in different frames; the lobby
+is shown only if it is still the place 150 ms later, and the player reads the controller directly, so it never drops
+out (and the video surface is never torn down) while alone becomes a screen.
 
 The order is a pure function (`PlayerChrome.back()`, `PlayerChromeTest`). Gestures: Android's back gesture everywhere;
 sheets drag down to close; the bottom sheet's drag handle; swipe on the screen edge in immersive shows the system bars.
@@ -356,12 +373,18 @@ animate in and out of composition, which would tear down a `SurfaceView`.
   `app/build/screenshots/` (CI artifact `screenshots`). A selection is in the release notes.
 - `FullscreenControlsTest` keeps the ≤ 22% rule; `PlayerLayoutTest` (modes and geometry), `PlayerChromeTest` (Back
   order), `AppDestinationTest`.
-- Device tests on CI's emulator drive the new UI (tabs, Add a link, Play), **Open with** (an `ACTION_VIEW` intent with
-  a video plays alone) and **Make it a screen** (the screen starts with the file at its position).
+- Device tests on CI's emulator drive the new UI (tabs read "Viewers, 2", Add a link, Play), **Open with**
+  (`OpenWithDeviceTest`: Android offers Kino for a video and a video link; a `file:` video sent to the running Kino plays
+  alone at once) and **Make it a screen** (the screen starts with the file at its position, playing, with libmpv's load
+  count unchanged).
+- Screenshots of the new look: `app/build/screenshots/adaptive-*.png` (CI artifact `screenshots`), e.g.
+  `adaptive-phone-lobby-dark`, `adaptive-phone-player-chat-dark`, `adaptive-phone-alone-dark`,
+  `adaptive-landscape-player-dark`, `adaptive-landscape-audio-sheet-light`, `adaptive-expanded-player-dark`,
+  `adaptive-expanded-lobby-dark`, `adaptive-phone-make-it-a-screen-dark`.
 
 ## 12. What was removed
 
 `SoloScreen.kt` (the alone player is the screen's player now, with its sheets), the second fullscreen composition
 (`FullscreenUi`), `PeoplePage`/`PageScaffold` full-screen dialogs (now `KinoSheet` pages), the lobby's three action
-cards and the display headline (one Start card), `BusyDialog` (busy states are in their buttons since 0.5.0), and the
+cards and the display headline (one Start card), and the
 per-dialog row helpers that duplicated each other (`CheckRow`, `RadioRow`, `SwitchRow`, `Label`, `Rule` in four files).

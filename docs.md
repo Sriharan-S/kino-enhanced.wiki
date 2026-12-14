@@ -539,6 +539,30 @@ snapshot. At most 10 changes a minute per viewer. Removing the item removes its 
 
 ---
 
+### 13.9 Open with Kino, and making a screen from what plays alone
+Owner decision 2026-12-14: Kino is a video player to the operating system, and a file opened with it plays at once,
+alone; from there it can become a screen.
+
+- **Registration.** Windows and Android register Kino as a video player (and an audio player for the audio types it
+  plays): Windows in `Open with` and `Default apps` for the media file types (per user, no administrator rights;
+  the portable copy offers to register from Settings and can undo it); Android through `ACTION_VIEW` (and
+  `ACTION_SEND` for shared files) for `video/*`, `audio/*` and the common extensions, `content://` and `file://`
+  addresses and http(s) media links. Kino never makes itself the default on its own: the system asks the user.
+- **Opening.** Opening a file (or a media link) with Kino plays it **alone, at once**, with its resume position
+  (§13.7), local subtitles of the same name, and every local option. No question first. If Kino is already running,
+  the file goes to the running copy (Windows: the single instance; Android: the existing task):
+  - alone or in the lobby: it replaces what plays alone;
+  - in a screen: it is offered as in-screen opening already works (Open now, or added to the playlist with permission;
+    otherwise a notice says it can't be played for everyone and offers **Play alone instead**, which leaves nothing).
+- **Make it a screen.** While something plays alone, the player shows **Make it a screen** (in the top bar or the
+  overflow menu on narrow screens). It opens the Create dialog (the fastest usable theatre, the remembered name and
+  visibility); on creating, the screen starts with this file (or link) as its first item at the **current position**,
+  in the current play/pause state, and the player stays open without reloading (the same libmpv instance carries on;
+  the subtitles and options stay). Theatres that are unavailable or a refusal keep it playing alone, with the reason.
+  YouTube alone follows the client's native YouTube rules (§15.6); where a client can't play YouTube alone, opening a
+  YouTube link offers **Make it a screen** straight away.
+- Nothing about the file leaves the device until the screen is made (then only its name and duration, §13.2).
+
 ## 14. Sync Engine
 
 ### 14.1 Goal

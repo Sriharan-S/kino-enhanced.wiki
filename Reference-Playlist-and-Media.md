@@ -628,6 +628,10 @@ The same 25 extensions on both clients (`MediaMatch.cs:30-34`, `media.ts:90-94`)
 
 `.mkv .mp4 .m4v .avi .mov .webm .wmv .flv .ts .m2ts .mts .mpg .mpeg .ogv .3gp .vob .divx .rmvb .mp3 .flac .m4a .aac .ogg .opus .wav`
 
+Windows 0.7.1 adds `.mka` and `.wma` (27), so every type Kino registers for Open with
+([[Reference-Lobby-and-Screens#114-open-with-kino-windows-071]]) also counts in a drop or a folder (unit
+`OpenWithTests.EveryTypeKinoRegistersIsMediaForDropsAndFolders`).
+
 They decide what a folder and a drop contribute. On Windows libmpv plays far more than this list; picked files are not filtered at all. On Web, picked and dropped files also count as media when their MIME type starts with `video/` or `audio/`.
 
 ### 12.2 Web format check (`formats.ts`)
@@ -1055,19 +1059,38 @@ volume, subtitles from your own files) and resume ([§11](#11-resume-positions))
 
 ### 15.1 Windows
 
-Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file picker, any type) (`MainWindow.xaml:77-80`, `MainWindow.xaml.cs:389-397`), a drop ("Play {name} here", [§7.1](#71-windows)), or a file or URL on the command line.
+Ways in: the top bar's **Open a file** button (icon `OpenFile`, single-file picker, any type) (`MainWindow.xaml.cs` `OnOpenClick`), a drop ("Play {name} here", [§7.1](#71-windows)), a file or URL on the command line, and since **0.7.1** **Open with Kino** from Explorer or a default app ([[Reference-Lobby-and-Screens#114-open-with-kino-windows-071]]). A file or link from outside goes through `OpenFromOutside` (`MainWindow.OpenWith.cs`, rules `OpenRequests`, `Kino.Core/Media/OpenRequests.cs`): the start-up file is opened as soon as the window has loaded, **before** the theatre list (playing alone needs no theatre); launches handed over before that wait until it is open, so the window's own file is the first.
 
-`OpenMedia(pathOrUrl)` (`MainWindow.xaml.cs:403-421`):
+**Several files at once (0.7.1).** Explorer starts one Kino per selected file, a moment apart. Files arriving within **2 s** of the previous one (measured from the last arrival, so a long selection stays one) count as one selection, as a drop of the same files does: alone, the first to reach Kino plays and the others are **ignored**, with the 6 s notice `Kino plays one file at a time alone: playing {name}, {n} other file(s) left out. Make it a screen to play them as a playlist.` (each new count replaces it); in a screen, the first opens (below) and the others are offered as a drop's are (`OfferFilesAsync(addToPlaylist: playlist.add)`: added, or only matched). Explorer starts them in the selection's order, so "first" is normally the first selected.
 
-- **Not in a screen**: remember it as the loaded source, title = file name (or the full URL), load it, leave the lobby, **unpause** at once. Play/pause and seeks act on the local player only. When the file is ready its picture settings and resume position apply ([§11](#11-resume-positions)). Home restarts it.
-- **In a screen**: show the video page, then
-  - a local path → `OfferFilesAsync([path], addToPlaylist: true, openNow: true)`: with `playlist.add` and the file not yet on the playlist → `load` (Open now); already on the playlist (mapped to an item with the same name) → only matched; without permission → only matched;
-  - a URL → with `playlist.add_external`, `playlist.add` as a `url` item whose name is the whole URL; without permission, nothing happens.
+`OpenMedia(pathOrUrl)` (`MainWindow.xaml.cs`):
 
-**Open before joining** (`MainWindow.xaml.cs:227-230`). When a screen is created or joined while a local file is loaded alone, the file is offered with `openNow: true`, and `addToPlaylist` only if the screen's playlist is empty. So in a new, empty screen someone who may add makes it the first item; otherwise it is only matched. Because the file is already in libmpv, `EnsureCurrentLoaded` adopts it without reloading ([§9.1](#91-load-procedure) step 7). A link played alone is not carried into the screen.
+- **Not in a screen**: a YouTube link (0.7.1) plays natively (below). Anything else: remember it as the loaded source, title = file name (or the link's name), load it, leave the lobby (the home page goes, a dialog over it closes), **unpause** at once. Play/pause and seeks act on the local player only. When the file is ready its picture settings, resume position ([§11](#11-resume-positions)) and a same-named subtitle file (offered, not turned on) apply. Home restarts it.
+- **In a screen** (`OpenInScreenAsync`, `InScreenOpening`; 0.7.1, docs §13.9): show the video page, then
+  - a local path with `playlist.add` → `OfferFilesAsync([path], addToPlaylist: true, openNow: true)`: not yet on the playlist → `load` (Open now); already on it (mapped to an item with the same name) → only matched;
+  - a local path without `playlist.add`: offered for matching; if it is this viewer's copy of an item → the notice `Using {file} as your copy of {item}.`; otherwise the sticky notice `{file} can't play for everyone: you can't add files to this screen's playlist.` with **Play alone instead**;
+  - a link with `playlist.add_external`: a YouTube link → `load` of a `youtube` item titled by oEmbed; any other link is checked and named as Add link does ([§13](#13-link-items)), then `load` (Open now; before 0.7.1 it was appended with `playlist.add`); without the permission → the same notice (`… you can't add links …`) with **Play alone instead**.
+  - **Play alone instead** leaves the screen (the host is asked first, as Leave asks: [[Reference-Lobby-and-Screens#122-leaving]]) and plays it alone. Nothing is added anywhere.
+
+**YouTube alone (0.7.1).** A YouTube link outside a screen plays natively as a screen's YouTube item does ([§14.6](#146-native-youtube-playback-spec-2026-12-13-windows-070-android-050)): the title reads `YouTube video` while yt-dlp reads it (the busy spinner shows), the streams for this viewer's own quality (no screen: their choice, else 1080p, or Auto) and YouTube's original audio go to libmpv as one `edl://` address with the chapters file, and it plays at once titled with the video's title. Its resume key is the watch address. If yt-dlp is missing or can't open it (or no stream fits), nothing stays loaded and the sticky notice `This YouTube video can't play alone here ({reason}). Make it a screen to watch it in YouTube's own player; it can be just you.` offers **Make it a screen**, which opens the dialog below for that video (title from oEmbed); the screen then starts it from 0, playing. There is no embed fallback alone.
+
+**Make it a screen (0.7.1, C-13.24, docs §13.9;** `MainWindow.MakeScreen.cs`, rules `SoloHandover` in `Kino.Core/SoloHandover.cs`, unit `SoloHandoverTests`**).** While something plays alone (not in a screen, a file name known), the top bar shows **Make it a screen** ([[Reference-Player-Layout#3-top-bar]]). It opens a dialog over the video, `Make it a screen` ([[Reference-Lobby-and-Screens#71a-windows-make-it-a-screen-dialog-071]]). Creating a screen while something plays alone, from this dialog **or the home page's Create card**, hands it over:
+
+1. What plays is described (`SoloSourceAsync`): a file → `local`, its name and its probe's length (as when added); a link → `url` with its address, name and the player's length; native YouTube → `youtube` with the watch address, title and length. A link must be `http`/`https` and at most 2048 characters, else it stays alone with the reason.
+2. The screen is created and joined with its **sync engine held** (`ScreenSession.CreateAsync(holdPlayback: true)`: after the join's clock burst the engine stays disabled), so nothing pauses, seeks or reloads the player. Open before joining's offer is skipped for it, and nothing is loaded for the screen's item until step 4.
+3. `load` (Open now) is sent; the theatre makes it current, paused at 0. Kino waits for that item (a new id, the same kind) and its anchor, at most 10 s.
+4. The item is mapped to what plays: a file by hand (`_manual`, so no other copy of the same length is picked), a YouTube video by giving the screen's native state yt-dlp's answer and the streams playing; then `EnsureCurrentLoaded` adopts what libmpv has (the same instance; subtitles, audio track and picture settings stay).
+5. The position is read from libmpv now, with the play state. With `playback.seek` and a position of 0.05 s or more, `seek` is sent: while paused to that position; while playing **ahead by the time to the theatre's scheduled start**, `rtt/2 + clamp(rtt/2 + 150 ms, 200 ms, 800 ms)` (the theatre's lead for one viewer, docs §14.5; rtt the clock's, 200 ms before one is measured), so the timeline's start lands where the player will be. Then, if playing and with `playback.toggle`, `play`. So: `load`, `seek {to}`, `play` (playing at 10:00 with a 200 ms round trip: `seek 600.35`); paused at 10:00: `load`, `seek 600`; at the start: `load` (and `play`).
+6. Kino waits (at most 5 s) for the anchor with that position and state, and while playing until its start time has come (at most 1 s; before it the engine would pause and wait); then the engine is released and follows the timeline. What is left is a small drift that speed correction eases away (within 0.25 s nothing happens): never a pause, a seek or a reload. No "Resume from" offer appears for the file.
+
+A theatre error while waiting, no answer within 10 s, or a theatre that is unavailable keeps it **playing alone**: the screen is left again (the engine never touched the player) and the reason is shown, in the dialog (`It still plays alone: the screen couldn't start with it ({reason}).`), or as a sticky notice once the dialog has closed. The name, visibility and size of the screen created are remembered (`LocalPrefs.LastScreenName`, `LastScreenPrivate`, `LastMaxViewers`; never the password). `--create` with a media argument goes the same way (the automated sync tests then also run `--autoplay`).
+
+**Open before joining** (`MainWindow.xaml.cs`, `AttachSession`). When a screen is **joined** while a local file is loaded alone, the file is offered with `openNow: true`, and `addToPlaylist` only if the screen's playlist is empty. So in an empty screen someone who may add makes it the first item; otherwise it is only matched. Because the file is already in libmpv, `EnsureCurrentLoaded` adopts it without reloading ([§9.1](#91-load-procedure) step 7), but the screen's paused anchor at 0 applies to it. A link played alone is not carried into a joined screen. A **created** screen uses Make it a screen's hand-over instead (0.7.1).
 
 The lobby page can be shown over it with the top bar's `Lobby` button; playback goes on behind it
-(`MainWindow.Lobby.cs:43-60` doesn't pause).
+(`MainWindow.Lobby.cs` `OnLobbyButtonClick` doesn't pause).
+
+Checked by unit tests (`OpenWithTests`, `SoloHandoverTests`) and code review, not by hand.
 
 ### 15.2 Web
 
@@ -1156,8 +1179,8 @@ Checked by unit and screenshot tests, not by hand.
 | Topic | Windows | Web |
 |---|---|---|
 | Add buttons without permission | hidden | disabled |
-| Open now for files | top bar **Open a file** (and drops); file already on the playlist (same name) → only matched | **Open now…** in the playlist tab; file already on the playlist (same name) → that item plays (`playlist.play`) |
-| Open now for links | no | **Open now** in the link dialog; also used when nothing is current |
+| Open now for files | top bar **Open a file**, Open with (0.7.1) and the command line; file already on the playlist (same name) → only matched | **Open now…** in the playlist tab; file already on the playlist (same name) → that item plays (`playlist.play`) |
+| Open now for links | **Open now** in the Add a link row; a link opened from outside (Open with, the command line; 0.7.1) | **Open now** in the link dialog; also used when nothing is current |
 | Bare YouTube id in the link box | refused (must be an absolute http(s) URL) | accepted |
 | Link length when adding | not probed | probed for up to 10 s |
 | Link name length | not cut (the theatre rejects > 260) | cut to 200 |
@@ -1174,7 +1197,7 @@ Checked by unit and screenshot tests, not by hand.
 | Resume in a screen | saved, never offered | saved, offered as "Resume from m:ss" |
 | Resume alone | applied with a toast | applied with a toast, same words |
 | Ways to play alone | top bar **Open a file**, a drop, the command line | lobby **Open a file**, **Play a link**, a drop on the lobby; in the player **Open a file** and a drop |
-| Links alone | any URL libmpv opens | direct `http`/`https` links only; YouTube refused |
+| Links alone | any URL libmpv opens; YouTube natively (0.7.1), else **Make it a screen** offered | direct `http`/`https` links only; YouTube refused |
 | Lobby while playing alone | playback goes on behind it | the file pauses; **Back to video** plays on |
 | Position under 10 s | deletes the entry | ignored (old entry kept) |
 | YouTube positions | not saved | saved |

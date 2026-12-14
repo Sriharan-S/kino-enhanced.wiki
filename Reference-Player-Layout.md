@@ -234,11 +234,12 @@ loaded (the screen's current item, or the file playing alone), `"Kino"` with not
 | # | Element | Content | Accessible name | Tooltip | Visible / enabled |
 |---|---|---|---|---|---|
 | 1 | `ScreenSettingsButton` | icon `Settings` only | `Screen settings` | `Invite and screen settings` | In a screen with `screen.settings` or `screen.invite`. Opens the invite and settings dialog (section 17). |
+| 1a | `MakeScreenButton` (0.7.1) | icon `Viewers` + text `Make it a screen` | `Make it a screen` | `Create a screen that starts with this, where it is now, so others can join` | **Playing alone only** (not in a screen, something loaded; hidden in fullscreen, in `AppButtons`). Opens the Make it a screen dialog ([[Reference-Lobby-and-Screens#71a-windows-make-it-a-screen-dialog-071]]). |
 | 2 | `OpenButton` | icon `OpenFile` | `Open a file` | `Open a file` | Always (hidden in fullscreen). File picker, any type, starting in Videos. Solo: plays it. In a screen: offers it for matching and adds it if allowed. |
 | 3 | `LobbyButton` | icon `Lobby` + text `Lobby` | (from content) | none | **Outside a screen only** (playing alone; hidden in fullscreen): back to the home page, the file stays open. Since 0.5.0 (owner request 2026-12-12) there is no way to the lobby from a screen but Leave; an invite to another screen opened meanwhile asks "Join another screen?" (Leave and join / Cancel) first. |
 | 4 | `LeaveButton` | icon `Leave` + text `Leave` | `Leave screen` | `Leave the screen` | In a screen only (hidden in fullscreen). Leaves and shows the lobby. |
 
-Items 2 to 4 are in `AppButtons`, which is collapsed in fullscreen. All four use the `PlayerButton` style:
+Items 1a to 4 are in `AppButtons`, which is collapsed in fullscreen. All four use the `PlayerButton` style:
 transparent, no border, padding 9, minimum 38 × 38, and `AllowFocusOnInteraction="False"`.
 
 ### Web (`kino-enhanced-web/src/ui/ScreenView.tsx:504`)

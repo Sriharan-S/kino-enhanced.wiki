@@ -490,6 +490,35 @@ than 60 s. Errors: `The theatre list is still loading.`, `<Name> is unavailable 
 box is cleared (the name stays) and the video page shows. Any current screen is left before creating
 (`MainWindow.Lobby.cs:430-445`, `:452-478`).
 
+Since **0.7.1** the card starts with the last screen created on this device and profile: its name, visibility and max
+viewers (`LocalPrefs.LastScreenName`, `LastScreenPrivate`, `LastMaxViewers`, saved after each create, the name cleaned
+as the theatre keeps it; never the password, which is asked again). Creating a screen here while something plays alone
+hands it over to the new screen (see 7.1a).
+
+### 7.1a Windows: Make it a screen dialog (0.7.1)
+
+`MainWindow.MakeScreen.cs`, the dialog `CreateBody` (`MainWindow.xaml`), docs §13.9, C-13.24. While something plays
+alone, the top bar's **Make it a screen** opens a dialog over the playing video (the dialogs' scrim and card, 480 wide,
+title `Make it a screen`; Esc, the close button or **Cancel** close it). Top to bottom:
+
+1. A line: `A new screen starts with {name}, where it is now, and it keeps playing. Invite people with a code or a link.`
+   (for a YouTube link that couldn't play alone: `A new screen starts with {title}. Invite people with a code or a link;
+   it can be just you.`).
+2. `Screen name` (placeholder `Movie night`, max 64): the home card's text if any, else the remembered name.
+3. `Theatre`: the same list as the home card's picker (item 0 `Fastest (<name>)`, unavailable ones greyed out with the
+   reason), set to item 0, the fastest usable theatre; the theatres are pinged again when the last ping is older than 60 s.
+4. `Visibility` (Public / Private) and `Max viewers` (2–25), from the home card; `Password (required)` and
+   `Hide from the lobby (join by code only)` when private.
+5. The message line (red), then **Create screen** (accent, enabled under the home card's rules) and **Cancel**.
+
+On **Create screen** the home card takes the same name, visibility and size, the button shows a ring and `Creating…`,
+and the screen is created as in 7.1 on the picked theatre, then what plays is handed over without reloading
+([[Reference-Playlist-and-Media#151-windows]], "Make it a screen"). Success closes the dialog. A create error (no
+theatre, a refusal) shows in the dialog; a hand-over that fails leaves the new screen again and keeps it playing alone,
+with `It still plays alone: the screen couldn't start with it ({reason}).` (as a sticky notice once the dialog has
+closed).
+
+
 ### 7.2 Web create dialog
 
 `Lobby.tsx:324-426`. Title `Create a screen`. Fields, top to bottom:
@@ -740,7 +769,7 @@ automated sync tests.
 | Flag | Value | Effect |
 |---|---|---|
 | (positional) | invite link | Any argument that parses as an invite ([§8.2](#82-link-formats)) joins it after start. |
-| (positional) | file or URL | The first other non-flag argument is opened as media (solo playback, or offered to the screen once in one). |
+| (positional) | file or URL | The first other non-flag argument is opened as media: alone at once, or in-screen opening in a screen (0.7.1, 11.4). A `file:` address becomes its path; a relative path is made absolute against the launching folder before it is handed to a running Kino (`LaunchOptions.ResolveMedia`). Further ones are ignored. `LaunchOptions` is in Kino.Core since 0.7.1 (unit `OpenWithTests`). |
 | `--profile` | name | Profile for identity, prefs and the single-instance channel; window title becomes `Kino — <name>`. Default `default` (title `Kino`). |
 | `--theatre` | url | Use only this theatre (id `custom`). Invite links are then not offered ([§13.1](#131-windows-invite-and-settings-page)). |
 | `--directory` | url | Load `servers.json` from this URL instead. |
@@ -761,7 +790,7 @@ automated sync tests.
 | `--sub-pick` | `shared` | Pick the first shared subtitle. |
 | `--youtube` | link | As host, add this YouTube link and play it. |
 
-Start order after the theatre list loads (`MainWindow.xaml.cs:134-147`): open media; then `--create`; then either
+Since 0.7.1 the media is opened as soon as the window has loaded, before the theatre list (`FinishStartUp`). Start order after the theatre list loads (`MainWindow.xaml.cs:134-147`): `--create`; then either
 `--youtube` (if in a screen), or else `--join`, or else the invite link. If any of media, `--create`, `--join` or an
 invite was given, the app starts on the video page rather than the lobby. Errors from these appear in the lobby, which
 is then shown.
@@ -774,8 +803,13 @@ One window per user and profile (`kino-enhanced-windows/src/Kino.App/SingleInsta
   `-portable-<first 12 hex of SHA-256(lower-case DataRoot)>`.
 - A new launch first tries to connect for 300 ms. If a window is listening, it sends its arguments as a JSON string
   array, allows that window to take the foreground, and exits.
+- **Launch claim (0.7.1):** if nothing answers, the launch claims a named mutex `Local\<pipe name>`. The one that claims
+  it opens the window (and holds it for its life); any other keeps trying the pipe (500 ms at a time, up to 20 s) until
+  that window listens and then hands its arguments over, or takes the claim if that Kino went away. So several files
+  opened at once from Explorer (one launch each) reach one window. Launches handed over before the window's own file
+  is open wait for it, so that file is the first.
 - The running window restores itself if minimised, activates and comes to the front, then handles only two things from
-  the forwarded arguments: the media argument (opened as in [§11.1](#111-options)) and an invite link (joined as in
+  the forwarded arguments: the media argument (opened as in [§11.1](#111-options), through the Open with rules of 11.4) and an invite link (joined as in
   [§9.3](#93-invite-links)). Other flags are ignored.
 
 ### 11.3 `kino://` registration
@@ -793,6 +827,49 @@ links itself. Debug builds (another key) fall back to the browser, whose `Open i
 app. An
 invite is joined as on Windows ([§9.3](#93-invite-links)): on that theatre, or every theatre when it isn't listed; one
 that arrives before the theatre list has loaded waits for it (`LobbyViewModel.openInvite`).
+
+### 11.4 Open with Kino (Windows 0.7.1)
+
+Docs §13.9, C-13.23. Kino is a video and audio player to Windows: it is listed in Explorer's **Open with** and in
+Settings → **Default apps** for the types below, and **never makes itself the default** (Windows asks the user; nothing
+writes `UserChoice` or an extension's own default value). Rules and key set: `Kino.Core/Shell/OpenWith.cs`
+(`OpenWithRegistration`, behind `IUserRegistry`); unit `OpenWithTests` (a dictionary registry, never the real one).
+
+**Types:** video `.mkv .mp4 .m4v .mov .avi .webm .ts .m2ts .mts .wmv .flv .mpg .mpeg .ogv .3gp` → ProgID `Kino.Video`;
+audio `.mp3 .flac .m4a .aac .ogg .opus .wav .wma .mka` → `Kino.Audio`.
+
+**Keys** (under `HKCU\Software`, or `HKLM\Software` for an all-users install):
+
+| Key | Values |
+|---|---|
+| `Classes\Kino.Video`, `Classes\Kino.Audio` | default `Video file (Kino)` / `Audio file (Kino)`; `DefaultIcon` = `"…\Kino.exe",0`; `shell` = `open`; `shell\open\command` = `"…\Kino.exe" "%1"` |
+| `Classes\Applications\Kino.exe` | `FriendlyAppName` = `Kino`; `DefaultIcon`; `shell\open\command`; `SupportedTypes\.ext` = `""` for each type |
+| `Kino\Capabilities` | `ApplicationName` = `Kino`; `ApplicationDescription` = `Plays video and audio files, alone or watching together in sync in a screen.`; `ApplicationIcon`; `FileAssociations\.ext` = the ProgID |
+| `RegisteredApplications` | `Kino` = `Software\Kino\Capabilities` |
+| `Classes\.ext\OpenWithProgids` | the ProgID, an empty `REG_NONE` value |
+
+After a change Explorer is told (`SHChangeNotify(SHCNE_ASSOCCHANGED)`).
+
+- **Installer** (`installer/Kino.iss`): writes the same keys with `HKA` (per user by default) from two lists
+  (`VideoTypes`, `AudioTypes`, emitted by ISPP; a unit test checks they equal Core's) and `ChangesAssociations=yes`;
+  uninstalling removes the ProgIDs, `Applications\Kino.exe`, `Kino\Capabilities` and Kino's values (an extension's
+  `OpenWithProgids` key only if that leaves it empty). An in-app update rewrites them with the same path.
+- **Portable copy:** registers nothing by itself. The home page's About has **Open with Kino**: a line saying what Open
+  with does now, and one button: not registered → **Register as a video player**; registered for this copy (the
+  `Kino.Video` command's program is this `Kino.exe`) → **Remove registration** and the link `Choose Kino in Default
+  apps…` (`ms-settings:defaultapps?registeredAppUser=Kino`); registered for another copy that exists → `Open with starts
+  another Kino ({path}). Register this copy to use it instead.`; registered for a `Kino.exe` that is gone (the folder
+  moved) → `Open with still points at a Kino that isn't there any more ({path}). Register this copy to fix it.`
+  Registering writes every key again for the current path. After Register or Remove, **Undo** puts back what was there
+  (the other copy's registration, or none). Windows refusing a change is shown in plain words. Installed copies don't
+  show this part.
+- **Opening:** the verb runs `Kino.exe "<path>"`; the file plays alone at once, or goes to the running window
+  (11.2), with the rules of [[Reference-Playlist-and-Media#151-windows]] (in a screen: Open now, matched, or the notice
+  with **Play alone instead**; several files from one selection: alone the first plays and the others are ignored, in a
+  screen the others are added).
+- Long paths: the app manifest is `longPathAware`, so paths past 260 characters open where Windows allows them.
+
+**Android** registers through intent filters (`ACTION_VIEW`, `ACTION_SEND`); see the Android parts of the references.
 
 ---
 

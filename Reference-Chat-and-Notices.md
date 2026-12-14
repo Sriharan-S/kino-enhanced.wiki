@@ -392,6 +392,14 @@ the "add reaction" icon (Material Symbols `add_reaction`), title and accessible 
   that was there (👍 → 👍🏽, 🕵️ → 🕵🏽, 👩‍💻 → 👩🏽‍💻). Multi-person emoji (people holding hands) aren't toneable. The choice is
   kept per profile (`kino.emojiTone` / `kino.emojiTone.<profile>`, 0 = none, 1–5 = U+1F3FB–1F3FF).
 - A pick sends the reaction, counts it, closes the picker and works out the quick bar again.
+- **Android 0.5.0** (core `chat/Reactions.kt` and its `EmojiList`, `ChatUi.kt` `EmojiPicker`, unit `ReactionsTest`): the same
+  rules. Kept in the profile's chat preferences (`reactionUses`, the web's JSON shape; the tone as `emojiTone` 0–5). The
+  list is a core resource `emoji.txt` made by `tools/make-emoji.mjs` from the web's list (1,849 emoji, Emoji 14.0),
+  read once off the main thread. More reactions is the `emoji` icon at the end of the bar (name `More reactions`); the
+  picker replaces the bar and the input inside the Chat tab (as the GIF picker): `Reactions`, the six tones, ✕, `Search
+  emoji by name` (the keyboard's Send sends the first match), the nine category buttons scrolling to their heading, the
+  grid. The GIF and emoji pickers close when the chat goes out of view (another tab, the panel closed; Windows 0.6.2).
+  Reactions over the video were already one Compose layer (no window each); at most 6, the oldest going.
 
 ### 6.3 Floating animation
 
@@ -500,8 +508,12 @@ and Android implement the same):
 - **Android** (0.4.2; `ChatOverlay.kt`, rules `core/.../chat/ChatPops.kt`, unit `ChatPopsTest`, screenshot and bounds
   tests in `ChatScreenshotTest`): a column aligned to the video's bottom right, bubbles right-aligned, 6 dp apart,
   16 dp from the right and from the bottom (plus the fullscreen bottom bar's height while it shows, animated with the
-  bar), at most min(320 dp, 80 % of the video's width). **To do: the screen glow above replaces the following**
-  (released 0.4.2, the superseded bubble spec): fullscreen attention (`Pop` + `popRing`): every bubble shown in
+  bar), at most min(320 dp, 80 % of the video's width). **Android 0.5.0:** the screen glow above (`AttentionGlow.kt`): a
+  3 dp inset `Stroke` rectangle on the fullscreen video's edge in the newest new sender's colour, opacity from
+  `ChatPops.ringOpacity` (frame time, so "Remove animations" gives 1 for 1.6 s), restarted only by a pop-up not seen
+  before (one going away never restarts it), drawn above the video and under the bars and pop-ups, never windowed
+  (`ChatScreenshotTest.popupsFullscreenGlow`, `noGlowOutsideFullscreen`); the bubbles have no outline or ring. Up to
+  0.4.2 (superseded): fullscreen attention (`Pop` + `popRing`): every bubble shown in
   the fullscreen video has a 2 dp `border` in the person's colour (inside the bubble's rounded shape) and a 3 dp margin
   round it in which a flat rounded stroke 3 dp wide (corner radius 17.5 dp at its centre) is drawn in that colour at
   alpha 0x73 (45 %); its opacity follows `ChatPops.ringOpacity` from the bubble's first frame there: linear 0 (0 s) → 1

@@ -1380,3 +1380,9 @@ Fixed on 2026-12-03:
 - Raw reconnect reason on the web: it now shows the Windows sentence (`kino-enhanced-web/src/ui/common.tsx:46`).
 - Web lobby row click with no error path: a failed resolve now goes through the code box's path (`Lobby.tsx:97-100`).
 - Web create to an unusable theatre: `Automatic` now waits for the probes (`Checking theatres…`, [§7.2](#72-web-create-dialog)).
+
+**Android 0.5.0 lobby buttons** (`LobbyScreen.kt`, `BusyLabel.kt`; Robolectric `LobbyAndLinksTest`): as Windows 0.6.1,
+each screen row has its own **Join** button (the row no longer joins on a tap); while it joins it shows a small
+spinner and `Joining…`, the other Join buttons wait, and a failure shows under that row. Create and Join with a code
+show `Creating…` / `Joining…` with a spinner in the button; Check for updates and Match my files… show a spinner; the
+automatic update check also counts as checking, so two checks never run at once (Windows 0.6.2).

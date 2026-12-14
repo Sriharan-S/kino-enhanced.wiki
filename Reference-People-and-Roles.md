@@ -746,3 +746,11 @@ Fixed on 2026-12-03:
 - Role position rounding after the rank check: the position is now rounded first, then checked (`kino/theatre/src/screen.ts:605-606`, `:630-631`).
 - Kick of someone not present: no `<name> was removed by <actor>` is posted any more (`kino/theatre/src/screen.ts:708-710`).
 - Web unknown status: an unknown value now shows as `🟢 in sync` (`kino-enhanced-web/src/ui/Viewers.tsx:144`).
+
+**Android 0.5.0** (`PeopleUi.kt`, `SettingsUi.kt`, core `people/HostLeave.kt`; unit `HostLeaveTest`, Robolectric
+`InviteNameNowPlayingTest`): viewer cards with the device icon (18 dp) at the right; tapping your own card opens
+`Change your name…` where the theatre has `name.set` (the separate Change name… button is gone). The host's Leave (and
+Back) asks first with Windows 0.6.1's texts: who takes over (the first co-host present), or that the screen closes in
+15 minutes if you don't come back (5 if nobody else is there); `Leave the screen…` also sits next to `Close screen…`
+in Screen settings, where Android's Close screen is. The role and override editors list `tracks.control` ("Choose
+tracks for everyone", Screen group) and keep unknown permissions when saving.

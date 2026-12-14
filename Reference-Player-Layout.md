@@ -573,6 +573,19 @@ The hidden player gets a browser's user agent for Google's hosts (as the main pl
 and its work on a link stops when the viewer switches an audio or subtitle track (it reads the same stream); opening the
 list again restarts it. Unit `ChapterRowTests`.
 
+**Android 0.5.0** (C-12.16; core `media/Chapters.kt` ported from `ChapterList`, `MediaUi.kt` `ChaptersButton` /
+`ChaptersSheet`, `player/ChapterThumbs.kt`; unit `ChaptersAndTimeTest`): the Chapters button sits after Audio for an item
+with chapters (libmpv `chapter-list`, `chapter` observed): the icon and the chapter playing (`Chapters` before the
+first; at most 140 dp, ellipsised; icon only in a compact row or with the side panel open), accessible name `Chapters,
+now: <name>`. It opens a bottom sheet titled `Chapters (n)` (`· you can't seek in this screen` without
+`playback.seek`, then rows don't react) with every row as Windows 0.6.1 (a 160 dp picture as tall as its own shape,
+placeholder in the video's shape, the time in monospace, the name on 2 lines, the playing one SemiBold); a tap seeks there
+for everyone and closes the sheet. **Pictures** come from Android's `MediaMetadataRetriever` (no second libmpv on a
+phone): taken when the sheet first opens, for files and links (with libmpv's user agent), at `ChapterList.ThumbTime`,
+nearest sync frame, 320 px wide JPEG 80, cached in `cache/chapters` named by a SHA-256 of the media key, index and time,
+the folder kept under 64 MB (oldest first); a new item cancels the work. A codec the retriever can't decode keeps the
+placeholder.
+
 ---
 
 ## 10. Side panel and rail
@@ -647,6 +660,36 @@ buttons go (the seek bar stays), so no button is squeezed out.
 Hiding follows the web's rules: 3000 ms after the last tap while playing,
 fade out 200 ms and in 100 ms; a tap only brings the bars back (it doesn't play or pause); the screen pausing brings
 them back and keeps them.
+**Android 0.5.0:** the right end's `[Picture and sound]` is `[Picture]`; Audio (the wave icon) sits by Subtitles. A tap
+on the picture shows the bars, or hides them while playing (see below); while paused or with a sheet open they stay.
+
+**Android 0.5.0 compact controls** (owner request 2026-12-13: in landscape the bottom controls took most of the screen;
+`ScreenUi.kt` `Controls`, `SeekRow`, `ButtonRow`, `SeekBar.kt`; `FullscreenControlsTest`). Portrait and fullscreen
+share one layout: a **seek row 24 dp tall** (the left time, the bar, the length) and **one row of buttons** `[Subtitles]
+[Audio][Chapters] · [−10 s][Play][+10 s] · ([Viewers][Playlist][Chat] |) [Picture][Fullscreen]`. The bar is drawn as a
+3 dp track (the played part in primary, the rest white at 30% on the scrim) with a 10 dp thumb; while dragged the track is
+5 dp and the thumb 16 dp (100 ms). Its touch area is 48 dp tall, centred on the 24 dp row (laid out 24 dp, measured 48:
+Compose delivers touches outside a parent's bounds), so it adds no height; a tap jumps there, a drag follows the finger,
+and the seek is sent once when the finger lifts. TalkBack: "Position", the time as state, a slider it can set. The
+times are monospace Label Medium; the left one is a button (48 dp touch area the same way) that switches elapsed /
+remaining (C-12.15, `TimeText`, prefs `showRemaining`). In fullscreen the play button is 40 dp (in its 48 dp target)
+and the bar's bottom padding is 4 dp, so the fullscreen bottom bar is **76 dp**: 21.1% of a 360 dp landscape phone,
+18.4% of a 412 dp one (the test asserts ≤ 22% on 640 × 360 and 915 × 412). Portrait keeps the 56 dp play button. Below
+560 dp wide the buttons take 40 dp, below 460 dp the ±10 s go (unchanged); with the side panel open the Chapters button
+is its icon only.
+
+**Taps (Android 0.5.0, C-12.14):** a single tap on the video never plays or pauses (as Windows 0.5.0 and the web). In
+fullscreen it shows the hidden bars, or hides them while playing (a phone has no pointer to move away); while paused or
+with a sheet open they stay. Double taps unchanged (sides seek 10 s with `playback.seek`, middle toggles fullscreen).
+
+**Android 0.5.0 overlays** (`ScreenUi.kt`): the **buffering spinner** follows Windows 0.6.1 (§14.1: 56 dp circle of black
+at 55%, a 32 dp white ring, after 300 ms; "Buffering…" or "Loading…" on a dark pill after 2 s; never for YouTube's own
+player) from `ScreenController.busy`: opening (libmpv `loadfile` until `FILE_LOADED` or an end-file), else while not
+paused `paused-for-cache`, `seeking`, or `core-idle` before the end. The **volume indicator** (C-16.9: "Volume 85%",
+"Volume 150% (boost)", "Muted", 1.5 s, top left of the video, under the top bar in fullscreen) shows on any change from
+the Audio sheet or a keyboard's ↑ / ↓ / M (`VolumeRules` ported). Android has no mouse wheel. The **room pill** (top
+right of the top line) reads `Screen · Theatre · 42 ms` as Windows 0.5.0, at most 280 dp, ellipsised; the line under
+the title only says `Reconnecting… (playback continues)` while reconnecting.
 
 ### Hiding
 
@@ -679,7 +722,7 @@ them back and keeps them.
 
 **Web, touch** (since 2026-12-09, C-12.8; `kino-enhanced-web/src/core/taps.ts`, `src/ui/videoTaps.ts`), from pointer events of type `touch` or `pen` on the picture (the `<video>`, or the YouTube area outside banners, overlays, toasts and buttons): a **single tap does nothing** since 2026-12-12 (owner, C-12.14; before, it played or paused once no second tap followed within 300 ms). A double tap (the second within **300 ms**, `DOUBLE_TAP_MS`, and within 48 px of the first) toggles fullscreen and doesn't play or pause; a second finger down within that time holds the first tap until it lifts. Not a tap: a finger that moves more than 16 px, stays down over 500 ms, is joined by a second finger (a pinch), or that the browser takes over (`pointercancel`); none of these can be half of a double tap. In fullscreen any touch brings hidden bars back. The `dblclick` a double tap makes is ignored by the mouse handler (its `pointerType`, else within 800 ms of a touch), so fullscreen isn't toggled twice. The picture box has `touch-action: manipulation` (no double-tap zoom). Alone, double tap is fullscreen too (the web's player alone has a fullscreen button). Unit `test/taps.test.ts`; browser test with Chrome's touch input.
 
-**Android** (`ui/screen/ScreenUi.kt` `videoTaps`, 2026-12-08). One tap on the video plays or pauses for everyone (with `playback.toggle` and an item) once no second tap follows (Compose's double-tap timeout, 300 ms as Windows); a double tap toggles fullscreen and doesn't play or pause. **Double tap to seek (C-12.8, 0.4.1; no rule was agreed before, so YouTube's thirds):** a double tap on the left third of the video area seeks 10 s back and on the right third 10 s forward, for everyone, as the ±10 s buttons (the same `seekBy`, so quick repeats build on the last target for 2 s); it needs `playback.seek` and an item, and neither plays nor pauses. The middle third keeps toggling fullscreen, and without `playback.seek` (or with no item) every double tap toggles fullscreen as before. The thirds are measured on the tapped area (the video box in portrait, the whole stage in fullscreen); the boundaries count to the middle on the left (x < width/3 seeks back) and to the right third on the right (x ≥ 2·width/3 seeks forward) (`core/.../media/VideoTaps.kt`, `VideoTapsTest`, `PlayerInputTest`). Buttons, banners and overlays over the video keep their taps. In fullscreen a tap while the bars are hidden only brings them back; while they show it is the same tap. Over a YouTube item the layer above the WebView passes the taps to the video area (unless YouTube's controls are on). Alone, a tap plays or pauses the local player (no double tap: the player alone has no fullscreen button).
+**Android** (`ui/screen/ScreenUi.kt` `videoTaps`, 2026-12-08; **0.5.0**: C-12.14). A single tap on the video **never plays or pauses** since 0.5.0 (owner 2026-12-12, as Windows 0.5.0 and the web; up to 0.4.2 it did); in fullscreen it shows the hidden bars, or hides them while playing. A double tap toggles fullscreen and doesn't play or pause. **Double tap to seek (C-12.8, 0.4.1; no rule was agreed before, so YouTube's thirds):** a double tap on the left third of the video area seeks 10 s back and on the right third 10 s forward, for everyone, as the ±10 s buttons (the same `seekBy`, so quick repeats build on the last target for 2 s); it needs `playback.seek` and an item, and neither plays nor pauses. The middle third keeps toggling fullscreen, and without `playback.seek` (or with no item) every double tap toggles fullscreen as before. The thirds are measured on the tapped area (the video box in portrait, the whole stage in fullscreen); the boundaries count to the middle on the left (x < width/3 seeks back) and to the right third on the right (x ≥ 2·width/3 seeks forward) (`core/.../media/VideoTaps.kt`, `VideoTapsTest`, `PlayerInputTest`). Buttons, banners and overlays over the video keep their taps. Over a YouTube item the layer above the WebView passes the taps to the video area (unless YouTube's controls are on). Alone (0.5.0), a tap does nothing either (no double tap: the player alone has no fullscreen button); the seek row there is the same slim row.
 
 ## 13. Keyboard shortcuts
 

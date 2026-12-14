@@ -292,6 +292,10 @@ Stored as JSON `{ font, colour, size, outline, outlineColour, background, boxOpa
 clamped and rounded to their steps). The old web form `{ size, colour: "white" | "yellow", background }` reads as
 White or Yellow with the new defaults for the rest. Unit `test/subStyle.test.ts`.
 
+**Android 0.5.0** (core `media/SubtitleOptions.kt`, Windows' `SubtitleOptions` ported; `SubtitleStyle.isPictureCodec`):
+the same three cases and reason texts in the Subtitles sheet (disabled controls, the reason under "Only on this device");
+a picture track gets `sub-scale` = size / 46 (text tracks keep 1).
+
 ### 1.7 Where the lines are drawn
 
 - **Windows:** libmpv draws them in the video window, at `sub-pos` (100 = bottom of the picture). In a window the
@@ -471,6 +475,14 @@ Dragging the slider above 100 before the boost was accepted puts it back to 100 
 flyout comes again the next time. Once accepted it is never asked again (no UI resets it). YouTube stays at 100% at
 most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at 100%.
 
+**Android 0.5.0** (core `media/VolumeRules.kt`, a port of Windows' `VolumeRules`; `MediaController`, unit
+`VolumeAndSubtitleOptionsTest`): the same rules and texts. The yes lasts until the process ends (a static flag); at start
+the saved `boostAccepted` is reset and the volume brought to at most 100. The question is an AlertDialog with `Keep at
+100%` as the tonal (safe) button and `Boost anyway` (sets the value dragged to, 105–200 on the 5% grid). A keyboard's
+↑ / ↓ steps 5% and stops at 100 without the yes (`nudgeVolume`). The Audio sheet's slider marks the boost zone (a 2 × 12
+dp tick at 100%, the track past it in the caution colour at 60%) and the value reads `150% (boost)` in the caution
+colour. Up to 0.4.2 Android asked once for ever, as Windows 0.5.0.
+
 ### 3.3 Audio track
 
 - **Windows 0.6.0:** the **Audio** flyout (sound-wave icon; [[Reference-Player-Layout]] §9): a `Track` radio group with the
@@ -496,6 +508,12 @@ most. The web has no boost, by decision (owner, 2026-12-04): its volume stops at
   "YouTube's own controls" switch; that switch is there only while an item plays in the IFrame player (fallback).
   Windows 0.7.0: the languages are libmpv's tracks of the `edl://` address ([[Reference-Playlist-and-Media]] §14.6),
   labelled `{YouTube's name} · {LANG}` (no codec or channels); switching sets `aid` and keeps the position.
+
+- **Android 0.5.0:** the **Audio** sheet (the wave icon): the tracks (labels as Windows; the one playing ticked; a tap on it
+  does nothing and the sheet stays open, Windows 0.6.2), the tracks-for-everyone lines and part (§3.4), the personal sync
+  offset (with Windows' "Plays you a little later (+)…" text), then the volume, mute and what the boost means. For
+  YouTube's own player (the fallback) only `YouTube's own controls (quality, captions)`. A track picked for an item comes
+  back when that item plays again.
 
 ### 3.4 Tracks for everyone (feature `tracks.control`)
 
@@ -598,6 +616,14 @@ subtitle part applies to its embedded text tracks (§1.4). A web host may set pa
 header the web has read (MP4, MOV, MKV, WebM track lists: [[Reference-Playlist-and-Media]] §12.2), never for YouTube
 items. YouTube items in the IFrame player (web or fallback) show the parts as information only.
 
+**Android 0.5.0** (core `media/TrackMatch.kt`, `TracksForEveryone.kt`; `MediaController`, `TracksUi.kt`; units
+`TracksForEveryoneTest` and `TrackVectorTest`, which replays `protocol/track-vectors`; Robolectric `TracksForEveryoneUiTest`):
+these rules as written. "Come with the video" is libmpv's non-external tracks, plus, while YouTube plays natively, the
+external tracks libmpv reads from links (YouTube's captions and audio languages; `MediaTrack.remote`). The applying
+runs when the item's file loads and on every `currentItem` change of the loaded item; notices are timed (the screen's
+notice stack). The For everyone part sits under the track list in the Audio and Subtitles sheets; the editors' tri-state
+lists include `tracks.control` ("Choose tracks for everyone") and keep permissions Android doesn't know when saving.
+
 ### 3.5 YouTube quality (feature `youtube.quality`)
 
 Spec [[docs]] §15.6. Theatre side live (`ScreenInfo.youtubeQuality`, `settings.update` field; [[Reference-Protocol]]
@@ -621,6 +647,13 @@ Spec [[docs]] §15.6. Theatre side live (`ScreenInfo.youtubeQuality`, `settings.
   has)` when nothing is that small. A change reloads only if another video format would play (`start=` at the screen's
   position; the links are asked for again when the answer is over 3 h old); the screen's change does the same when a
   `screen` message arrives.
+
+- **Android 0.5.0** (core `YouTubeQuality.kt`, `YouTubeStreams.kt`; `YouTubeQualityUi.kt`; unit and Robolectric
+  `YouTubeQualityTest`): these texts; the preference key `youtubeQuality` in the profile's player preferences; `auto` is
+  the display's shorter side in pixels (its height in landscape) rounded up to the next step. The choice (§15.6 format rule) is
+  NewPipe Extractor's streams: the tallest picture at most H, then H.264, VP9, AV1, then ≤ 60 fps, then bitrate, DASH
+  video-only before muxed; nothing that small: the smallest. The Screen settings field shows only where the theatre's
+  screen info has `youtubeQuality` (and for whoever may change settings).
 
 ---
 
@@ -653,6 +686,10 @@ set as properties at run time (checked: libmpv 0.42 takes both, return 0) and lo
   the switch changes, what libmpv reports: `video-params` gamma and primaries, the Dolby Vision profile, `current-vo`,
   `video-target-params` gamma and primaries, and the hint.
 - Not checked on an HDR display by the developer (none at hand): the release checklist has the hand check.
+
+**Android:** no HDR switch (C-16.8 skipped). libmpv on Android renders with `vo=gpu` on OpenGL ES through a Surface
+(`gpu-context=android`), which has no HDR output path in mpv (no colour-space hint to the display as D3D11 has); an
+HDR video is tone-mapped to SDR by libmpv. The Picture sheet shows no format line either.
 
 ## 4. Personal sync offset
 
@@ -975,6 +1012,17 @@ and `youtube.com/api/timedtext` links lose their whole query (`…/videoplayback
 ### 8.3 Android
 
 The same ring (`kino-enhanced-android/core/src/main/kotlin/me/sriharan/kino/core/Diag.kt`: 3000 entries, in memory, Windows' line format and scrubbed keys), kept from app start. **Save diagnostics…** is at the end of Screen settings under `Diagnostics`, for everyone, with the text `A text log of what this phone received, sent and did in this screen (no chat, no file names). It stays on this phone until you save it.` It opens the system's save dialog (`CreateDocument`, `text/plain`) with Windows' file name `kino-diagnostics-{code}-{local yyyyMMdd-HHmmss}.txt` and writes the log with four header lines (`DiagReport`): `Kino for Android {version} (Android {release}, API {sdk}, {manufacturer} {model})` · `Android System WebView {version or "not available"}` · `screen {code} · theatre {name} · me {id6} ({host|acting host|viewer})` · `clock offset {0.0} ms · rtt {0.0} ms · personal offset {0} ms`. Then the notice `Saved {count} entries to {file name}.` (or `Couldn't save the diagnostics ({reason}).`). Checked by unit and screenshot tests, not by hand.
+
+**Android 0.5.0 log file** (Windows 0.6.1's, ported; core `log/LogText.kt`, `log/KinoLog.kt`, app `AppLog.kt`, unit
+`LogTest`): one file per run in the app's private `files/logs`, `kino-<yyyyMMdd-HHmmss>-<pid>.log`; the newest 10 runs
+kept, at most 50 MB in all and 20 MB per file (after that only errors). A background thread writes it from a queue,
+flushed every second and at once for warnings, errors, crashes and `ui` lines; every Diag line goes in too. An uncaught
+exception is written and flushed as `FATAL crash` before the previous handler runs. Never written: invite codes (in
+paths, `/join#…` links, `"code"` fields), secret query values (`token`, `key`, `sig`, `confirm`, `uuid`, …), Bearer
+values, cookies, the GIPHY key, YouTube stream queries; links as host and path; a local file as "a file (.mkv)". Android
+has no reliable clean exit: a run counts as abnormal from Android's exit record (Android 11+, also logged at the next
+start) or, before 11, from a `FATAL` line in its log; then its last 40 lines go with the next saved diagnostics. Save
+diagnostics names the log and adds this run's last 300 lines. It isn't shown anywhere else.
 
 ---
 

@@ -813,6 +813,17 @@ Sources: `kino-enhanced-android/core/.../media/PlaybackProblems.kt` (the rules, 
 | a web page: the GET's `Content-Type` is `text/html` or `application/xhtml+xml` (a `HEAD` saying so is not enough) | `That link is a web page, not a video file. Use a direct link to the video itself (for example one ending in .mp4 or .webm).` |
 | CORS refusal, network error, timeout | none |
 
+**Android 0.5.0** (core `media/GoogleDrive.kt` with Windows' rules and tests, `LinkProbe`, `media/OwnLinks.kt`; unit
+`GoogleDriveTest`, `OwnLinksTest`, Robolectric `LobbyAndLinksTest`): **Drive share links** (C-14.12) as Windows 0.6.0/0.6.1:
+view, preview, `open?id` and `uc?id` links (resource key kept) become the direct download link, probed as a browser asks
+(Google's hosts get a browser's user agent in the probe and in libmpv; every other link libmpv's), named after the file;
+a folder, a private file, the download limit, the virus-scan page (its Download anyway form followed once) and a deleted
+file say why; a Drive link that fails to play shows Drive's reason. For Add a link, Open now, Share to Kino and playing
+alone; the Add a link dialog stays open while it checks ("Checking…" with a spinner in the button pressed) and shows why
+a link can't be added. **Your own link** (C-14.13): a link row's menu has `Use my own link…` (`Use a different link of
+my own…`) and `Use the shared link`; the row says `Your link: …`; "Can't play here" offers it too. Kept per screen
+and item in the profile's preferences (at most 500 per screen, 200 screens), dropped when the item leaves the playlist.
+
 ### 13.1 Asking the server (Web)
 
 `probeLinkHttp(url)` (`kino-enhanced-web/src/player/links.ts`), each request `mode: "cors"`, `cache: "no-store"`, no
@@ -989,7 +1000,7 @@ Android plays YouTube items with the same IFrame player, on the same page (`http
 - **On CI's emulator** (`ScreenDeviceTest.online_links_play`, 2026-12-08): the WebView, the page and the bridge work (the item gets cued), but YouTube answers play with error 150 (`The owner of this YouTube video doesn't allow it to be played in other apps.`) for Big Buck Bunny, which plays on the web and in Kino for Windows. A browser user agent (without `; wv`) made no difference, and neither did turning off the `X-Requested-With` header (`WebSettingsCompat.setRequestedWithHeaderOriginAllowList` with no origins: supported there, still error 150), so both are left as they were; YouTube limits players on cloud machines, so the test accepts "plays, or says why it can't", as the web's browser test. Whether YouTube plays on a phone is to be checked by hand.
 - **Not yet checked on a phone:** whether YouTube keeps playing while Kino is in the background (the WebView's page may be paused by the system). Checked by unit and screenshot tests, not by hand.
 
-### 14.6 Native YouTube playback (spec 2026-12-13; Windows 0.7.0)
+### 14.6 Native YouTube playback (spec 2026-12-13; Windows 0.7.0, Android 0.5.0)
 
 Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; the web keeps the IFrame player.
 
@@ -1022,6 +1033,20 @@ Owner decision 2026-12-13; spec [[docs]] §15.6. Windows first, then Android; th
 | End | `eof-reached` sends `item.ended` once, as the IFrame player does |
 | Captions | `From YouTube: {title}` in the Subtitles list; the WebVTT (else SRT) file is fetched with the hosts' user agent into `%TEMP%\Kino\captions\<id>.<n>.<lang>.<ext>` when chosen and added with `sub-add <file> select <title> <lang>`; chosen again after a reload |
 | Chapters | yt-dlp's `chapters` written as an FFmpeg metadata file (`;FFMETADATA1`, `[CHAPTER]` with `TIMEBASE=1/1000`, `START`, `END` = the next one's start or the duration, `title` with `= ; # \` escaped by a backslash) to `%TEMP%\Kino\captions\<id>.chapters.txt` and given as the per-file option `chapters-file` (libmpv's `chapter-list` can't be set as text); the chapter drop-up and marks then work as for a file, without pictures |
+
+**Android 0.5.0** (`player/YouTubeExtractor.kt`, core `media/YouTubeStreams.kt`; `ScreenController`): no yt-dlp on a
+phone: **NewPipe Extractor** (TeamNewPipe, v0.27.1, GPL-3.0-or-later, from JitPack; Java APIs desugared) finds the
+streams, its requests through OkHttp, on the IO pool, 25 s at most. The picture (≤ the quality cap, §3.5 of
+[[Reference-Subtitles-View-and-Storage]]: H.264, then VP9, then AV1) is loaded with its sound beside it as libmpv
+`audio-files` (one per audio language, the original first) and the client's user agent (YouTube refuses another
+client's); captions are added as subtitle tracks from YouTube's timedtext address as WebVTT (`fmt=vtt`; YouTube lists
+TTML, which libmpv can't read), the uploader's first, then the automatic ones titled `{language} (auto-generated)`, off
+until chosen. The normal sync engine and settings apply (not §14.3's). **Fallback** to §14.5's WebView player after an
+extraction error or no picture within 20 s of loading (one native retry after a stream that had started drops), with the
+notice "Playing this video in YouTube's own player: Kino couldn't open it directly ({reason})." and the reason in the
+diagnostics; the item stays there for the session. `YouTube's own controls` only there. Its end is reported as the
+WebView's (the screen waits for everyone). About credits NewPipe Extractor. The device test accepts native playback, the
+fallback, or the fallback's error (YouTube refuses CI's cloud emulator).
 
 ## 15. Playing alone (outside a screen)
 
